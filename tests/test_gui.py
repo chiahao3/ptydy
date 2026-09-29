@@ -18,7 +18,7 @@ from ptydy.gui.workers import wait_all  # noqa: E402
 
 
 @pytest.fixture
-def win(qtbot, tmp_path):
+def shell(qtbot, tmp_path):
     import pyqtgraph as pg
 
     from ptydy.gui.main_window import MainWindow
@@ -29,6 +29,12 @@ def win(qtbot, tmp_path):
     qtbot.addWidget(w)
     w.show()
     return w
+
+
+@pytest.fixture
+def win(shell):
+    """The data viewer app (the plugin host)."""
+    return shell.viewer
 
 
 def settle(qtbot, win):
@@ -56,8 +62,9 @@ def test_load_shows_point_images(loaded):
     np.testing.assert_array_equal(win.virtual_pane.raw, dc.data[:, :, r, c])
     s = win.get_virtual_image_detector()["geometry"]
     np.testing.assert_array_equal(win.diffraction_pane.raw, dc.data[s["row"], s["col"]])
-    assert win.result_pane.raw is not None  # FFT of the virtual image
-    assert "synthetic" in win.dataset_panel.name.text()
+    assert win.result_pane.isHidden() and win.result_pane.raw is None  # not computed
+    assert "synthetic" in win.dataset_info.name.text()
+    assert win.stack.currentWidget() is win.splitter
 
 
 def test_circle_detector_matches_core(loaded, qtbot):
@@ -66,7 +73,7 @@ def test_circle_detector_matches_core(loaded, qtbot):
     settle(qtbot, win)
     info = win.get_diffraction_detector()
     np.testing.assert_allclose(win.virtual_pane.raw, det.virtual_image(dc.data, info))
-    assert win.detector_panel.shape_buttons["Circle"].isChecked()
+    assert win.detector_shape_combo.currentData() is DetectorShape.CIRCLE
 
 
 def test_shape_switch_keeps_centre_and_radius(loaded, qtbot):
@@ -127,6 +134,7 @@ def test_scan_rectangle_sums_patterns(loaded, qtbot):
 
 def test_result_sources_and_plugin_image(loaded, qtbot):
     win, _, _ = loaded
+    win.set_result_visible(True)
     win.set_result_source("EWPC")
     assert win.result_pane.title.text() == "EWPC"
     win.set_result_image(np.ones((5, 5)), title="from plugin")
@@ -169,7 +177,7 @@ def test_calibration_apply_updates_scale_bars(win, qtbot):
     assert dc.calibration["voltage"] == pytest.approx(200e3)
     assert dc.calibration.get_QR_rotation() == pytest.approx(np.pi / 2)
     assert win.virtual_pane.pixel_size == pytest.approx(0.25)
-    assert "200 kV" in win.dataset_panel.fields["Voltage"].text()
+    assert "200 kV" in win.dataset_info.fields["Voltage"].text()
 
 
 def test_open_file_async_and_needs_selection(win, qtbot, tmp_path, monkeypatch):
@@ -243,3 +251,123 @@ def test_export_tiff_and_png(loaded, tmp_path):
                                rtol=1e-6)
     win.export_image("diffraction", str(tmp_path / "d.png"), "png")
     assert (tmp_path / "d.png").stat().st_size > 0
+
+
+# ---------------------------------------------------------------------- shell and layout
+def test_shell_menu_rail_and_empty_page(shell):
+    viewer = shell.viewer
+    assert [a.text().replace("&", "") for a in shell.menuBar().actions()] == \
+        ["File", "View", "Help"]  # the main menu holds ptydy-wide options only
+    assert list(shell.rail.actions_by_id) == ["viewer"]
+    assert shell.ribbon_stack.currentWidget() is viewer.ribbon
+    assert viewer.stack.currentWidget() is viewer.empty  # one blank page before loading
+    assert not viewer.close_action.isEnabled() and not viewer.calibration_action.isEnabled()
+
+
+def test_switching_apps_swaps_page_and_ribbon(shell):
+    from ptydy.gui.apps import PipelineApp
+
+    class Other(PipelineApp):
+        app_id, title = "other", "Other"
+
+    other = Other()
+    shell.add_app(other)
+    assert list(shell.rail.actions_by_id) == ["viewer", "other"]
+    shell.show_app("other")
+    assert shell.app_stack.currentWidget() is other
+    assert shell.ribbon_stack.currentWidget() is other.ribbon
+    assert shell.rail.actions_by_id["other"].isChecked()
+    shell.rail.actions_by_id["viewer"].trigger()
+    assert shell.current_app is shell.viewer
+
+
+def test_display_defaults(win):
+    from ptydy.gui.widgets.image_pane import ImagePane
+
+    assert win.diffraction_pane.scaling is Scaling.SQRT
+    assert win.virtual_pane.scaling is Scaling.LINEAR
+    assert win.result_pane.isHidden() and not win.result_action.isChecked()
+    # the result pane shares the right column with the virtual image (split vertically)
+    assert win.result_pane.parent() is win.right_split
+    assert win.right_split.orientation() == QtCore.Qt.Orientation.Vertical
+    assert all(isinstance(p, ImagePane) for p in win.panes.values())
+
+
+def test_result_pane_toggle_computes_fft(loaded):
+    win, _, _ = loaded
+    win.result_action.trigger()
+    assert win.result_visible and not win.result_pane.isHidden()
+    assert win.result_pane.raw.shape == win.virtual_pane.raw.shape
+    win.result_action.trigger()
+    assert win.result_pane.isHidden()
+
+
+def test_plugin_result_opens_result_pane(loaded):
+    win, _, _ = loaded
+    win.set_result_image(np.ones((5, 5)), title="tcBF")
+    assert win.result_visible and win.result_pane.title.text() == "tcBF"
+    assert win.result_source_combo.currentData() == "Plugin"
+    assert win.result_pane.scaling is Scaling.LINEAR
+
+
+def test_pane_controls(loaded):
+    win, _, _ = loaded
+    pane = win.diffraction_pane
+    pane.scale_combo.setCurrentIndex(pane.scale_combo.findData(Scaling.LOG))
+    pane.scale_combo.activated.emit(pane.scale_combo.currentIndex())
+    assert pane.scaling is Scaling.LOG
+    pane.set_colormap("viridis")
+    assert pane.displayed().shape == pane.raw.shape + (3,)  # coloured PNG / clipboard
+    pane.auto_button.setChecked(False)
+    assert pane.autoscale is False
+    assert "Mean" in pane.stats_label.text()
+    win.controls_action.trigger()
+    assert all(p.footer.isHidden() for p in win.panes.values())
+    win.controls_action.trigger()
+    assert not win.virtual_pane.footer.isHidden()
+
+
+def test_detector_controls_in_panes(loaded, qtbot):
+    win, _, _ = loaded
+    combo = win.detector_mode_combo
+    combo.setCurrentIndex(combo.findData(DetectorMode.MAXIMUM))
+    combo.activated.emit(combo.currentIndex())
+    assert win.detector.mode is DetectorMode.MAXIMUM
+    assert not win.scan_mode_combo.isEnabled()  # only matters for a scan rectangle
+    win.set_scan_shape(DetectorShape.RECTANGLE)
+    assert win.scan_mode_combo.isEnabled()
+    settle(qtbot, win)
+
+
+def test_close_dataset(loaded, qtbot):
+    win, _, _ = loaded
+    events = []
+    win.signal_datacube_changed.connect(lambda: events.append(win.datacube))
+    win.set_result_image(np.ones((5, 5)))
+    win.set_detector_shape(DetectorShape.CIRCLE)  # a virtual image may still be running
+    win.close_action.trigger()
+    settle(qtbot, win)
+    assert win.datacube is None and events == [None]
+    assert win.stack.currentWidget() is win.empty
+    assert all(p.raw is None for p in win.panes.values())  # late results were dropped
+    assert win.result_source == "Virtual image FFT"
+    assert not win.close_action.isEnabled()
+    assert win.ribbon.status.text() == ""
+    assert win.dataset_info.name.text() == "No dataset"
+
+
+def test_open_after_close_and_recent_on_empty_page(win, qtbot, tmp_path):
+    data = np.random.default_rng(2).random((4, 5, 8, 6)).astype(np.float32)
+    p = tmp_path / "cube.npy"
+    np.save(p, data)
+    win.open_path(str(p))
+    qtbot.waitUntil(lambda: win.datacube is not None, timeout=10000)
+    settle(qtbot, win)
+    win.close_datacube()
+    links = [win.empty.recent_box.itemAt(i).widget().text()
+             for i in range(win.empty.recent_box.count())]
+    assert links == ["cube.npy"]
+    win.open_path(str(p))
+    qtbot.waitUntil(lambda: win.datacube is not None, timeout=10000)
+    settle(qtbot, win)
+    assert win.stack.currentWidget() is win.splitter

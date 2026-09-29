@@ -1,4 +1,4 @@
-"""Task plugins: discovery and the contract between a plugin and the main window.
+"""Task plugins: discovery and the contract between a plugin and the data viewer.
 
 A plugin is a class registered under the ``ptydy.plugins`` entry-point group::
 
@@ -6,20 +6,27 @@ A plugin is a class registered under the ``ptydy.plugins`` entry-point group::
     my_task = "my_package.plugin:MyTask"
 
 It needs ``plugin_id`` and ``display_name`` attributes and is created as
-``MyTask(host=main_window, menu=QMenu)``, where ``menu`` is its own submenu of Tasks.
+``MyTask(host=viewer)``, where ``viewer`` is the :class:`~ptydy.gui.viewer.DataViewer`.
+A plugin puts its everyday controls in a group of the viewer's ribbon
+(``host.add_ribbon_group``) and, if it has a larger workspace, adds a pipeline app of its
+own to the rail (``host.add_app``; see :mod:`ptydy.gui.apps`). It does not add to the main
+menu, which holds ptydy-wide options only.
+
 Optional attributes and methods:
 
 - ``requires``: import names the plugin needs (e.g. ``("torch", "fast_acbf")``); when one
-  is missing the plugin is not loaded and its menu shows ``install_hint`` instead
+  is missing the plugin is not loaded and the ribbon shows its name, disabled, with
+  ``install_hint`` as the tooltip
 - ``post_init()``: called after all plugins are loaded
 - ``close()``: called when the window closes
 
-Plugins use only the "plugin host API" of :class:`~ptydy.gui.main_window.MainWindow`:
-``datacube``, ``signal_datacube_changed``, ``calibration_changed``,
-``get_diffraction_detector()``, ``get_virtual_image_detector()``, ``set_virtual_image()``,
-``set_diffraction_image()``, ``set_result_image()``, ``set_detector_shape()``,
-``add_panel()``, ``show_panel()``, ``open_calibration()``, ``set_calibration_changed()``,
-``statusBar()`` and the ``QMainWindow`` tool-bar / dock methods.
+Plugins use only the "plugin host API" of the viewer:
+``datacube``, ``signal_datacube_changed`` (also emitted with ``datacube = None`` when the
+dataset is closed), ``calibration_changed``, ``get_diffraction_detector()``,
+``get_virtual_image_detector()``, ``set_virtual_image()``, ``set_diffraction_image()``,
+``set_result_image()``, ``set_result_scaling()``, ``set_detector_shape()``,
+``open_calibration()``, ``set_calibration_changed()``, ``add_ribbon_group()``,
+``add_app()``, ``show_app()``, ``plugin_settings()`` and ``statusBar()``.
 
 Set ``PTYDY_NO_PLUGINS=1`` to start without plugins.
 """
@@ -72,13 +79,11 @@ def load_plugins(host) -> list[Any]:
         title = getattr(cls, "display_name", name)
         missing = missing_requirements(cls)
         if missing:
-            menu = host.plugin_menu(title)
-            hint = getattr(cls, "install_hint", f"Needs {', '.join(missing)}")
-            a = menu.addAction(hint)
-            a.setEnabled(False)
+            _add_unavailable(host, name, title,
+                             getattr(cls, "install_hint", f"Needs {', '.join(missing)}"))
             continue
         try:
-            plugin = cls(host=host, menu=host.plugin_menu(title))
+            plugin = cls(host=host)
         except Exception:
             print(f"ptydy: plugin {name} failed to start")
             traceback.print_exc()
@@ -92,3 +97,14 @@ def load_plugins(host) -> list[Any]:
             except Exception:
                 traceback.print_exc()
     return loaded
+
+
+def _add_unavailable(host, key: str, title: str, hint: str) -> None:
+    """A disabled ribbon entry that says how to install a missing plugin."""
+    from .widgets.ribbon import RibbonGroup
+
+    group = RibbonGroup(title)
+    b = group.add_button("Not installed")
+    b.setEnabled(False)
+    group.setToolTip(hint)
+    host.add_ribbon_group(key, group)

@@ -374,6 +374,46 @@ QToolButton#segment:hover {{ color: {t.text}; }}
 QToolButton#segment:checked {{ background: {t.accent}; border-color: {t.accent};
     color: {t.accent_text}; font-weight: 600; }}
 
+/* ribbon (the active app's tool strip under the main menu) */
+QWidget#ribbon {{ background: {t.window}; border-bottom: 1px solid {t.border}; }}
+QLabel#ribbonCaption {{ color: {disabled}; font-size: 8pt; font-weight: 600;
+    letter-spacing: 1px; }}
+QFrame#ribbonRule {{ background: {t.border}; margin: 3px 0; border: none; }}
+QLabel#ribbonStatus {{ color: {t.muted}; }}
+QToolButton#ribbonButton {{ padding: 3px 8px; }}
+QToolButton:disabled {{ color: {disabled}; }}
+QToolButton::menu-button {{ border: none; border-left: 1px solid transparent; width: 14px;
+    border-top-right-radius: {r}px; border-bottom-right-radius: {r}px; }}
+QToolButton::menu-button:hover {{ background: {t.hover}; border-left-color: {t.border}; }}
+QToolButton::menu-arrow, QToolButton::menu-indicator {{ image: url({ico['down']});
+    width: 10px; height: 10px; }}
+QToolButton::menu-indicator {{ subcontrol-position: right center; right: 3px; }}
+QToolButton[popupMode="2"] {{ padding-right: 16px; }}
+QToolButton#chipButton, QToolButton#paneTool {{ padding: 2px 9px; border-radius: 10px;
+    border: 1px solid {t.border}; color: {t.muted}; }}
+QToolButton#chipButton:hover, QToolButton#paneTool:hover {{
+    border-color: {_mix(t.border, t.text, 0.3)}; color: {t.text}; }}
+QToolButton#chipButton:checked {{ background: {_mix(t.window, t.accent, 0.18)};
+    border-color: {_mix(t.window, t.accent, 0.5)}; color: {chip_text}; }}
+QToolButton#chipButton[popupMode="1"] {{ padding-right: 16px; }}
+
+/* image panes of the data viewer */
+QWidget#paneHeader {{ background: {t.window}; }}
+QLabel#paneTitle {{ font-weight: 600; }}
+QLabel#paneInfo, QLabel#paneLabel {{ color: {t.muted}; }}
+QWidget#paneFooter {{ background: {t.window}; border-top: 1px solid {chrome}; }}
+QLabel#paneStats {{ font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
+QLabel#paneReadout {{ color: {t.accent};
+    font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
+QWidget#paneFooter QComboBox {{ padding: 1px 4px; padding-right: 20px; min-height: 16px; }}
+
+/* empty page of the data viewer */
+QWidget#emptyState {{ background: {t.window}; }}
+QLabel#emptyTitle {{ color: {t.text}; font-size: 15pt; }}
+QLabel#emptyHint {{ color: {t.muted}; }}
+QToolButton#recentLink {{ color: {t.accent}; padding: 2px 6px; }}
+QLabel#sectionTitle {{ color: {t.muted}; font-weight: 600; margin-top: 6px; }}
+
 QStatusBar {{ background: {chrome}; color: {t.muted}; border-top: 1px solid {t.border}; }}
 QStatusBar::item {{ border: none; }}
 QProgressBar {{ background: {t.base}; border: 1px solid {t.border}; border-radius: {r}px;
