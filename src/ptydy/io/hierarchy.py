@@ -1,7 +1,7 @@
 """Browse arrays inside HDF5 files and Zarr stores (a tree of groups and arrays).
 
-Ported from py4D-browser-flexloader (same author); only lint fixes. MATLAB v7.3 ``.mat`` files
-are HDF5 and open as such.
+Ported from py4D-browser-flexloader (same author); lint fixes and ``NumpySource`` (for
+``.npy`` / ``.npz``) added. MATLAB v7.3 ``.mat`` files are HDF5 and open as such.
 """
 
 from __future__ import annotations
@@ -53,8 +53,34 @@ def open_source(filepath: str) -> DataSource:
     suffixes = [suffix.lower() for suffix in path.suffixes]
     if path.is_dir() or ".zarr" in suffixes or suffixes[-2:] == [".zarr", ".zip"]:
         return ZarrSource(filepath)
-    else:
-        return HDF5Source(filepath)
+    if suffixes and suffixes[-1] in (".npy", ".npz"):
+        return NumpySource(filepath)
+    return HDF5Source(filepath)
+
+
+class NumpySource(DataSource):
+    """A ``.npy`` file (one array, memory-mapped) or ``.npz`` archive (one array per key)."""
+
+    backend = "NumPy"
+
+    def scan(self) -> DataNode:
+        import numpy as np
+
+        self._arrays.clear()
+        path = Path(self.filepath)
+        root = DataNode(path="/", name=path.name, kind="group", backend=self.backend)
+        if path.suffix.lower() == ".npy":
+            arrays = {"/" + path.stem: np.load(path, mmap_mode="r")}
+        else:
+            with np.load(path) as npz:
+                arrays = {f"/{k}": npz[k] for k in npz.files}
+        for key, arr in arrays.items():
+            self._arrays[key] = arr
+            root.children.append(DataNode(path=key, name=key[1:], kind="array",
+                                          backend=self.backend,
+                                          shape=tuple(int(n) for n in arr.shape),
+                                          dtype=str(arr.dtype)))
+        return root
 
 
 class HDF5Source(DataSource):
