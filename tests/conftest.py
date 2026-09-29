@@ -14,9 +14,14 @@ def disk():
     return disk_datacube()
 
 
-def data_file(relative: str) -> Path:
-    """A real dataset next to the repository; skip the test when it is absent."""
-    path = WORKSPACE / relative
-    if not path.exists():
-        pytest.skip(f"test data not found: {path}")
-    return path
+@pytest.fixture
+def data_file():
+    """``data_file(relative)``: a real dataset next to the repository, or skip the test."""
+
+    def find(relative: str) -> Path:
+        path = WORKSPACE / relative
+        if not path.exists():
+            pytest.skip(f"test data not found: {path}")
+        return path
+
+    return find

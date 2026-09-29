@@ -1,0 +1,205 @@
+import h5py
+import numpy as np
+import pytest
+
+from ptydy.io import NeedsSelection, ReadError, ScanShapeRequired, find_reader, open_datacube
+from ptydy.io.base import bin_frames, is_memmap
+from ptydy.io.formats import (
+    EmdfileReader,
+    HDF5Reader,
+    NumpyReader,
+    RawFramesReader,
+    scan_shape_from_name,
+)
+from ptydy.io.selection import (
+    ROLE_DETECTOR_X,
+    ROLE_DETECTOR_Y,
+    ROLE_FIXED,
+    ROLE_SCAN_X,
+    ROLE_SCAN_Y,
+    DimensionSelection,
+)
+
+RNG = np.random.default_rng(0)
+
+
+def cube(shape=(3, 4, 8, 6), dtype=np.float32):
+    return RNG.random(shape).astype(dtype)
+
+
+def write_empad(path, data):
+    rows, cols, nr, nc = data.shape
+    frames = np.zeros((rows * cols, nr + 2, nc), dtype=np.float32)
+    frames[:, :nr] = data.reshape(-1, nr, nc)
+    frames[:, nr:] = -1  # footer rows must not leak into the data
+    frames.tofile(path)
+
+
+def test_scan_shape_from_name():
+    assert scan_shape_from_name("scan_x60_y40.raw") == (40, 60)
+    assert scan_shape_from_name("PSO_50x_50y_100z_432step_x128_y64.raw") == (64, 128)
+    assert scan_shape_from_name("frames.raw") is None
+
+
+def test_empad_raw_memmapped_and_exact(tmp_path):
+    data = cube((5, 7, 16, 16))
+    p = tmp_path / "scan_x7_y5.raw"
+    write_empad(p, data)
+    dc = open_datacube(p, in_memory=False, det_shape=(16, 16))
+    assert isinstance(find_reader(p), RawFramesReader)
+    assert dc.shape == (5, 7, 16, 16) and is_memmap(dc.data)
+    np.testing.assert_array_equal(dc.data, data)
+    assert any("file name" in n for n in dc.notes)
+    loaded = open_datacube(p, in_memory=True, det_shape=(16, 16))
+    assert not is_memmap(loaded.data)
+    np.testing.assert_array_equal(loaded.data, data)
+
+
+def test_raw_without_footer_and_unknown_scan(tmp_path):
+    data = cube((2, 3, 8, 8))
+    p = tmp_path / "frames.raw"
+    data.tofile(p)  # 6 frames, no footer, not square
+    with pytest.raises(ScanShapeRequired) as err:
+        open_datacube(p, det_shape=(8, 8), gap=0)
+    assert err.value.n_frames == 6
+    dc = open_datacube(p, det_shape=(8, 8), gap=0, scan_shape=(2, 3))
+    np.testing.assert_array_equal(dc.data, data)
+    with pytest.raises(ReadError):
+        open_datacube(p, det_shape=(8, 8), gap=0, scan_shape=(4, 4))
+
+
+def test_npy_4d_and_3d(tmp_path):
+    data = cube((4, 4, 5, 6))
+    np.save(tmp_path / "a.npy", data)
+    np.save(tmp_path / "b.npy", data.reshape(16, 5, 6))
+    dc = open_datacube(tmp_path / "a.npy")
+    assert isinstance(find_reader(tmp_path / "a.npy"), NumpyReader)
+    np.testing.assert_array_equal(dc.data, data)
+    dc3 = open_datacube(tmp_path / "b.npy")  # 16 frames -> square 4 x 4
+    np.testing.assert_array_equal(dc3.data, data)
+    assert any("square" in n for n in dc3.notes)
+
+
+def write_emdfile(path, data, calibration):
+    with h5py.File(path, "w") as f:
+        f.attrs["emd_group_type"] = "file"
+        f.attrs["authoring_program"] = "emdfile"
+        root = f.create_group("datacube_root")
+        root.attrs["emd_group_type"] = "root"
+        g = root.create_group("datacube")
+        g.attrs["emd_group_type"] = "array"
+        g.create_dataset("data", data=data)
+        cal = root.create_group("metadatabundle/calibration")
+        for k, v in calibration.items():
+            cal.create_dataset(k, data=v)
+        cal.create_dataset("_root_treepath", data="/datacube_root")
+
+
+def test_emdfile_reads_calibration_and_memmaps(tmp_path):
+    data = cube()
+    p = tmp_path / "x.h5"
+    write_emdfile(p, data, {"R_pixel_size": 0.7, "R_pixel_units": "A", "Q_pixel_size": 1.02,
+                            "Q_pixel_units": "mrad", "QR_flip": False})
+    assert isinstance(find_reader(p), EmdfileReader)
+    dc = open_datacube(p, in_memory=False)
+    assert is_memmap(dc.data)
+    np.testing.assert_array_equal(dc.data, data)
+    cal = dc.calibration
+    assert cal.get_R_pixel_size() == pytest.approx(0.7) and cal.get_Q_pixel_units() == "mrad"
+    assert "_root_treepath" not in cal
+
+
+def test_emdfile_binning_scales_q_pixel(tmp_path):
+    data = cube((2, 2, 8, 8))
+    p = tmp_path / "x.h5"
+    write_emdfile(p, data, {"Q_pixel_size": 0.5, "Q_pixel_units": "mrad"})
+    dc = open_datacube(p, bin_detector=2)
+    assert dc.shape == (2, 2, 4, 4)
+    np.testing.assert_allclose(dc.data, bin_frames(data, 2))
+    assert dc.calibration.get_Q_pixel_size() == pytest.approx(1.0)
+
+
+def test_generic_hdf5_single_4d_array(tmp_path):
+    data = cube()
+    p = tmp_path / "plain.h5"
+    with h5py.File(p, "w") as f:
+        f.create_dataset("meta/scale", data=1.0)
+        f.create_dataset("measurement/frames", data=data, chunks=(1, 4, 8, 6))
+    assert isinstance(find_reader(p), HDF5Reader)
+    dc = open_datacube(p)
+    np.testing.assert_array_equal(dc.data, data)
+    assert dc.metadata["dataset"] == "/measurement/frames"
+
+
+def test_generic_hdf5_needs_selection_then_maps_axes(tmp_path):
+    data = cube((3, 4, 8, 6))
+    p = tmp_path / "multi.h5"
+    with h5py.File(p, "w") as f:
+        f.create_dataset("a", data=data)
+        f.create_dataset("c", data=3 * data)  # two 4D arrays: ambiguous
+        f.create_dataset("b", data=np.stack([data, 2 * data]))  # 5D: (2, 3, 4, 8, 6)
+    with pytest.raises(NeedsSelection) as err:
+        open_datacube(p)
+    assert any(c.startswith("/b") for c in err.value.candidates)
+    # take the second copy of the 5D array and swap the detector axes
+    sel = DimensionSelection((ROLE_FIXED, ROLE_SCAN_Y, ROLE_SCAN_X, ROLE_DETECTOR_X,
+                              ROLE_DETECTOR_Y), (1, 0, 0, 0, 0))
+    dc = open_datacube(p, dataset="/b", selection=sel)
+    np.testing.assert_allclose(dc.data, 2 * data.transpose(0, 1, 3, 2))
+
+
+def test_flattened_scan_in_hdf5(tmp_path):
+    data = cube((4, 5, 8, 6))
+    p = tmp_path / "flat.mat"
+    with h5py.File(p, "w") as f:
+        f.create_dataset("dp", data=data.reshape(20, 8, 6))
+    with pytest.raises(NeedsSelection):
+        open_datacube(p)
+    dc = open_datacube(p, dataset="/dp", scan_shape=(4, 5))
+    np.testing.assert_array_equal(dc.data, data)
+    assert any("MATLAB" in n for n in dc.notes)
+
+
+def test_zarr_store(tmp_path):
+    zarr = pytest.importorskip("zarr")
+    data = cube()
+    p = tmp_path / "x.zarr"
+    root = zarr.open_group(str(p), mode="w")
+    root.create_array("frames", data=data)
+    dc = open_datacube(p)
+    np.testing.assert_array_equal(dc.data, data)
+
+
+def test_unknown_file(tmp_path):
+    p = tmp_path / "x.txt"
+    p.write_text("hi")
+    with pytest.raises(ReadError):
+        open_datacube(p)
+
+
+# ---------------------------------------------------------------------- real data
+@pytest.mark.data
+def test_real_empad_mos2(data_file):
+    p = data_file("phaser/sample_data/experimental_mos2/scan_x60_y60.raw")
+    dc = open_datacube(p, in_memory=False)
+    assert dc.shape == (60, 60, 128, 128)
+    # EMPAD frames: the footer is gone and counts are finite
+    assert np.isfinite(dc.data[30, 30]).all()
+
+
+@pytest.mark.data
+def test_real_emdfile_calibration(data_file):
+    p = data_file("+data/20260825_120kV_C60_zone1/05_3p6Mx_5pA_rt0_cl300_100us_df10.hdf5")
+    dc = open_datacube(p, in_memory=False)
+    assert dc.shape == (256, 256, 128, 128)
+    assert dc.calibration.get_Q_pixel_units() == "mrad"
+    assert dc.calibration.r_is_calibrated()
+
+
+@pytest.mark.data
+def test_real_mat_flattened(data_file):
+    p = data_file("ptyrad/data/PSO/sample_data_PrScO3.mat")
+    with pytest.raises(NeedsSelection):
+        open_datacube(p)
+    dc = open_datacube(p, dataset="/dp", scan_shape=(64, 64))
+    assert dc.shape == (64, 64, 256, 256)
