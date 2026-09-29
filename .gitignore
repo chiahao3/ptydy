@@ -1,0 +1,9 @@
+# Directories that don't need to backup
+__pycache__
+.pytest_cache/
+.claude/
+
+# setuptools build artifacts
+build/
+dist/
+*.egg-info/
