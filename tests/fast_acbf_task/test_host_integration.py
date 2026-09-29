@@ -81,3 +81,30 @@ def test_dashboard_opened_after_a_run_shows_that_result(shell):
                            "config": plugin.config}  # as left by a ribbon run
     plugin.ribbon.advanced_button.click()
     assert plugin.dashboard.table.rowCount() == 1
+
+
+def test_dashboard_draws_arrays_like_the_viewer(shell):
+    """Row 2, col 30 of a 20 x 40 image must be drawn at y = 2, x = 30 in both apps."""
+    import numpy as np
+
+    plugin = _plugin(shell)
+    img = np.zeros((20, 40))
+    img[2, 30] = 1.0
+    probe = np.zeros((16, 24))  # the worker sends |probe|
+    probe[3, 20] = 1.0
+    dash = plugin.ensure_dashboard()
+    dash.set_result({"image": img, "probe": probe, "command": "manual",
+                     "config": plugin.config})
+    shell.viewer.virtual_pane.set_image(img)
+    for item in (dash.image_view.getImageItem(), shell.viewer.virtual_pane.image_item):
+        assert item.image.shape == (20, 40)
+        assert np.unravel_index(np.argmax(item.image), item.image.shape) == (2, 30)
+    shown = dash.probe_view.getImageItem().image
+    assert shown.shape == (16, 24)
+    assert np.unravel_index(np.argmax(np.abs(shown)), shown.shape) == (3, 20)
+
+
+def test_dashboard_says_which_frame_the_probe_is_in(shell):
+    plugin = _plugin(shell)
+    dash = plugin.ensure_dashboard()
+    assert dash.probe_label.text() == f"Probe amplitude ({plugin.config.output_frame} frame)"

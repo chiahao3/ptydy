@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -203,7 +204,8 @@ class FastAcbfDashboard(QWidget):
             grid = QGridLayout()
             grid.addWidget(QLabel("Reconstruction"), 0, 0)
             grid.addWidget(self.image_view, 1, 0)
-            grid.addWidget(QLabel("Probe amplitude"), 2, 0)
+            self.probe_label = QLabel("Probe amplitude")
+            grid.addWidget(self.probe_label, 2, 0)
             grid.addWidget(self.probe_view, 3, 0)
             right.addLayout(grid)
         else:
@@ -285,6 +287,9 @@ class FastAcbfDashboard(QWidget):
             f"alpha: {alpha_mrad_text} mrad ({alpha_px_text} px)"
         )
         self._update_scale_bars(self.config)
+        if getattr(self, "probe_label", None) is not None:
+            # detector frame = PtyRAD's frame (coefficients); scan frame = rotated with the scan
+            self.probe_label.setText(f"Probe amplitude ({self.config.output_frame} frame)")
         self.aberration_form.set_max_order(int(self.config.max_order))
         self.aberration_form.set_values(self.config.aberrations)
 
@@ -294,10 +299,12 @@ class FastAcbfDashboard(QWidget):
     def set_result(self, result: dict) -> None:
         image = result.get("image")
         probe = result.get("probe")
+        # ptydy draws arrays row-major (row 0 at the top), like the viewer's panes; the
+        # `.T` of py4DGUI (column-major pyqtgraph) would show them transposed here
         if self.pg is not None and image is not None:
-            self.image_view.setImage(image.T, autoLevels=True, autoRange=True)
+            self.image_view.setImage(np.asarray(image), autoLevels=True, autoRange=True)
         if self.pg is not None and probe is not None:
-            self.probe_view.setImage(probe.T, autoLevels=True, autoRange=True)
+            self.probe_view.setImage(np.asarray(probe), autoLevels=True, autoRange=True)
         self.add_history(result)
 
     def reset_for_new_dataset(self, config: FastAcbfConfig) -> None:
