@@ -71,9 +71,10 @@ scientist's judgement. Note findings in ยง8; anything that fails becomes P0 in ย
       in (x = col, y = row) with rows pointing down (positive = clockwise on screen). Check
       against py4DSTEM's `QR_rotation` sign on a dataset with a known rotation.
 - [ ] **Session 2 layout (needs a display).** Start page, ribbon, per-pane footers and
-      the mini histograms at 1080p and on a laptop screen; does the viewer ribbon still fit
-      at ~1280 px wide with the fast-acbf group (it has no overflow handling yet)? Is the
-      Auto / range split button discoverable? Colour-map and scaling defaults.
+      the mini histograms at 1080p and on a laptop screen. The ribbon has no overflow
+      handling yet: with the fast-acbf group it sets a minimum window width of ~1165 px
+      (measured offscreen; the dataset summary on the right is cut, never widens it). Is
+      the Auto / range split button discoverable? Colour-map and scaling defaults.
 - [ ] **Shortcuts.** Ctrl+O / Ctrl+W / Ctrl+K / Ctrl+R and W A S D work only while the data
       viewer is on screen (app-scoped); Ctrl+1 / Ctrl+2 switch apps.
 - [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.

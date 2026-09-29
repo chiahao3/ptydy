@@ -95,11 +95,15 @@ class Ribbon(QtWidgets.QWidget):
         self._groups = QtWidgets.QHBoxLayout()
         self._groups.setSpacing(10)
         lay.addLayout(self._groups)
-        lay.addStretch(1)
         self.status = QtWidgets.QLabel("")
         self.status.setObjectName("ribbonStatus")
         self.status.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        lay.addWidget(self.status)
+        self.status.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight
+                                 | QtCore.Qt.AlignmentFlag.AlignVCenter)
+        # the status never widens the window; it is cut when space runs out
+        self.status.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
+                                  QtWidgets.QSizePolicy.Policy.Preferred)
+        lay.addWidget(self.status, 1)
         self.groups: dict[str, RibbonGroup | QtWidgets.QWidget] = {}
 
     def add_group(self, key: str, title_or_widget: str | QtWidgets.QWidget) -> RibbonGroup:
