@@ -7,13 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- 4D-STEM browser replacing py4DGUI without py4DSTEM: diffraction, virtual image and
-  result panes; activity rail with Dataset, Detectors and Display panels; themes
+- Pipeline shell: an app rail on the left (one icon per pipeline app), a ribbon under the
+  main menu that belongs to the app on screen, and a main menu with ptydy-wide options only
+  (File, View ▸ Apps / Show ribbon / Theme, Help); Ctrl+1, Ctrl+2, … switch apps
+- Data viewer app (4D-STEM browser replacing py4DGUI without py4DSTEM): blank start page
+  with the drop hint, open buttons and recent files; diffraction and virtual-image panes,
+  with the result pane (FFT, complex FFT, EWPC or a task's output) shown on demand
+  (Ctrl+R) under the virtual image; close dataset (Ctrl+W)
+- Controls next to each pane: info line, Fit / Copy / Export, statistics (mean, min, max,
+  std) and the value under the cursor, the pane's selectors (detector shape and response,
+  scan selector, result source), colour map, scaling, Auto with its percentile range, and
+  a small histogram with level handles; View ▸ Controls hides them. Diffraction defaults
+  to square-root scaling
 - Virtual detectors: point, rectangle, circle and annulus with integrating, maximum,
   centre-of-mass (complex, X, Y) and iCoM responses; scan point or rectangle (sum or
   maximum) for the diffraction pattern; keyboard nudging (W A S D / I J K L, Shift for 5 px)
-- Result pane: windowed FFT (magnitude or complex) of the virtual image, EWPC of the
-  diffraction pattern, or an image produced by a task
 - Readers (`ptydy.io.open_datacube`): EMPAD / raw frames (memory-mapped, scan shape from the
   file name), py4DSTEM / emdfile HDF5 with its stored calibration, HDF5 / MATLAB v7.3 /
   Zarr / NumPy with an axis-mapping selection, RosettaSciIO formats (DigitalMicrograph,
@@ -22,10 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   higher-dimensional arrays; raw-frames dialog for unknown layouts
 - Calibration dialog: scan step or field of view, detector pixel directly or from a circle
   of known size, voltage, detector rotation and transpose
-- Export of any pane as TIFF (raw values), PNG (as displayed) or to the clipboard
-- fast-acbf task (ported from py4D-browser-fast-acbf 0.5.1): Simple Menu toolbar, Advanced
-  Dashboard, configuration and refinement, plus a rail panel with one-click tcBF / acBF
-- Task plugins through the `ptydy.plugins` entry points
+- Export of any pane as TIFF (raw values), PNG (as displayed, in its colour map) or to the
+  clipboard
+- fast-acbf task: tcBF / acBF, orientation, defocus search, C10 and upscale in the data
+  viewer's ribbon; a fast-acbf app on the rail with the dashboard (previews, aberrations,
+  orientation, automated refinement and its history) and the configuration
+- Task plugins through the `ptydy.plugins` entry points; they add ribbon groups and apps
 - `tools/gui_smoke.py` for offscreen checks with screenshots
 
 ## [0.0.1] - 2026-09-29

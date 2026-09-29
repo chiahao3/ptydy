@@ -2,8 +2,8 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development.** The 4D-STEM browser and the fast-acbf task work; the
-> other planned tasks do not exist yet. The `ptydy` package on PyPI is still an empty
+> **Status: early development.** The data viewer and fast-acbf apps work; the other
+> planned apps do not exist yet. The `ptydy` package on PyPI is still an empty
 > placeholder; install from source.
 
 Ptydy is a desktop program that brings the [PtyRAD](https://github.com/chiahao3/ptyrad)
@@ -18,18 +18,22 @@ settings instead of being copied between tools by hand:
 
 ## What works today
 
-- **4D-STEM browser** (a py4DGUI replacement without py4DSTEM): diffraction, virtual image
-  and result panes; point / rectangle / circle / annulus detectors with integrating,
-  maximum, centre-of-mass and iCoM responses; scan point or rectangle for the diffraction
-  pattern; FFT and EWPC; scale bars from the calibration; TIFF / PNG / clipboard export.
+Ptydy is a shell of **pipeline apps**: pick an app on the rail at the left; its tools
+appear in the ribbon under the main menu.
+
+- **Data viewer** (a py4DGUI replacement without py4DSTEM): diffraction and virtual-image
+  panes, and a result pane (FFT, EWPC or a task's output) on demand; point / rectangle /
+  circle / annulus detectors with integrating, maximum, centre-of-mass and iCoM responses;
+  scan point or rectangle for the diffraction pattern; statistics, colour map, scaling and
+  a level histogram next to each pane; scale bars from the calibration; TIFF / PNG /
+  clipboard export.
 - **Files:** EMPAD `.raw` (memory-mapped), py4DSTEM / emdfile HDF5 with its calibration,
   any HDF5 / MATLAB v7.3 / Zarr / NumPy array through a flexible loader that maps the axes
   (fixed indices, flattened scans), and DigitalMicrograph / Medipix / blockfile through
   RosettaSciIO. Large files are memory-mapped when they don't fit in RAM.
-- **fast-acbf task:** GPU tcBF / acBF reconstruction with the Simple Menu, the Advanced
-  Dashboard and orientation / defocus / aberration refinement (the
-  [py4D-browser-fast-acbf](https://github.com/chiahao3/py4D-browser-fast-acbf) plugin,
-  ported).
+- **fast-acbf:** GPU tcBF / acBF reconstruction. The everyday steps (tcBF, acBF, orientation,
+  defocus search, C10) are in the data viewer's ribbon; the fast-acbf app has the
+  dashboard with previews, per-aberration values and automated refinement.
 
 ## Installation (from source)
 

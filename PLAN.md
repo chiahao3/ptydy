@@ -18,15 +18,15 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 1, 2026-09-29)
+## 1. Start here (state at the end of session 2, 2026-09-29)
 
 | item | state |
 |------|-------|
 | version | `0.0.1` on PyPI is an empty placeholder (name reservation). Work since then is unreleased |
-| branches | `main` = releases; `dev` = integration; **`feat/viewer`** = session 1 work (py4DGUI replacement + fast-acbf task), merged into `dev` by fast-forward at the end of session 1. Nothing of session 1 is pushed yet |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1 (py4DGUI replacement + fast-acbf task, merged into `dev`); **`feat/pipeline-shell`** = session 2 (app shell, ribbon, reworked viewer, fast-acbf in the ribbon + its own app), branched from `dev`, **not merged yet**. Nothing is pushed yet |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 326 pass in ~25 s (47 ptydy + 279 fast-acbf task). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 338 pass in ~50 s (56 ptydy + 282 fast-acbf task, incl. 4 host-integration tests). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 
 Commands:
@@ -41,11 +41,17 @@ QT_QPA_PLATFORM=offscreen python tools/gui_smoke.py ../phaser/sample_data/experi
 ptydy ../fast-acbf/data/Figure\ 4/scan_x128_y128.raw   # interactive (needs a display)
 ```
 
-What exists: a PySide6 4D-STEM browser that replaces py4DGUI without py4DSTEM
-(diffraction | virtual image | result panes, virtual detectors incl. CoM/iCoM, readers for
-EMPAD raw, py4DSTEM/emdfile, HDF5/MATLAB/Zarr/NumPy and RosettaSciIO formats, flexible
-loader, calibration dialog, export) and the fast-acbf task (py4D-browser-fast-acbf ported,
-reconstruction logic unchanged, verified identical to a direct fast-acbf run).
+What exists: a PySide6 shell that hosts **pipeline apps** (rail on the left, one ribbon
+per app under a ptydy-only main menu). Two apps so far:
+
+- **Data viewer**: a 4D-STEM browser that replaces py4DGUI without py4DSTEM (blank start
+  page; diffraction | virtual image, result pane on demand under the virtual image;
+  per-pane controls, statistics and histogram; virtual detectors incl. CoM/iCoM; readers
+  for EMPAD raw, py4DSTEM/emdfile, HDF5/MATLAB/Zarr/NumPy and RosettaSciIO formats;
+  flexible loader, calibration dialog, export, close dataset).
+- **fast-acbf**: tcBF/acBF with the everyday controls in the viewer's ribbon and the
+  advanced dashboard as its own app (reconstruction logic from py4D-browser-fast-acbf,
+  verified identical to a direct fast-acbf run).
 
 ## 2. Human checklist (for the user to verify)
 
@@ -64,6 +70,12 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
 - [ ] **iCoM rotation sign.** `core.detectors.rotate_com` uses the standard rotation matrix
       in (x = col, y = row) with rows pointing down (positive = clockwise on screen). Check
       against py4DSTEM's `QR_rotation` sign on a dataset with a known rotation.
+- [ ] **Session 2 layout (needs a display).** Start page, ribbon, per-pane footers and
+      the mini histograms at 1080p and on a laptop screen; does the viewer ribbon still fit
+      at ~1280 px wide with the fast-acbf group (it has no overflow handling yet)? Is the
+      Auto / range split button discoverable? Colour-map and scaling defaults.
+- [ ] **Shortcuts.** Ctrl+O / Ctrl+W / Ctrl+K / Ctrl+R and W A S D work only while the data
+      viewer is on screen (app-scoped); Ctrl+1 / Ctrl+2 switch apps.
 - [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
 - [ ] **Calibration dialog.** "Set pixel from circle" with the BF disk and the known
       convergence angle gives the expected mrad/px.
@@ -76,20 +88,26 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    re-opens to the same state, and a notebook can read it.
 2. **P1 CI.** A test workflow like fast-acbf's (ubuntu, `pip install -e .[test]`,
    `QT_QPA_PLATFORM=offscreen`, fast-acbf tests skip without torch). *Done when* PRs run it.
-3. **P2 Save a datacube.** py4DGUI could save py4DSTEM HDF5; ptydy only reads. Write the
+3. **P1 Viewer follow-ups from session 2.** Ribbon overflow on narrow windows (collapse
+   group captions, then a » menu); remember per-pane colour map / scaling in QSettings;
+   decide where the remaining side content goes (e.g. a collapsible side sheet in the
+   viewer for detector presets and calibration); restyle the dashboard page (its preview
+   panes still use `pg.ImageView` with the vertical histogram) with the viewer's
+   `ImagePane`. *Done when* the checklist item "Session 2 layout" passes.
+4. **P2 Save a datacube.** py4DGUI could save py4DSTEM HDF5; ptydy only reads. Write the
    emdfile layout (so py4DSTEM and ptydy both read it) including the calibration.
    *Done when* save + reopen round-trips data and calibration.
-4. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
+5. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
    `register_result_callback`), transform, sinogram, ptyrad. *Done when* each is a ptydy
    task or consciously dropped.
-5. **P2 Metadata in readers.** Voltage from emdfile metadata (C60 files store
+6. **P2 Metadata in readers.** Voltage from emdfile metadata (C60 files store
    `SoM2k/high tension`), EMPAD `.xml` scan size, phaser/abTEM sidecar `.json`/`params.txt`.
-6. **P3 Display polish.** Histogram colours from the theme, hide the histogram for complex
-   (RGB) images, empty-view scale bar in the dashboard.
-7. **P3 `ptydy-core` split.** Deferred (see §5): move shell/io/core into `ptydy-core` once
+7. **P3 Display polish.** Histogram colours from the theme, empty-view scale bar in the
+   dashboard.
+8. **P3 `ptydy-core` split.** Deferred (see §5): move shell/io/core into `ptydy-core` once
    veelsi is ready to depend on it.
 
-## 4. Architecture (as built, session 1)
+## 4. Architecture (as built, session 2)
 
 ```
 src/ptydy/
@@ -110,15 +128,24 @@ src/ptydy/
   testing.py           synthetic shifted-disk datacube with a known phase
   gui/
     app.py             `ptydy` entry point
-    main_window.py     panes, selectors, menus, loading, background virtual images,
-                       plugin host API, export
-    panels.py          Dataset, Detectors, Display panels
+    main_window.py     the shell: ptydy-only main menu, ribbon stack, app rail, app
+                       pages, status bar + progress, drag and drop, themes
+    apps.py            PipelineApp base (page widget + its Ribbon, activated/shutdown)
+    viewer.py          DataViewer app: start page, panes, selectors, ribbon, loading,
+                       background virtual images, close dataset, plugin host API, export
+    dataset_info.py    dataset details (ribbon Info popup) and the ribbon summary line
     plugins.py         entry-point discovery (ptydy.plugins), requires / install_hint
     export.py          TIFF / PNG / clipboard
-    theme.py, workers.py, widgets/rail.py, widgets/chrome.py   shared with veelsi
-    widgets/image_pane.py, selectors.py, scalebar.py
+    theme.py, workers.py                           shared with veelsi
+    widgets/rail.py    AppRail (one exclusive icon per app)
+    widgets/ribbon.py  Ribbon, RibbonGroup, split buttons, widgets in menus
+    widgets/image_pane.py  pane: header tools, stats/cursor row, footer controls,
+                       mini histogram (pg.HistogramLUTWidget, horizontal), colour maps
+    widgets/selectors.py, scalebar.py
     dialogs/           flexloader (ported), raw frames, calibration
-  plugins/fast_acbf/   py4D-browser-fast-acbf 0.5.1 ported (+ panel.py)
+  plugins/fast_acbf/   fast-acbf task: plugin.py (jobs, state), ribbon.py (viewer ribbon
+                       group), app.py (fast-acbf app hosting the dashboard), dialogs/,
+                       solver_job / worker / config / calibration, live_view/ (unused)
 tests/                 test_core, test_io, test_gui, fast_acbf_task/ (ported + library check)
 tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 ```
@@ -135,10 +162,18 @@ tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 | Memory maps where the layout allows, RAM when it fits | EMPAD / npy / contiguous HDF5 open instantly; big files still work |
 | `NeedsSelection` exception instead of guessing | ambiguous HDF5/MAT files open the flexible loader rather than loading the wrong array |
 | Point detector after loading | a stale circle would be read by fast-acbf as the BF-disk radius (the plugin resets to Point for the same reason) |
-| Built-in tasks use the same entry points as external ones | one mechanism; missing extras give a disabled menu entry with the install command |
-| fast-acbf port keeps the plugin code, changes only the host glue | 278 existing tests keep guarding it; a library comparison test checks the physics path |
+| Built-in tasks use the same entry points as external ones | one mechanism; missing extras give a disabled ribbon entry with the install command |
+| Shell of pipeline apps: rail = apps only, main menu = ptydy-wide only, one ribbon per app | the user's layout (session 2): the rail is reserved for the pipeline (viewer, planner, plan helper, monitor, inspector, simulator); app options must not crowd the main menu; the ribbon changes with the app |
+| Viewer controls next to each pane (quantem.widget style), hideable (View ▸ Controls) | in a multi-app studio the viewer is used alongside other steps, so statistics, detector and display settings should be one click away; py4DGUI's "everything hidden" is still one toggle away |
+| Result pane hidden by default, splits the virtual-image column | py4DGUI's layout; two panes use the width better than three side by side |
+| Diffraction: square-root scaling, inferno; virtual/result: linear, gray | user's default for diffraction; STEM images conventionally gray |
+| Keyboard shortcuts are app-scoped (`QAction` on the app page) | W A S D and Ctrl+O must not fire while another app is on screen; spin boxes still get typed letters (they accept `ShortcutOverride`) |
+| Close dataset = `signal_datacube_changed` with `datacube = None` | plugins already reset on that signal; no second signal to forget |
+| fast-acbf: everyday controls in the viewer ribbon, dashboard as its own app | handy features immediately available, the advanced workflow one click away (user, session 2); reconstruction code (jobs, config, calibration) unchanged and still guarded by its tests |
+| Plugins are `cls(host=viewer)` and add ribbon groups / apps, not menus or docks | follows the shell layout; the viewer is the natural host of data tasks |
 | Live View not offered | needs a streaming datacube source (py4DGUI's dataset-streamer); menu entry hidden until then |
-| Licence LGPL-3.0 | same as PtyRAD and fast-acbf; the ported GPL plugin code is the author's own (see Part II) |
+| Licence LGPL-3.0 | same as PtyRAD and fast-acbf; the author holds the rights to the ported plugin code (see Part II) |
+| From-scratch rewrite: reference py4DGUI / the old plugins for behaviour, never copy code; no need to reproduce their layouts | user, session 2 |
 
 ## 6. Working patterns
 
@@ -154,6 +189,13 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
 - **PySide6 vs PyQt5 in ported code:** `QAction`/`QActionGroup` are in `QtGui`;
   `QSignalSpy` uses `count()` / `at(i)` (no `len()` / indexing); fakes that implement
   `exec_` need `exec`.
+- **`QToolButton.setDefaultAction` and a separate `clicked` slot:** a button that mirrors an
+  action already triggers it; do not connect `clicked` as well (it would run twice).
+- **Hide helper `QWidget`s parented to a page.** A `QWidget` child created before its parent
+  is shown would become visible with it (a small ghost widget in the corner); the
+  fast-acbf plugin object calls `setVisible(False)`.
+- **pyqtgraph horizontal histogram:** `HistogramLUTWidget(orientation="horizontal",
+  gradientPosition="bottom")`, hide `item.axis`, `gradient.showTicks(False)`, 56 px high.
 - **Style sheets beat `setMinimumHeight`.** The theme's `QPushButton { min-height }` shrank
   the dashboard's primary button; put `min-height` in the widget's own style sheet.
 - **`sync_config_to_datacube_calibration` writes scan step and dk too,** not only the
@@ -178,6 +220,18 @@ veelsi shell (three panes, rail panels, calibration, flexible loader, raw dialog
 background virtual images), fast-acbf ported with its tests. Checked offscreen on EMPAD
 MoS2, C60 emdfile (4.3 GB) and the fast-acbf demo dataset, where the task's tcBF and acBF
 equal a direct `BFSolver` run exactly. Open questions went to §2.
+
+**Session 2 (2026-09-29): pipeline shell and viewer redesign.** Branch
+`feat/pipeline-shell` (from `dev`). User feedback on the session-1 layout (three stacked
+panes with an empty right half, docks on the rail, app options in the main menu) turned
+into: a shell of pipeline apps (rail = apps, main menu = ptydy only, one ribbon per app);
+the viewer as the first app with a blank start page, close dataset, per-pane controls
+(quantem.widget-like: statistics, cursor value, colour, scaling, Auto + range, mini
+histogram), sqrt diffraction by default and py4DGUI's result split; fast-acbf with tcBF /
+acBF / C10 in the viewer ribbon and the dashboard as the second app. Checked offscreen
+(screenshots of start page, loaded, result split, closed, fast-acbf app) and with
+`tools/gui_smoke.py --acbf` on the fast-acbf demo dataset; the GPU library comparison still
+matches through the new shell. Layout questions that need a display went to §2.
 
 ---
 
@@ -240,10 +294,10 @@ considered: PtyLoom, ptyra (too close to `ptyrad`), radon and radix (taken on Py
 - **Licensing:**
   - py4DGUI is GPL-3: ptydy's viewer is written from scratch and uses py4DGUI only as a
     reference for behaviour.
-  - The fast-acbf plugin and flexloader were GPL-3.0-only py4DGUI plugins. They are the
-    author's own code and are relicensed into LGPL ptydy; the fast-acbf plugin also has
-    ~30 commits by Steven Zeltmann (July 2026: Simple Menu toolbar layout, upscale button,
-    PyInstaller spec), so an OK from him would make the relicensing clean.
+  - The fast-acbf plugin and flexloader were GPL-3.0-only py4DGUI plugins; the author
+    holds full permission to relicense them into LGPL ptydy (confirmed in session 2).
+    ptydy is a from-scratch rewrite: py4DGUI and the old plugins are references for
+    behaviour only, their code is not copied and their layouts need not be reproduced.
   - PtyRAD and fast-acbf are LGPL-3.0; ptydy is LGPL-3.0.
   - veelsi still has **no LICENSE file**.
 
