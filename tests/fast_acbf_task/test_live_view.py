@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup
-from PySide6.QtWidgets import QApplication, QMainWindow, QMenu
+from PySide6.QtWidgets import QApplication, QMainWindow
 
 from ptydy.plugins.fast_acbf.config import FastAcbfConfig, labels_for_order
 from ptydy.plugins.fast_acbf.live_view.dock import LiveViewDock
@@ -120,15 +120,15 @@ class _SignalParent(QMainWindow):
     def set_internal_result_callback(self):
         self.restored += 1
 
-    def set_virtual_image(self, image, reset=False, pixel_size=1.0, pixel_units=""):
+    def set_virtual_image(self, image, reset=False, pixel_size=1.0, pixel_units="", title=None):
         self.virtual_images.append((np.asarray(image), reset, pixel_size, pixel_units))
 
     def set_result_image(self, image, reset=False, pixel_size=1.0, pixel_units="", title=""):
         self.result_images.append((np.asarray(image), reset, pixel_size, pixel_units, title))
 
     # ptydy host API used by the ported plugin
-    def add_panel(self, key, title, widget, icon="", tip=""):
-        self.panel_widget = widget
+    def add_ribbon_group(self, key, widget):
+        self.ribbon_group = widget
 
     def set_detector_shape(self, shape):
         # like ptydy's host: select the shape, then refresh the detector
@@ -394,7 +394,7 @@ def test_live_view_worker_auto_refinement_failure_disables_only_failing_mode(mon
 def test_live_view_plugin_registers_callback_and_routes_payload(monkeypatch):
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
 
     class _Session:
         def __init__(self, parent=None):
@@ -521,7 +521,7 @@ def test_offline_datacube_change_resets_state_without_inactive_menu_solver():
         "geometry": {},
     }
 
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     plugin.config = FastAcbfConfig(
         mode="acBF",
         upscale=3.0,
@@ -542,9 +542,10 @@ def test_offline_datacube_change_resets_state_without_inactive_menu_solver():
         set_config=lambda config: orientation_configs.append(config.copy()),
         set_status=lambda _message: None,
     )
-    plugin.simple_menu_toolbar = SimpleNamespace(
+    plugin.ribbon = SimpleNamespace(
         reset_for_new_dataset=lambda config: toolbar_configs.append(config.copy()),
         set_enabled=lambda _enabled: None,
+        set_status=lambda _message: None,
     )
     plugin.live_view_dock = SimpleNamespace(
         set_config=lambda config: dock_configs.append(config.copy()),
@@ -573,13 +574,11 @@ def test_offline_datacube_change_resets_state_without_inactive_menu_solver():
 def test_offline_datacube_change_does_not_build_with_simple_menu_active():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
-    plugin.simple_menu_action.blockSignals(True)
-    plugin.simple_menu_action.setChecked(True)
-    plugin.simple_menu_action.blockSignals(False)
-    plugin.simple_menu_toolbar = SimpleNamespace(
+    plugin = FastAcbfPlugin(parent)
+    plugin.ribbon = SimpleNamespace(
         reset_for_new_dataset=lambda _config: None,
         set_enabled=lambda _enabled: None,
+        set_status=lambda _message: None,
     )
     runs = []
     plugin._run = lambda job, *, dataset_generation=None: runs.append(
@@ -592,26 +591,26 @@ def test_offline_datacube_change_does_not_build_with_simple_menu_active():
     assert runs == []
 
 
-def test_activating_simple_menu_does_not_build_solver():
+def test_plugin_puts_its_controls_in_the_ribbon_without_building_a_solver():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     runs = []
     plugin._run = lambda job, *, dataset_generation=None: runs.append(
         (job, dataset_generation)
     )
-
-    plugin.simple_menu_action.setChecked(True)
     _app().processEvents()
 
+    assert parent.ribbon_group is plugin.ribbon
+    assert plugin.app is None  # this host has no app rail: the dashboard is a window
+    assert plugin.isHidden()
     assert runs == []
-    plugin.simple_menu_action.setChecked(False)
 
 
 def test_datacube_change_during_live_view_keeps_solver_and_config(monkeypatch):
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     solver = object()
     plugin.job_state.solver = solver
     plugin.config.aberrations["C10"] = -25.0
@@ -628,7 +627,7 @@ def test_datacube_change_during_live_view_keeps_solver_and_config(monkeypatch):
 def test_stale_offline_job_result_is_ignored_after_datacube_change():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     plugin._dataset_generation = 2
     plugin.config.aberrations["C10"] = 0.0
 
@@ -648,7 +647,7 @@ def test_stale_offline_job_result_is_ignored_after_datacube_change():
 def test_live_view_dock_can_be_removed_and_reopened():
     app = _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
 
     plugin.live_view_action.setChecked(True)
     first_dock = plugin.live_view_dock
@@ -672,7 +671,7 @@ def test_live_view_dock_can_be_removed_and_reopened():
 def test_live_view_dock_configuration_button_opens_plugin_config(monkeypatch):
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     opened = []
     monkeypatch.setattr(plugin, "launch_config", lambda: opened.append("config"))
 
@@ -686,7 +685,7 @@ def test_live_view_dock_configuration_button_opens_plugin_config(monkeypatch):
 def test_finished_job_sets_pixel_metadata_for_virtual_and_result_images():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     solver = SimpleNamespace(
         ab_state=SimpleNamespace(get_physical=lambda _key: -50.0),
     )
@@ -715,7 +714,7 @@ def test_finished_job_sets_pixel_metadata_for_virtual_and_result_images():
 def test_finished_orientation_job_keeps_plugin_d4_and_syncs_native_canonical_state():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     solver = SimpleNamespace(
         ab_state=SimpleNamespace(get_physical=lambda _key: -50.0),
     )
@@ -751,7 +750,7 @@ def test_finished_orientation_job_keeps_plugin_d4_and_syncs_native_canonical_sta
 def test_dashboard_rotation_edit_updates_plugin_and_native_calibration_before_run():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     resolved_runs = []
     plugin._run = lambda _job: resolved_runs.append(plugin._resolved_config())
 
@@ -768,48 +767,46 @@ def test_dashboard_rotation_edit_updates_plugin_and_native_calibration_before_ru
 def test_simple_menu_c10_editor_sets_absolute_value_and_runs_preview():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     plugin.config.aberrations["C10"] = -30.0
     plugin.job_state.solver = object()
     runs = []
     plugin._run = runs.append
 
-    plugin._ensure_simple_menu_toolbar()
-    control = plugin.simple_menu_toolbar._c10_control
-    assert control.c10_spin.value() == -30.0
+    plugin.ribbon.set_c10(plugin.config.aberrations["C10"])
+    assert runs == []  # showing a value does not run anything
+    assert plugin.ribbon.c10_spin.value() == -30.0
 
-    control.c10_spin.setValue(-25.0)
+    plugin.ribbon.c10_spin.setValue(-25.0)
     assert plugin.config.aberrations["C10"] == -25.0
     assert runs[-1].command == "manual"
     assert len(runs) == 1
-    plugin._remove_simple_menu_toolbar()
 
 
 def test_simple_menu_reset_aberrations_zeros_config_and_runs_preview():
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     plugin.config.max_order = 2
     plugin.config.aberrations = {"C10": -30.0, "C12a": 4.0, "C30": 7.0}
     runs = []
     plugin._run = runs.append
 
-    plugin._ensure_simple_menu_toolbar()
-    plugin.simple_menu_toolbar.reset_aberrations_action.trigger()
+    plugin.ribbon.set_c10(-30.0)
+    plugin.ribbon.reset_aberrations_action.trigger()
 
-    assert plugin.simple_menu_toolbar._c10_control.c10_spin.value() == 0.0
+    assert plugin.ribbon.c10_spin.value() == 0.0
     assert plugin.config.aberrations
     assert all(value == 0.0 for value in plugin.config.aberrations.values())
     assert set(labels_for_order(2)) <= set(plugin.config.aberrations)
     assert runs[-1].command == "manual"
     assert len(runs) == 1
-    plugin._remove_simple_menu_toolbar()
 
 
 def test_live_view_uses_accepted_config_without_re_resolving(monkeypatch):
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     plugin.live_view_session = SimpleNamespace(submit=lambda data, config: submissions.append(config.copy()))
     plugin.live_view_dock = SimpleNamespace(
         set_config=lambda config: None,
@@ -838,7 +835,7 @@ def test_live_view_uses_accepted_config_without_re_resolving(monkeypatch):
 def test_live_view_config_accept_syncs_py4d_calibration_and_resubmits(monkeypatch):
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     plugin.live_view_session = SimpleNamespace(submit=lambda data, config: submissions.append(config.copy()))
     plugin.live_view_dock = SimpleNamespace(
         set_config=lambda config: None,
@@ -893,7 +890,7 @@ def test_live_view_config_accept_syncs_py4d_calibration_and_resubmits(monkeypatc
 def test_live_view_refresh_calibration_resubmits_active_session(monkeypatch):
     _app()
     parent = _SignalParent()
-    plugin = FastAcbfPlugin(parent, QMenu(parent))
+    plugin = FastAcbfPlugin(parent)
     plugin.live_view_session = SimpleNamespace(submit=lambda data, config: submissions.append(config.copy()))
     plugin.live_view_dock = SimpleNamespace(
         set_config=lambda config: None,

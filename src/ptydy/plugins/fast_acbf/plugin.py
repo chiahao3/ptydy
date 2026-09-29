@@ -1,14 +1,16 @@
 """fast-acbf task for ptydy: tcBF/acBF reconstruction of the open dataset.
 
-Ported from py4D-browser-fast-acbf (same author) to PySide6 and ptydy's plugin host API
-(``ptydy.gui.plugins``). Behaviour is unchanged; the differences are:
+The plugin runs the reconstruction jobs (:mod:`.solver_job`, in a worker thread) and puts
+two front ends on the data viewer (``host``, see :mod:`ptydy.gui.plugins`):
 
-- the plugin receives ``host`` (the main window) and ``menu`` (its Tasks submenu)
-- calibration opens ptydy's calibration dialog (``host.open_calibration``)
-- a rail panel ("fast-acbf") gives one-click access to the Simple Menu, the Advanced
-  Dashboard, the configuration and the calibration
-- Live View is offered only when the host can stream datacube updates
-  (``register_result_callback``); ptydy does not stream yet
+- a group in the viewer's ribbon (:mod:`.ribbon`) with the everyday workflow: tcBF, acBF,
+  orientation, defocus search, C10; results appear in the viewer's panes
+- a pipeline app on the rail (:mod:`.app`) whose page is the dashboard (previews,
+  per-aberration values, automated refinement) for the advanced workflow
+
+Calibration opens the viewer's calibration dialog (``host.open_calibration``). Live View
+is available only when the host can stream datacube updates
+(``register_result_callback``); ptydy does not stream yet.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
 
 from .calibration import (
@@ -41,7 +43,7 @@ from .live_view import (
     live_output_title,
     stop_live_view,
 )
-from .simple_menu_toolbar import SimpleMenuToolbar
+from .ribbon import AcbfRibbonGroup
 from .solver_job import (
     OptimizeOrientationJob,
     PreviewJob,
@@ -51,7 +53,9 @@ from .solver_job import (
 from .worker import FastAcbfJobState, FastAcbfRunner
 
 if TYPE_CHECKING:
-    from ptydy.gui.main_window import MainWindow
+    from ptydy.gui.viewer import DataViewer
+
+    from .app import FastAcbfApp
 
 
 class FastAcbfPlugin(QWidget):
@@ -60,17 +64,16 @@ class FastAcbfPlugin(QWidget):
     requires = ("torch", "fast_acbf")
     install_hint = "Install with: pip install ptydy[acbf]"
 
-    def __init__(self, host: MainWindow, menu, **kwargs):
+    def __init__(self, host: DataViewer, **kwargs):
         super().__init__(parent=host)
+        self.setVisible(False)  # a QObject-like helper; its UI is the ribbon group and app
         self.host = host
-        self.fast_acbf_menu = menu
         self.config = FastAcbfConfig()
         self.job_state = FastAcbfJobState()
         self.runner: FastAcbfRunner | None = None
         self.dashboard: FastAcbfDashboard | None = None
         self.live_view_session: LiveViewSession | None = None
         self.live_view_dock: LiveViewDock | None = None
-        self.simple_menu_toolbar: SimpleMenuToolbar | None = None
         self.simple_menu_orientation_dialog: SimpleMenuOrientationDialog | None = None
         self._pending_simple_menu_acbf = False
         self._live_view_callback_registered = False
@@ -79,42 +82,43 @@ class FastAcbfPlugin(QWidget):
         self._live_view_last_display: dict[str, tuple[str, np.ndarray, FastAcbfConfig]] = {}
         self._calibration_dialog = None
         self._dataset_generation = 0
+        self._last_result: dict | None = None
+        """The latest reconstruction, shown when the dashboard is first opened."""
 
-        self.simple_menu_action = QAction("Show Simple Menu", self)
-        self.simple_menu_action.setCheckable(True)
-        self.simple_menu_action.toggled.connect(self._simple_menu_toolbar_toggled)
-        self.simple_menu_action.setShortcut(QKeySequence("Ctrl+Shift+T"))
-        self.fast_acbf_menu.addAction(self.simple_menu_action)
-
-        self.dashboard_action = QAction("Advanced Dashboard", self)
-        self.dashboard_action.triggered.connect(self.launch_dashboard)
-        self.fast_acbf_menu.addAction(self.dashboard_action)
-
+        # Live View needs a host that streams datacube updates; the action is offered by
+        # such a host (ptydy does not stream yet)
         self.live_view_action = QAction("Live View", self)
         self.live_view_action.setCheckable(True)
         self.live_view_action.toggled.connect(self._live_view_toggled)
-        if hasattr(host, "register_result_callback"):
-            self.fast_acbf_menu.addAction(self.live_view_action)
-
-        self.config_action = QAction("Configuration", self)
-        self.config_action.triggered.connect(self.launch_config)
-        self.fast_acbf_menu.addAction(self.config_action)
-
-        self.calibration_action = QAction("Calibration...", self)
-        self.calibration_action.triggered.connect(self.launch_calibration)
-        self.fast_acbf_menu.addAction(self.calibration_action)
 
         host.signal_datacube_changed.connect(self._datacube_changed)
 
-        from .panel import FastAcbfPanel
+        self.ribbon = AcbfRibbonGroup(upscale=self.config.upscale)
+        self._connect_ribbon(self.ribbon)
+        host.add_ribbon_group("fast_acbf", self.ribbon)
 
-        self.panel = FastAcbfPanel(self)
-        host.add_panel("fast_acbf", "fast-acbf", self.panel, icon="acbf",
-                       tip="fast-acbf: tcBF / acBF reconstruction")
+        self.app: FastAcbfApp | None = None
+        if hasattr(host, "add_app"):
+            from .app import FastAcbfApp
+
+            self.app = FastAcbfApp(self)
+            host.add_app(self.app)
+
+    def _connect_ribbon(self, ribbon: AcbfRibbonGroup) -> None:
+        ribbon.tcbf_requested.connect(lambda: self._run_simple_menu("tcBF"))
+        ribbon.acbf_requested.connect(lambda: self._run_simple_menu("acBF"))
+        ribbon.orientation_requested.connect(self.launch_simple_menu_orientation)
+        ribbon.coarse_defocus_requested.connect(self._run_simple_menu_coarse_defocus)
+        ribbon.refine_defocus_requested.connect(self._run_simple_menu_refine_defocus)
+        ribbon.reset_aberrations_requested.connect(self._run_reset_aberrations)
+        ribbon.calibration_requested.connect(self.launch_calibration)
+        ribbon.advanced_requested.connect(self.launch_dashboard)
+        ribbon.c10_value_requested.connect(self._run_set_c10)
+        ribbon.upscale_changed.connect(self._on_simple_menu_upscale_changed)
+        ribbon.set_c10(self.config.aberrations.get("C10", 0.0))
 
     def close(self):
         self._stop_live_view(restore_callback=False)
-        self._remove_simple_menu_toolbar()
         if self.runner is not None and self.runner.isRunning():
             self.runner.wait(1000)
         if self.dashboard is not None:
@@ -132,8 +136,11 @@ class FastAcbfPlugin(QWidget):
         self._reset_diffraction_detector_selection()
         self.config = FastAcbfConfig()
         self._release_cached_solver()
+        self._last_result = None
         self._reset_offline_ui()
-        self._status("New datacube loaded; fast-acbf state reset.")
+        opened = getattr(self.host, "datacube", None) is not None
+        self._status("New datacube loaded; fast-acbf state reset." if opened
+                     else "Dataset closed; fast-acbf state reset.")
 
     def _reset_diffraction_detector_selection(self) -> None:
         """Replace any area detector with the neutral Point selector.
@@ -148,11 +155,9 @@ class FastAcbfPlugin(QWidget):
             self.dashboard.reset_for_new_dataset(self.config)
         if self.simple_menu_orientation_dialog is not None:
             self.simple_menu_orientation_dialog.set_config(self.config)
-        if self.simple_menu_toolbar is not None:
-            self.simple_menu_toolbar.reset_for_new_dataset(self.config)
+        self.ribbon.reset_for_new_dataset(self.config)
         if self.live_view_dock is not None:
             self.live_view_dock.set_config(self.config)
-        self.panel.reset()
 
     def _status(self, message: str, timeout: int = 5000) -> None:
         try:
@@ -163,9 +168,12 @@ class FastAcbfPlugin(QWidget):
             self.dashboard.set_status(message)
         if self.simple_menu_orientation_dialog is not None:
             self.simple_menu_orientation_dialog.set_status(message)
-        panel = getattr(self, "panel", None)
-        if panel is not None:
-            panel.set_status(message)
+        ribbon = getattr(self, "ribbon", None)
+        if ribbon is not None:
+            ribbon.set_status(message)
+        app = getattr(self, "app", None)
+        if app is not None:
+            app.set_status(message)
 
     def _on_simple_menu_upscale_changed(self, upscale: float) -> None:
         self.config.upscale = upscale
@@ -217,8 +225,7 @@ class FastAcbfPlugin(QWidget):
         cfg.aberrations = {label: 0.0 for label in labels}
         self.config = cfg
 
-        if self.simple_menu_toolbar is not None:
-            self.simple_menu_toolbar.set_c10(0.0)
+        self.ribbon.set_c10(0.0)
         if self.dashboard is not None:
             self.dashboard.set_config(cfg)
         if self.simple_menu_orientation_dialog is not None:
@@ -327,18 +334,31 @@ class FastAcbfPlugin(QWidget):
         if datacube is not None:
             sync_config_to_datacube_calibration(datacube, config)
 
-    def launch_dashboard(self) -> None:
+    def ensure_dashboard(self) -> FastAcbfDashboard:
+        """Create the dashboard on first use (the fast-acbf app's page), or refresh it."""
         cfg = self._resolved_config()
         if self.dashboard is None:
-            self.dashboard = FastAcbfDashboard(cfg, parent=self.host)
+            self.dashboard = FastAcbfDashboard(cfg)
             self.dashboard.run_requested.connect(self._dashboard_run_requested)
             self.dashboard.config_requested.connect(self.launch_config)
             self.dashboard.calibration_requested.connect(self.launch_calibration)
             self.dashboard.config_changed.connect(self._dashboard_config_changed)
+            if self.app is not None:
+                self.app.set_page(self.dashboard)
+            if self._last_result is not None:
+                self.dashboard.set_result(self._last_result)
         else:
             self.dashboard.set_config(cfg)
-        self.dashboard.show()
-        self.dashboard.raise_()
+        return self.dashboard
+
+    def launch_dashboard(self) -> None:
+        """Switch to the fast-acbf app (or, without an app host, show the dashboard)."""
+        self.ensure_dashboard()
+        if self.app is not None:
+            self.host.show_app(self.app.app_id)
+        else:
+            self.dashboard.show()
+            self.dashboard.raise_()
 
     def _dashboard_config_changed(self, config: FastAcbfConfig) -> None:
         self.config = config.copy()
@@ -353,61 +373,7 @@ class FastAcbfPlugin(QWidget):
             self.config = self.dashboard.config.copy()
         self._run(job)
 
-    # ---- Simple Menu
-
-    def _simple_menu_toolbar_toggled(self, checked: bool) -> None:
-        if checked:
-            self._ensure_simple_menu_toolbar()
-        else:
-            self._remove_simple_menu_toolbar()
-
-    def _ensure_simple_menu_toolbar(self) -> None:
-        if self.simple_menu_toolbar is None:
-            self.simple_menu_toolbar = SimpleMenuToolbar(
-                parent=self.host,
-                upscale=self.config.upscale,
-            )
-            self.simple_menu_toolbar.orientation_requested.connect(
-                self.launch_simple_menu_orientation
-            )
-            self.simple_menu_toolbar.tcbf_requested.connect(lambda: self._run_simple_menu("tcBF"))
-            self.simple_menu_toolbar.coarse_defocus_requested.connect(
-                self._run_simple_menu_coarse_defocus
-            )
-            self.simple_menu_toolbar.refine_defocus_requested.connect(
-                self._run_simple_menu_refine_defocus
-            )
-            self.simple_menu_toolbar.calibration_requested.connect(self.launch_calibration)
-            self.simple_menu_toolbar.acbf_requested.connect(
-                lambda: self._run_simple_menu("acBF")
-            )
-            self.simple_menu_toolbar.advanced_requested.connect(self.launch_dashboard)
-            self.simple_menu_toolbar.upscale_changed.connect(
-                self._on_simple_menu_upscale_changed
-            )
-            self.simple_menu_toolbar.c10_value_requested.connect(self._run_set_c10)
-            self.simple_menu_toolbar.reset_aberrations_requested.connect(
-                self._run_reset_aberrations
-            )
-            self.simple_menu_toolbar.set_c10(self.config.aberrations.get("C10", 0.0))
-            self.simple_menu_toolbar.visibilityChanged.connect(
-                self._simple_menu_toolbar_visibility_changed
-            )
-            self.host.addToolBar(self.simple_menu_toolbar)
-        self.simple_menu_toolbar.show()
-
-    def _simple_menu_toolbar_visibility_changed(self, visible: bool) -> None:
-        if not visible and self.simple_menu_action.isChecked():
-            self.simple_menu_action.setChecked(False)
-
-    def _remove_simple_menu_toolbar(self) -> None:
-        if self.simple_menu_toolbar is None:
-            return
-        toolbar = self.simple_menu_toolbar
-        self.simple_menu_toolbar = None
-        toolbar.hide()
-        self.host.removeToolBar(toolbar)
-        toolbar.deleteLater()
+    # ---- Simple Menu (the viewer's ribbon group)
 
     def _run_simple_menu_coarse_defocus(self) -> None:
         if not self._has_datacube():
@@ -536,13 +502,10 @@ class FastAcbfPlugin(QWidget):
         self._refresh_calibration_display()
 
     def _set_actions_enabled(self, enabled: bool) -> None:
-        self.simple_menu_action.setEnabled(enabled)
-        self.dashboard_action.setEnabled(enabled)
         self.live_view_action.setEnabled(enabled)
-        self.config_action.setEnabled(enabled)
-        self.panel.set_enabled(enabled)
-        if self.simple_menu_toolbar is not None:
-            self.simple_menu_toolbar.set_enabled(enabled)
+        self.ribbon.set_enabled(enabled)
+        if self.app is not None:
+            self.app.set_enabled(enabled)
 
     def _collect_device_memory(self) -> None:
         gc.collect()
@@ -631,10 +594,12 @@ class FastAcbfPlugin(QWidget):
                     reset=True,
                     pixel_size=self.config.output_pixel_size_angstrom(),
                     pixel_units="Å",
+                    title=title,
                 )
         except Exception:
             QMessageBox.critical(self.host, "fast-acbf display error", traceback.format_exc())
             raise
+        self._last_result = result
 
         if self.dashboard is not None:
             self.dashboard.set_config(self.config)
@@ -643,10 +608,8 @@ class FastAcbfPlugin(QWidget):
             self.simple_menu_orientation_dialog.set_config(self.config)
         solver = result.get("solver")
         c10 = solver.ab_state.get_physical("C_1_0") if solver is not None else None
-        if self.simple_menu_toolbar is not None:
-            self.simple_menu_toolbar.set_c10(c10)
-        self.panel.set_result(result.get("mode", self.config.mode), c10,
-                              result.get("device"))
+        self.ribbon.set_result(result.get("mode", self.config.mode), c10,
+                               result.get("device"))
         # self._status(f"{title} complete on {result.get('device', 'device')}.")
 
     def _job_runner_finished(self, dataset_generation: int) -> None:

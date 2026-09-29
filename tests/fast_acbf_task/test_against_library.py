@@ -55,7 +55,8 @@ def test_task_matches_direct_fast_acbf(qtbot, tmp_path):
     settings = QtCore.QSettings(str(tmp_path / "s.ini"), QtCore.QSettings.Format.IniFormat)
     win = MainWindow(settings=settings)
     qtbot.addWidget(win)
-    win.set_datacube(dc)
+    viewer = win.viewer
+    viewer.set_datacube(dc)
     cal = dc.calibration
     cal.set_R_pixel_size(step)
     cal.set_R_pixel_units("A")
@@ -66,7 +67,7 @@ def test_task_matches_direct_fast_acbf(qtbot, tmp_path):
     sync_config_to_datacube_calibration(dc, FastAcbfConfig(**flags, scan_step_angstrom=step,
                                                            dk_inv_angstrom=dk,
                                                            use_calibration=True))
-    win.set_calibration_changed()
+    viewer.set_calibration_changed()
     plugin = next(p for p in win.loaded_plugins if p.plugin_id == "ptydy.fast_acbf")
 
     for mode in ("tcBF", "acBF"):

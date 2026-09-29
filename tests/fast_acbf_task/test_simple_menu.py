@@ -6,12 +6,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import torch
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QFrame, QMainWindow, QToolBar, QToolButton
+from PySide6.QtWidgets import QApplication, QToolButton
 
 from ptydy.plugins.fast_acbf.config import FastAcbfConfig
 from ptydy.plugins.fast_acbf.dialogs._widgets import SCAN_ROTATION_HELP_TEXT
 from ptydy.plugins.fast_acbf.dialogs.simple_menu_dialogs import SimpleMenuOrientationDialog
-from ptydy.plugins.fast_acbf.simple_menu_toolbar import SimpleMenuToolbar
+from ptydy.plugins.fast_acbf.ribbon import AcbfRibbonGroup
 from ptydy.plugins.fast_acbf.solver_job import (
     AutoTuneJob,
     OptimizeOrientationJob,
@@ -76,113 +76,78 @@ def _run(job, solver, config=None):
     return messages
 
 
-def test_simple_menu_toolbar_defaults_and_signals():
+def test_ribbon_group_menus_and_signals():
     _app()
-    dock = SimpleMenuToolbar()
-    assert isinstance(dock, QToolBar)
-    assert dock.objectName() == "fastAcbfSimpleMenuToolbar"
-    assert dock.title_label.text() == "Fast acBF"
-    for name in (
-        "orientation_requested",
-        "tcbf_requested",
-        "calibration_requested",
-        "acbf_requested",
-        "advanced_requested",
-        "c10_value_requested",
-        "reset_aberrations_requested",
-        "closed",
-    ):
-        assert hasattr(dock, name)
-    assert dock.orientation_action.text() == "Set Dataset Orientation..."
-    assert dock.tcbf_action.text() == "tcBF"
-    assert dock.calibration_action.text() == "Set Calibrations..."
-    assert dock.acbf_action.text() == "acBF"
-    assert dock.advanced_action.text() == "Advanced"
-    assert dock.title_layout.spacing() == 12
-    assert dock.title_divider.frameShape() == QFrame.Shape.VLine
-    assert dock.title_divider.height() == 20
-    for button in (dock.tcbf_button, dock.acbf_button, dock.advanced_button):
-        assert button.minimumHeight() == 0
-        assert button.styleSheet() == dock._c10_control.gear_button.styleSheet()
-        assert button.font().pointSize() == dock.title_label.font().pointSize()
-    for button in (dock.tcbf_button, dock.acbf_button):
+    group = AcbfRibbonGroup()
+    assert group.caption.text() == "FAST-ACBF"
+    for button in (group.tcbf_button, group.acbf_button):
+        # click runs the reconstruction, the arrow opens its options
         assert button.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup
-        assert button.menu() is not None
-    assert dock.advanced_button.menu() is None
-    assert "font-weight" not in dock.tcbf_button.styleSheet()
-    assert "border: 1px solid palette(midlight)" in dock.tcbf_button.styleSheet()
-    acbf_menu_labels = [
-        action.text() for action in dock.widgetForAction(dock.acbf_action).menu().actions()
-    ]
-    assert "Settings..." not in acbf_menu_labels
-    tcbf_menu_labels = [
-        action.text() for action in dock.widgetForAction(dock.tcbf_action).menu().actions()
-    ]
-    assert "Reset Aberrations" in tcbf_menu_labels
-    assert "all aberrations" in dock.reset_aberrations_action.toolTip().lower()
-    assert dock._c10_control.label.text() == "C10 (-df)"
-    assert dock._c10_control.c10_spin.suffix() == " Å"
-    assert dock._c10_control.gear_button.text() == "⚙"
-    assert dock._c10_control.gear_button.toolTip()
-    assert dock._c10_control.step_spin.suffix() == " Å"
-    dock.set_enabled(False)
-    assert dock.tcbf_action.isEnabled() is False
-    assert dock.orientation_action.isEnabled() is False
-    assert dock.calibration_action.isEnabled() is False
-    assert dock._c10_control.isEnabled() is False
-    dock.deleteLater()
+    tcbf_items = [a.text() for a in group.tcbf_button.menu().actions()]
+    assert tcbf_items == ["Dataset orientation…", "Coarse defocus search", "Refine defocus",
+                          "", "Reset aberrations"]
+    assert [a.text() for a in group.acbf_button.menu().actions()] == ["Calibration…"]
+    assert "all aberrations" in group.reset_aberrations_action.toolTip().lower()
+    assert group.c10_spin.suffix() == " Å"
+
+    spies = {name: QSignalSpy(getattr(group, name)) for name in (
+        "tcbf_requested", "acbf_requested", "orientation_requested",
+        "coarse_defocus_requested", "refine_defocus_requested", "calibration_requested",
+        "advanced_requested")}
+    group.tcbf_button.click()
+    group.acbf_button.click()
+    group.advanced_button.click()
+    for action in (group.orientation_action, group.coarse_defocus_action,
+                   group.refine_defocus_action, group.calibration_action):
+        action.trigger()
+    assert all(spy.count() == 1 for spy in spies.values())
+
+    group.set_enabled(False)
+    assert not group.tcbf_button.isEnabled() and not group.c10_spin.isEnabled()
+    assert not group.orientation_action.isEnabled()
+    assert not group.calibration_action.isEnabled()
+    group.deleteLater()
 
 
-def test_simple_menu_toolbar_upscale_controls_initialize_and_emit_once():
+def test_ribbon_group_upscale_emits_once():
     _app()
-    toolbar = SimpleMenuToolbar(upscale=2.5)
-    changes = QSignalSpy(toolbar.upscale_changed)
-
-    assert toolbar.tcbf_upscale_spin.value() == 2.5
-    assert toolbar.acbf_upscale_spin.value() == 2.5
-
-    toolbar.tcbf_upscale_spin.setValue(3.5)
-    assert toolbar.acbf_upscale_spin.value() == 3.5
+    group = AcbfRibbonGroup(upscale=2.5)
+    changes = QSignalSpy(group.upscale_changed)
+    assert group.upscale_spin.value() == 2.5
+    group.upscale_spin.setValue(3.5)
     assert changes.count() == 1
     assert changes.at(0)[0] == 3.5
-
-    toolbar.acbf_upscale_spin.setValue(4.25)
-    assert toolbar.tcbf_upscale_spin.value() == 4.25
-    assert changes.count() == 2
-    assert changes.at(1)[0] == 4.25
-    toolbar.deleteLater()
+    group.deleteLater()
 
 
-def test_simple_menu_toolbar_c10_editor_updates_step_and_reset_action():
+def test_ribbon_group_c10_editor_step_and_reset_action():
     _app()
-    toolbar = SimpleMenuToolbar()
-    values = QSignalSpy(toolbar.c10_value_requested)
-    resets = QSignalSpy(toolbar.reset_aberrations_requested)
+    group = AcbfRibbonGroup()
+    values = QSignalSpy(group.c10_value_requested)
+    resets = QSignalSpy(group.reset_aberrations_requested)
 
-    toolbar.set_c10(-125.0)
-    assert toolbar._c10_control.c10_spin.value() == -125.0
+    group.set_c10(-125.0)
+    assert group.c10_spin.value() == -125.0
     assert values.count() == 0
 
-    toolbar._c10_control.step_spin.setValue(2.5)
-    assert toolbar._c10_control.c10_spin.singleStep() == 2.5
-
-    toolbar._c10_control.c10_spin.stepUp()
+    group.step_spin.setValue(2.5)
+    assert group.c10_spin.singleStep() == 2.5
+    group.c10_spin.stepUp()
     assert values.count() == 1
     assert values.at(0)[0] == -122.5
 
-    toolbar.reset_aberrations_action.trigger()
-    assert toolbar._c10_control.c10_spin.value() == -122.5
-    assert values.count() == 1
+    group.reset_aberrations_action.trigger()
+    assert values.count() == 1  # the plugin zeroes the value; the group only asks
     assert resets.count() == 1
-    toolbar.deleteLater()
+    group.deleteLater()
 
 
-def test_simple_menu_toolbar_c10_editor_commits_typed_values():
+def test_ribbon_group_c10_editor_commits_typed_values():
     app = _app()
-    toolbar = SimpleMenuToolbar()
-    values = QSignalSpy(toolbar.c10_value_requested)
-    spin = toolbar._c10_control.c10_spin
-    toolbar.show()
+    group = AcbfRibbonGroup()
+    values = QSignalSpy(group.c10_value_requested)
+    spin = group.c10_spin
+    group.show()
     app.processEvents()
 
     spin.setFocus()
@@ -198,53 +163,32 @@ def test_simple_menu_toolbar_c10_editor_commits_typed_values():
     QTest.keyClicks(spin, "-130")
     assert values.count() == 1
 
-    toolbar.tcbf_button.setFocus()
+    group.tcbf_button.setFocus()
     app.processEvents()
     assert values.count() == 2
     assert values.at(1)[0] == -130.0
-    toolbar.deleteLater()
+    group.deleteLater()
 
 
-def test_simple_menu_toolbar_dataset_reset_restores_c10_step_and_upscale():
+def test_ribbon_group_dataset_reset_restores_c10_step_and_upscale():
     _app()
-    toolbar = SimpleMenuToolbar(upscale=3.0)
-    upscale_changes = QSignalSpy(toolbar.upscale_changed)
-    c10_changes = QSignalSpy(toolbar.c10_value_requested)
-    toolbar._c10_control.step_spin.setValue(2.5)
-    toolbar.set_c10(-125.0)
+    group = AcbfRibbonGroup(upscale=3.0)
+    upscale_changes = QSignalSpy(group.upscale_changed)
+    c10_changes = QSignalSpy(group.c10_value_requested)
+    group.step_spin.setValue(2.5)
+    group.set_result("tcBF", -125.0, "cuda")
+    assert group.result_label.text() == "tcBF on cuda"
 
-    toolbar.reset_for_new_dataset(FastAcbfConfig())
+    group.reset_for_new_dataset(FastAcbfConfig())
 
-    assert toolbar.tcbf_upscale_spin.value() == 1.0
-    assert toolbar.acbf_upscale_spin.value() == 1.0
-    assert toolbar._c10_control.step_spin.value() == 10.0
-    assert toolbar._c10_control.c10_spin.singleStep() == 10.0
-    assert toolbar._c10_control.c10_spin.value() == 0.0
+    assert group.upscale_spin.value() == 1.0
+    assert group.step_spin.value() == 10.0
+    assert group.c10_spin.singleStep() == 10.0
+    assert group.c10_spin.value() == 0.0
+    assert group.result_label.text() == ""
     assert upscale_changes.count() == 0
     assert c10_changes.count() == 0
-    toolbar.deleteLater()
-
-
-def test_simple_menu_toolbar_has_single_owner_and_emits_closed():
-    app = _app()
-    window = QMainWindow()
-    toolbar = SimpleMenuToolbar(window)
-    closed = QSignalSpy(toolbar.closed)
-
-    window.addToolBar(toolbar)
-    window.show()
-    app.processEvents()
-
-    assert toolbar.parent() is window
-    assert window.findChildren(QToolBar, "fastAcbfSimpleMenuToolbar") == [toolbar]
-
-    toolbar.close()
-    app.processEvents()
-    assert closed.count() == 1
-
-    window.removeToolBar(toolbar)
-    toolbar.deleteLater()
-    window.deleteLater()
+    group.deleteLater()
 
 
 def test_disabled_level_skips_refinement():

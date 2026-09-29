@@ -1,4 +1,4 @@
-"""Advanced dashboard dialog for fast-acbf."""
+"""fast-acbf dashboard: the page of the fast-acbf app (previews, aberrations, refinement)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QFormLayout,
     QGridLayout,
     QGroupBox,
@@ -35,7 +34,7 @@ from ..solver_job import (
 from ._widgets import AberrationForm, OrientationForm
 
 
-class FastAcbfDashboard(QDialog):
+class FastAcbfDashboard(QWidget):
     run_requested = Signal(object)
     config_requested = Signal()
     calibration_requested = Signal()
@@ -43,7 +42,7 @@ class FastAcbfDashboard(QDialog):
 
     def __init__(self, config: FastAcbfConfig, parent=None):
         super().__init__(parent=parent)
-        self.setWindowTitle("fast-acbf: Advanced Dashboard")
+        self.setWindowTitle("fast-acbf")
         self.resize(1200, 800)
         self.config = config.copy()
         self.image_scale_bar = None
@@ -174,9 +173,6 @@ class FastAcbfDashboard(QDialog):
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
         left.addWidget(self.status_label)
-        close_btn = QPushButton("Close")
-        close_btn.clicked.connect(self.close)
-        left.addWidget(close_btn)
 
         right = QVBoxLayout()
         main.addLayout(right, stretch=5)

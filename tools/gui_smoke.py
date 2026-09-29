@@ -24,7 +24,7 @@ def wait(app, win, timeout=120.0):
     while time.time() - t0 < timeout:
         app.processEvents()
         if QtCore.QThreadPool.globalInstance().activeThreadCount() == 0 and \
-                not win._vi_busy and not win.progress.isVisible():
+                not win.viewer._vi_busy and not win.progress.isVisible():
             app.processEvents()
             return True
         time.sleep(0.02)
@@ -41,9 +41,10 @@ def run_acbf(app, win, out, i, calibration: str) -> int:
     if plugin is None:
         print("  FAIL fast-acbf plugin not loaded")
         return 1
+    v = win.viewer
     if calibration:
-        vals = [float(v) for v in calibration.split(",")]
-        cal = win.datacube.calibration
+        vals = [float(x) for x in calibration.split(",")]
+        cal = v.datacube.calibration
         cal.set_R_pixel_size(vals[0])
         cal.set_R_pixel_units("A")
         cal.set_Q_pixel_size(vals[1])
@@ -51,8 +52,8 @@ def run_acbf(app, win, out, i, calibration: str) -> int:
         cal["voltage"] = vals[2] * 1000
         if len(vals) > 3:
             cal.set_QR_rotation(math.radians(vals[3]))
-        win.set_calibration_changed()
-    win.set_detector_shape(DetectorShape.POINT)  # max alpha from the auto-detected BF disk
+        v.set_calibration_changed()
+    v.set_detector_shape(DetectorShape.POINT)  # max alpha from the auto-detected BF disk
     failures = 0
     for mode in ("tcBF", "acBF"):
         errors = []
@@ -66,16 +67,22 @@ def run_acbf(app, win, out, i, calibration: str) -> int:
         for _ in range(20):
             app.processEvents()
         plugin._job_failed = orig
-        img = win.result_pane.raw if plugin.config.output_target == "result_image" \
-            else win.virtual_pane.raw
+        img = v.result_pane.raw if plugin.config.output_target == "result_image" \
+            else v.virtual_pane.raw
         ok = not errors and img is not None
         failures += not ok
         print(f"  {'ok ' if ok else 'FAIL'} fast-acbf {mode} ({time.time() - t0:.1f}s) "
-              f"panel: {plugin.panel.last.text()}, C10 {plugin.panel.c10.text()}, "
-              f"{plugin.panel.device.text()}; status: {plugin.panel.status.text()[:80]}")
+              f"ribbon: {plugin.ribbon.result_label.text()}, "
+              f"C10 {plugin.ribbon.c10_spin.value():.1f} Å; "
+              f"status: {win.statusBar().currentMessage()[:80]}")
         if errors:
             print(errors[0][-1500:])
         win.grab().save(str(out / f"{i}_{mode}.png"))
+    plugin.launch_dashboard()
+    for _ in range(20):
+        app.processEvents()
+    win.grab().save(str(out / f"{i}_acbf_app.png"))
+    win.show_app("viewer")
     return failures
 
 
@@ -121,32 +128,41 @@ def main() -> int:
             print(f"  FAIL {name}")
             traceback.print_exc()
 
+    v = win.viewer
+    win.grab().save(str(out / "empty.png"))
     for i, p in enumerate(args.paths):
         print(Path(p).name)
         step("open", lambda p=p: win.open_path(p))
-        if win.datacube is None:
+        if v.datacube is None:
             failures += 1
             print("  FAIL no datacube")
             continue
-        print("   ", win.datacube.summary().replace("\n", " | "))
+        print("   ", v.datacube.summary().replace("\n", " | "))
         win.grab().save(str(out / f"{i}_point.png"))
-        step("circle BF", lambda: win.set_detector_shape(DetectorShape.CIRCLE))
+        step("circle BF", lambda: v.set_detector_shape(DetectorShape.CIRCLE))
         win.grab().save(str(out / f"{i}_circle.png"))
-        step("annulus ADF", lambda: win.set_detector_shape(DetectorShape.ANNULUS))
+        step("annulus ADF", lambda: v.set_detector_shape(DetectorShape.ANNULUS))
         win.grab().save(str(out / f"{i}_annulus.png"))
-        step("iCoM", lambda: (win.set_detector_shape(DetectorShape.CIRCLE),
-                              win.set_detector_mode(DetectorMode.ICOM)))
-        step("CoM (complex)", lambda: win.set_detector_mode(DetectorMode.COM))
+        step("iCoM", lambda: (v.set_detector_shape(DetectorShape.CIRCLE),
+                              v.set_detector_mode(DetectorMode.ICOM)))
+        step("CoM (complex)", lambda: v.set_detector_mode(DetectorMode.COM))
         win.grab().save(str(out / f"{i}_com.png"))
-        step("scan rectangle", lambda: (win.set_detector_mode(DetectorMode.INTEGRATING),
-                                        win.set_scan_shape(DetectorShape.RECTANGLE)))
-        step("EWPC", lambda: win.set_result_source("EWPC"))
-        step("nudge", lambda: (win.nudge_detector(2, -3), win.nudge_scan(1, 1)))
+        step("scan rectangle", lambda: (v.set_detector_mode(DetectorMode.INTEGRATING),
+                                        v.set_scan_shape(DetectorShape.RECTANGLE)))
+        step("result pane (EWPC)", lambda: (v.set_result_visible(True),
+                                            v.set_result_source("EWPC")))
+        step("nudge", lambda: (v.nudge_detector(2, -3), v.nudge_scan(1, 1)))
         win.grab().save(str(out / f"{i}_rect_ewpc.png"))
-        win.set_scan_shape(DetectorShape.POINT)
-        win.set_result_source("Virtual image FFT")
+        v.set_scan_shape(DetectorShape.POINT)
+        v.set_result_source("Virtual image FFT")
+        v.set_result_visible(False)
         if args.acbf:
             failures += run_acbf(app, win, out, i, args.calibration)
+        step("close dataset", v.close_datacube)
+        if v.datacube is not None or v.stack.currentWidget() is not v.empty:
+            failures += 1
+            print("  FAIL dataset still open")
+        win.grab().save(str(out / f"{i}_closed.png"))
     win.close()
     print(f"screenshots in {out}; failures: {failures}")
     return 1 if failures else 0
