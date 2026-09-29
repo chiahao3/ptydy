@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     # No `environment:` block: GitHub environments need a paid plan for private repos,
     # so the PyPI Trusted Publisher is configured without an environment name.
+    # See RELEASING.md for how to restore the normal setup.
     permissions:
       id-token: write
       contents: read # needed by actions/checkout in a private repo, since listing permissions drops the defaults
