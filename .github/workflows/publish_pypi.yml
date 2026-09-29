@@ -14,6 +14,7 @@ jobs:
     # so the PyPI Trusted Publisher is configured without an environment name.
     permissions:
       id-token: write
+      contents: read # needed by actions/checkout in a private repo, since listing permissions drops the defaults
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
