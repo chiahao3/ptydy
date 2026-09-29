@@ -614,6 +614,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.virtual_pane.set_image(image, reset=reset, pixel_size=pixel_size,
                                     units=pixel_units, title=title or "Virtual image")
         self.virtual_image_changed.emit()
+        self.update_result(reset=reset)  # FFT of the new image (unless a plugin owns it)
 
     def set_diffraction_image(self, image, reset: bool = False, pixel_size=None,
                               pixel_units=None) -> None:

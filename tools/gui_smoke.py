@@ -31,13 +31,65 @@ def wait(app, win, timeout=120.0):
     return False
 
 
+def run_acbf(app, win, out, i, calibration: str) -> int:
+    """Run tcBF then acBF through the fast-acbf plugin; returns the number of failures."""
+    import math
+
+    from ptydy.core.detectors import DetectorShape
+
+    plugin = next((p for p in win.loaded_plugins if p.plugin_id == "ptydy.fast_acbf"), None)
+    if plugin is None:
+        print("  FAIL fast-acbf plugin not loaded")
+        return 1
+    if calibration:
+        vals = [float(v) for v in calibration.split(",")]
+        cal = win.datacube.calibration
+        cal.set_R_pixel_size(vals[0])
+        cal.set_R_pixel_units("A")
+        cal.set_Q_pixel_size(vals[1])
+        cal.set_Q_pixel_units("mrad")
+        cal["voltage"] = vals[2] * 1000
+        if len(vals) > 3:
+            cal.set_QR_rotation(math.radians(vals[3]))
+        win.set_calibration_changed()
+    win.set_detector_shape(DetectorShape.POINT)  # max alpha from the auto-detected BF disk
+    failures = 0
+    for mode in ("tcBF", "acBF"):
+        errors = []
+        orig = plugin._job_failed
+        plugin._job_failed = lambda trace, gen=None, errs=errors: errs.append(trace)
+        t0 = time.time()
+        plugin._run_simple_menu(mode)
+        while plugin.runner is not None and plugin.runner.isRunning() and time.time() - t0 < 900:
+            app.processEvents()
+            time.sleep(0.05)
+        for _ in range(20):
+            app.processEvents()
+        plugin._job_failed = orig
+        img = win.result_pane.raw if plugin.config.output_target == "result_image" \
+            else win.virtual_pane.raw
+        ok = not errors and img is not None
+        failures += not ok
+        print(f"  {'ok ' if ok else 'FAIL'} fast-acbf {mode} ({time.time() - t0:.1f}s) "
+              f"panel: {plugin.panel.last.text()}, C10 {plugin.panel.c10.text()}, "
+              f"{plugin.panel.device.text()}; status: {plugin.panel.status.text()[:80]}")
+        if errors:
+            print(errors[0][-1500:])
+        win.grab().save(str(out / f"{i}_{mode}.png"))
+    return failures
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--out", default="/tmp/ptydy_smoke")
     ap.add_argument("--plugins", action="store_true", help="load task plugins")
+    ap.add_argument("--acbf", action="store_true",
+                    help="also run fast-acbf tcBF and acBF (implies --plugins)")
+    ap.add_argument("--calibration", default="",
+                    help="scan_step_A,det_pixel_mrad,kV[,rotation_deg] set before --acbf")
     args = ap.parse_args()
-    if not args.plugins:
+    if not (args.plugins or args.acbf):
         os.environ["PTYDY_NO_PLUGINS"] = "1"
 
     import pyqtgraph as pg
@@ -93,6 +145,8 @@ def main() -> int:
         win.grab().save(str(out / f"{i}_rect_ewpc.png"))
         win.set_scan_shape(DetectorShape.POINT)
         win.set_result_source("Virtual image FFT")
+        if args.acbf:
+            failures += run_acbf(app, win, out, i, args.calibration)
     win.close()
     print(f"screenshots in {out}; failures: {failures}")
     return 1 if failures else 0

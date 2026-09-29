@@ -12,7 +12,7 @@ from PySide6 import QtCore, QtWidgets
 
 from ..core.detectors import DetectorMode, DetectorShape
 from ..core.imaging import Scaling
-from .widgets.image_pane import format_units
+from .widgets.scalebar import format_units
 
 if TYPE_CHECKING:
     from .main_window import MainWindow

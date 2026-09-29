@@ -14,26 +14,7 @@ from PySide6 import QtCore, QtWidgets
 
 from ...core.imaging import Scaling, complex_to_rgb, image_stats, percentile_levels, scale
 from .. import theme
-
-NICE_STEPS = (1, 2, 5)
-
-
-def nice_length(target: float) -> float:
-    """The largest 1/2/5 × 10^n not above ``target`` (> 0)."""
-    if target <= 0 or not np.isfinite(target):
-        return 1.0
-    exp = np.floor(np.log10(target))
-    for step in reversed(NICE_STEPS):
-        v = step * 10**exp
-        if v <= target:
-            return float(v)
-    return float(10**exp)
-
-
-def format_units(units: str) -> str:
-    """ASCII calibration units as display text (``A^-1`` -> ``Å⁻¹``)."""
-    table = {"A": "Å", "A^-1": "Å⁻¹", "nm^-1": "nm⁻¹", "um": "µm", "pixels": "px"}
-    return table.get(units, units.replace("^-1", "⁻¹").replace("A", "Å"))
+from .scalebar import CalibratedScaleBar
 
 
 class ImagePane(QtWidgets.QWidget):
@@ -79,11 +60,10 @@ class ImagePane(QtWidgets.QWidget):
         self.vb.setAspectLocked(True)
         self.vb.invertY(True)
         self.image_item: pg.ImageItem = self.view.getImageItem()
-        self.scale_bar = pg.ScaleBar(size=10, suffix="")
+        self.scale_bar = CalibratedScaleBar()
         self.scale_bar.setParentItem(self.vb)
         self.scale_bar.anchor((1, 1), (1, 1), offset=(-16, -16))
         self.scale_bar.hide()
-        self.vb.sigRangeChanged.connect(lambda *_: self._update_scale_bar())
         self.view.scene.sigMouseMoved.connect(self._mouse_moved)
         # levels edited in the histogram turn autoscale off (it would overwrite them)
         self.view.ui.histogram.item.sigLevelChangeFinished.connect(self._levels_edited)
@@ -176,15 +156,11 @@ class ImagePane(QtWidgets.QWidget):
 
     # ------------------------------------------------------------------ scale bar
     def _update_scale_bar(self) -> None:
-        if self.raw is None or self.units == "pixels" or self.pixel_size <= 0:
+        if self.raw is None:
             self.scale_bar.hide()
             return
-        (x0, x1), _ = self.vb.viewRange()
-        width_px = max(x1 - x0, 1.0)
-        length = nice_length(0.25 * width_px * self.pixel_size)
-        self.scale_bar.size = length / self.pixel_size
-        self.scale_bar.text.setText(f"{length:g} {format_units(self.units)}")
-        self.scale_bar.show()
+        self.scale_bar.pixel_size = self.pixel_size
+        self.scale_bar.units = self.units
         self.scale_bar.updateBar()
 
     # ------------------------------------------------------------------ cursor
