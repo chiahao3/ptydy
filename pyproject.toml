@@ -15,24 +15,57 @@ license = "LGPL-3.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 classifiers = [
-    "Development Status :: 1 - Planning",
+    "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Physics",
 ]
 
-dependencies = []
+dependencies = [
+  "numpy",
+  "scipy",
+  "h5py",
+  "tifffile",
+  "PySide6>=6.6",
+  "pyqtgraph>=0.13.7",
+]
 
 [project.optional-dependencies]
+# fast-acbf tcBF/acBF reconstruction (brings in PyTorch)
+acbf = [
+  "fast-acbf>=0.8",
+  "scikit-image",
+]
+# Zarr stores in the flexible loader
+zarr = [
+  "zarr>=3.0",
+]
+# Extra file formats (DigitalMicrograph, Medipix .mib, ...) via RosettaSciIO
+rsciio = [
+  "rosettasciio",
+]
+all = [
+  "ptydy[acbf,zarr,rsciio]",
+]
 test = [
   "pytest",
+  "pytest-qt",
 ]
 dev = [
   "pytest",
+  "pytest-qt",
+  "ruff",
   "build",
   "twine",
 ]
+
+[project.scripts]
+ptydy = "ptydy.gui.app:main"
+
+# Built-in tasks use the same entry-point group as external plugins.
+[project.entry-points."ptydy.plugins"]
+fast_acbf = "ptydy.plugins.fast_acbf:FastAcbfPlugin"
 
 [project.urls]
 "Homepage" = "https://github.com/chiahao3/ptydy"
@@ -46,6 +79,21 @@ include-package-data = false
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "data: needs real datasets on disk (skipped when absent)",
+  "gpu: needs a CUDA or MPS device",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]
 
 [tool.setuptools.dynamic]
 version = {attr = "ptydy.__version__"}

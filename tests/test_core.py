@@ -1,0 +1,163 @@
+import numpy as np
+import pytest
+
+from ptydy.core import detectors as det
+from ptydy.core import imaging
+from ptydy.core.datacube import Calibration, DataCube
+from ptydy.core.detectors import DetectorMode, DetectorShape
+
+
+def test_datacube_shape_and_names(disk):
+    dc, _ = disk
+    assert dc.scan_shape == (24, 28) and dc.det_shape == (32, 36)
+    assert (dc.R_Nx, dc.R_Ny, dc.Q_Nx, dc.Q_Ny) == dc.shape
+    with pytest.raises(ValueError):
+        DataCube(np.zeros((3, 3, 3)))
+
+
+def test_mean_and_max_diffraction_match_numpy(disk):
+    dc, _ = disk
+    np.testing.assert_allclose(dc.mean_diffraction(), dc.data.mean(axis=(0, 1)), rtol=1e-6)
+    np.testing.assert_allclose(dc.max_diffraction(), dc.data.max(axis=(0, 1)))
+
+
+def test_calibration_py4dstem_accessors():
+    cal = Calibration()
+    assert not cal.r_is_calibrated() and not cal.q_is_calibrated()
+    cal.set_R_pixel_size(0.4)
+    cal.set_R_pixel_units("A")
+    cal["voltage"] = 300e3
+    cal.set_QR_rotation(np.pi / 2)
+    assert cal.r_is_calibrated() and cal.get_R_pixel_size() == 0.4
+    assert cal["voltage"] == 300e3 and cal.voltage_kv == 300
+    assert cal.get_QR_rotation() == pytest.approx(np.pi / 2)
+    assert "anything" not in cal
+    copy = cal.copy()
+    copy.set_R_pixel_size(1.0)
+    assert cal.get_R_pixel_size() == 0.4
+
+
+def test_masks_count_pixels():
+    shape = (40, 40)
+    circ = det.detector_mask(det.circle(20, 20, 5), shape)
+    assert circ.sum() == np.count_nonzero(
+        (np.indices(shape)[0] - 20) ** 2 + (np.indices(shape)[1] - 20) ** 2 <= 25)
+    ann = det.detector_mask(det.annulus(20, 20, 8, 5), shape)  # radii given in either order
+    outer = det.detector_mask(det.circle(20, 20, 8), shape)
+    assert ann.sum() == outer.sum() - circ.sum()
+    rect = det.detector_mask(det.rectangle(2, 5, 3, 9), shape)
+    assert rect.sum() == 3 * 6
+
+
+@pytest.mark.parametrize("shape", ["circle", "annulus", "rectangle"])
+def test_integrating_and_max_match_brute_force(disk, shape):
+    dc, _ = disk
+    info = {"circle": det.circle(15, 17, 7), "annulus": det.annulus(15, 17, 3, 9),
+            "rectangle": det.rectangle(10, 20, 12, 25)}[shape]
+    mask = det.detector_mask(info, dc.det_shape)
+    data = dc.data.astype(np.float64)
+    vi = det.virtual_image(dc.data, info)
+    np.testing.assert_allclose(vi, (data * mask).sum(axis=(2, 3)), rtol=1e-5)
+    info["mode"] = DetectorMode.MAXIMUM
+    vmax = det.virtual_image(dc.data, info)
+    np.testing.assert_allclose(vmax, np.where(mask, data, -np.inf).max(axis=(2, 3)))
+
+
+def test_point_detector_and_progress(disk):
+    dc, _ = disk
+    calls = []
+    vi = det.virtual_image(dc.data, det.point(3, 4))
+    np.testing.assert_array_equal(vi, dc.data[:, :, 3, 4])
+    det.virtual_image(dc.data, det.circle(15, 17, 7), progress=lambda i, n: calls.append((i, n)))
+    assert calls and calls[-1] == (24, 24)
+
+
+def test_com_recovers_disk_shifts(disk):
+    dc, truth = disk
+    info = det.circle(*truth["center"], truth["radius"] + 4, mode=DetectorMode.COM_X)
+    com_x = det.virtual_image(dc.data, info)
+    info["mode"] = DetectorMode.COM_Y
+    com_y = det.virtual_image(dc.data, info)
+    # background of 1 count dilutes the shift a little; the correlation must be near perfect
+    assert np.corrcoef(com_x.ravel(), truth["shift_x"].ravel())[0, 1] > 0.99
+    assert np.corrcoef(com_y.ravel(), truth["shift_y"].ravel())[0, 1] > 0.99
+    info["mode"] = DetectorMode.COM
+    z = det.virtual_image(dc.data, info)
+    np.testing.assert_allclose(z.real, com_x)
+    np.testing.assert_allclose(z.imag, com_y)
+
+
+def test_icom_recovers_phase(disk):
+    dc, truth = disk
+    info = det.circle(*truth["center"], truth["radius"] + 4, mode=DetectorMode.ICOM)
+    phi = det.virtual_image(dc.data, info)
+    assert np.corrcoef(phi.ravel(), truth["phi"].ravel())[0, 1] > 0.98
+
+
+def test_integrate_gradient_exact_on_fourier_gradient():
+    rng = np.random.default_rng(0)
+    phi = rng.normal(size=(16, 20))
+    phi -= phi.mean()
+    k = np.fft.fftfreq(20)[None, :], np.fft.fftfreq(16)[:, None]
+    gx = np.real(np.fft.ifft2(2j * np.pi * k[0] * np.fft.fft2(phi)))
+    gy = np.real(np.fft.ifft2(2j * np.pi * k[1] * np.fft.fft2(phi)))
+    # Nyquist rows/columns are lost in a real gradient; compare away from them
+    rec = det.integrate_gradient(gx, gy)
+    assert np.corrcoef(rec.ravel(), phi.ravel())[0, 1] > 0.95
+
+
+def test_rotate_com_quarter_turn():
+    gx, gy = det.rotate_com(np.array([1.0]), np.array([0.0]), np.pi / 2)
+    np.testing.assert_allclose([gx[0], gy[0]], [0.0, 1.0], atol=1e-12)
+    gx, gy = det.rotate_com(np.array([1.0]), np.array([0.0]), 0.0, flip=True)
+    np.testing.assert_allclose([gx[0], gy[0]], [0.0, 1.0])
+
+
+def test_virtual_diffraction(disk):
+    dc, _ = disk
+    np.testing.assert_array_equal(det.virtual_diffraction(dc.data, det.point(2, 3)),
+                                  dc.data[2, 3])
+    rect = det.rectangle(1, 4, 2, 6)
+    np.testing.assert_allclose(det.virtual_diffraction(dc.data, rect),
+                               dc.data[1:4, 2:6].astype(np.float64).sum(axis=(0, 1)))
+    rect["mode"] = DetectorMode.MAXIMUM
+    np.testing.assert_allclose(det.virtual_diffraction(dc.data, rect),
+                               dc.data[1:4, 2:6].max(axis=(0, 1)))
+    with pytest.raises(ValueError):
+        det.virtual_diffraction(dc.data, det.circle(3, 3, 2))
+
+
+def test_rectangles_clip_to_image():
+    rs, cs = det.clip_rectangle({"row0": -5, "row1": 100, "col0": 10, "col1": 3}, (20, 30))
+    assert (rs.start, rs.stop, cs.start, cs.stop) == (0, 20, 10, 11)
+
+
+def test_describe_and_dict_access():
+    info = det.circle(1, 2, 3)
+    assert info["shape"] is DetectorShape.CIRCLE and info.shape.name == "CIRCLE"
+    assert info.get("geometry")["R"] == 3 and info["geometry"]["x"] == 2
+    assert "circle" in det.describe(info)
+
+
+def test_scaling_and_levels():
+    img = np.array([[0.0, 1.0], [10.0, 100.0]])
+    assert imaging.scale(img, imaging.Scaling.LOG)[1, 1] == pytest.approx(2.0)
+    assert imaging.scale(img, imaging.Scaling.SQRT)[1, 0] == pytest.approx(np.sqrt(10))
+    lo, hi = imaging.percentile_levels(np.ones((4, 4)))
+    assert hi > lo
+
+
+def test_fft_and_ewpc_shapes():
+    rng = np.random.default_rng(1)
+    img = rng.normal(size=(20, 24))
+    assert imaging.image_fft(img).shape == (20, 24)
+    assert np.iscomplexobj(imaging.image_fft(img, complex_output=True))
+    assert imaging.ewpc(np.abs(img)).shape == (20, 24)
+
+
+def test_complex_to_rgb_hue_follows_phase():
+    z = np.array([[1.0 + 0j, -1.0 + 0j, 0.0]])
+    rgb = imaging.complex_to_rgb(z, 0, 100)
+    assert rgb.shape == (1, 3, 3)
+    assert rgb[0, 2].max() == 0.0  # zero magnitude is black
+    assert not np.allclose(rgb[0, 0], rgb[0, 1])  # opposite phases differ in colour

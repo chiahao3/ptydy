@@ -1,0 +1,111 @@
+"""Display helpers for 2D images: intensity scaling, autoscale levels, FFTs and complex colour."""
+
+from __future__ import annotations
+
+import enum
+
+import numpy as np
+
+LOG_FLOOR = 1e-3
+"""Smallest value taken into log scaling (log of zero or negative counts is undefined)."""
+
+
+class Scaling(enum.Enum):
+    LINEAR = "Linear"
+    LOG = "Log"
+    SQRT = "Square root"
+
+
+def scale(image: np.ndarray, mode: Scaling) -> np.ndarray:
+    """Intensity scaling applied before display (never to the data itself)."""
+    image = np.asarray(image, dtype=np.float64)
+    match mode:
+        case Scaling.LINEAR:
+            return image
+        case Scaling.LOG:
+            return np.log10(np.maximum(image, LOG_FLOOR))
+        case Scaling.SQRT:
+            return np.sqrt(np.maximum(image, 0.0))
+    raise ValueError(f"Unknown scaling {mode!r}")
+
+
+def percentile_levels(image: np.ndarray, low: float = 0.1,
+                      high: float = 99.9) -> tuple[float, float]:
+    """Display levels at the given percentiles of the finite values (never equal)."""
+    finite = np.asarray(image)[np.isfinite(image)]
+    if finite.size == 0:
+        return 0.0, 1.0
+    lo, hi = (float(v) for v in np.percentile(finite, [low, high]))
+    if hi <= lo:
+        hi = lo + (abs(lo) * 1e-6 or 1.0)
+    return lo, hi
+
+
+def hann2d(shape: tuple[int, int]) -> np.ndarray:
+    return np.hanning(shape[0])[:, None] * np.hanning(shape[1])[None, :]
+
+
+def image_fft(image: np.ndarray, complex_output: bool = False) -> np.ndarray:
+    """Windowed (Hann) FFT of a real-space image, zero frequency in the centre.
+
+    Returns ``sqrt(|F|)`` for display, or the complex transform with
+    ``complex_output=True``. Complex input images use their magnitude.
+    """
+    img = np.asarray(image)
+    img = np.abs(img) if np.iscomplexobj(img) else img.astype(np.float64)
+    windowed = (img - img.mean()) * hann2d(img.shape)
+    if complex_output:
+        return np.fft.fftshift(np.fft.fft2(np.fft.ifftshift(windowed)))
+    return np.sqrt(np.abs(np.fft.fftshift(np.fft.fft2(windowed))))
+
+
+def ewpc(pattern: np.ndarray) -> np.ndarray:
+    """Exit-wave power cepstrum of a diffraction pattern: ``|FFT(log DP)|``.
+
+    Padfield et al., Ultramicroscopy 218, 112994 (2020). Values below the 0.1th percentile
+    of the positive counts are clipped before the log.
+    """
+    dp = np.maximum(np.asarray(pattern, dtype=np.float64), 0.0)
+    positive = dp[dp > 0]
+    floor = max(1e-10, float(np.percentile(positive, 0.1))) if positive.size else 1e-10
+    return np.abs(np.fft.fftshift(np.fft.fft2(np.log(np.maximum(dp, floor)))))
+
+
+def complex_to_rgb(z: np.ndarray, low: float = 1.0, high: float = 99.0) -> np.ndarray:
+    """Colour image of a complex array: hue = phase, brightness = magnitude.
+
+    Magnitudes are scaled between their ``low`` and ``high`` percentiles. Returns
+    ``(..., 3)`` float RGB in ``[0, 1]``.
+    """
+    z = np.asarray(z)
+    mag = np.abs(z)
+    lo, hi = percentile_levels(mag, low, high)
+    v = np.clip((mag - lo) / (hi - lo), 0.0, 1.0)
+    h = (np.angle(z) + np.pi) / (2 * np.pi)  # 0..1
+    return _hsv_to_rgb(h, np.ones_like(v), v)
+
+
+def _hsv_to_rgb(h: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
+    i = np.floor(h * 6.0).astype(int) % 6
+    f = h * 6.0 - np.floor(h * 6.0)
+    p, q, t = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+    choices = [
+        (v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q),
+    ]
+    rgb = np.zeros(h.shape + (3,))
+    for k, (r, g, b) in enumerate(choices):
+        sel = i == k
+        rgb[sel, 0], rgb[sel, 1], rgb[sel, 2] = r[sel], g[sel], b[sel]
+    return rgb
+
+
+def image_stats(image: np.ndarray) -> dict[str, float]:
+    """Min, max, mean, sum and standard deviation of the finite values."""
+    a = np.asarray(image)
+    a = np.abs(a) if np.iscomplexobj(a) else a
+    finite = a[np.isfinite(a)]
+    if finite.size == 0:
+        return {k: float("nan") for k in ("min", "max", "mean", "sum", "std")}
+    return {"min": float(finite.min()), "max": float(finite.max()),
+            "mean": float(finite.mean()), "sum": float(finite.sum()),
+            "std": float(finite.std())}
