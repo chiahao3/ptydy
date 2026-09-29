@@ -2,32 +2,78 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: planning.** This package is an early placeholder and has no functionality yet.
+> **Status: early development.** The 4D-STEM browser and the fast-acbf task work; the
+> other planned tasks do not exist yet. The `ptydy` package on PyPI is still an empty
+> placeholder; install from source.
 
-Ptydy will be a desktop program that brings the [PtyRAD](https://github.com/chiahao3/ptyrad) ecosystem together in one place, so the steps of a ptychography workflow share their settings instead of being copied between tools by hand:
+Ptydy is a desktop program that brings the [PtyRAD](https://github.com/chiahao3/ptyrad)
+ecosystem together in one place, so the steps of a ptychography workflow share their
+settings instead of being copied between tools by hand:
 
-1. **Experiment planning**: dose, probe overlap, sampling, and the expected result
-2. **Dataset inspection**: a fast 4D-STEM viewer with fast-acbf calibration (scan rotation, defocus, diffraction center)
-3. **PtyRAD plan helper**: build and check reconstruction settings, then submit jobs to a local or remote GPU
-4. **Dataset simulation**: simulated datasets with known ground truth
-5. **Output inspector**: look at reconstruction results next to their inputs
+1. **Experiment planning**: dose, probe overlap, sampling, and the expected result *(planned)*
+2. **Dataset inspection**: a fast 4D-STEM browser with fast-acbf tcBF/acBF *(available)*
+3. **PtyRAD plan helper**: build and check reconstruction settings, submit jobs *(planned)*
+4. **Dataset simulation**: simulated datasets with known ground truth *(planned)*
+5. **Output inspector**: reconstruction results next to their inputs *(planned)*
 
-## Design goals
+## What works today
 
-- **One shared project file** that every step reads and writes, and that also works from scripts and notebooks
-- **Plugins for each task**: install only the parts you need
-- **Anything the GUI does can also be done in a script**: the GUI shows the settings it generates, so you learn the format as you go
-- **Remote reconstruction**: set up on a laptop, run on a GPU node or Slurm cluster
+- **4D-STEM browser** (a py4DGUI replacement without py4DSTEM): diffraction, virtual image
+  and result panes; point / rectangle / circle / annulus detectors with integrating,
+  maximum, centre-of-mass and iCoM responses; scan point or rectangle for the diffraction
+  pattern; FFT and EWPC; scale bars from the calibration; TIFF / PNG / clipboard export.
+- **Files:** EMPAD `.raw` (memory-mapped), py4DSTEM / emdfile HDF5 with its calibration,
+  any HDF5 / MATLAB v7.3 / Zarr / NumPy array through a flexible loader that maps the axes
+  (fixed indices, flattened scans), and DigitalMicrograph / Medipix / blockfile through
+  RosettaSciIO. Large files are memory-mapped when they don't fit in RAM.
+- **fast-acbf task:** GPU tcBF / acBF reconstruction with the Simple Menu, the Advanced
+  Dashboard and orientation / defocus / aberration refinement (the
+  [py4D-browser-fast-acbf](https://github.com/chiahao3/py4D-browser-fast-acbf) plugin,
+  ported).
 
-Built with PySide6 and pyqtgraph.
-
-## Installation
+## Installation (from source)
 
 ```sh
-pip install ptydy
+conda create -n ptydy python=3.12
+conda activate ptydy
+git clone https://github.com/chiahao3/ptydy.git
+cd ptydy
+pip install -e ".[all]"   # or ".[acbf]" for fast-acbf only, "." for the browser alone
 ```
 
-This currently installs an empty placeholder.
+For GPU reconstructions, install the PyTorch build that matches your CUDA version first
+(and torchvision from the same index), e.g.
+`pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126`.
+
+Optional extras: `acbf` (fast-acbf + PyTorch), `zarr`, `rsciio` (DigitalMicrograph,
+Medipix, ...), `dev` (tests, lint, build).
+
+## Usage
+
+```sh
+ptydy                       # then drop a dataset on the window
+ptydy path/to/scan_x128_y128.raw
+```
+
+See [notes/INSTRUCTION.md](notes/INSTRUCTION.md) for the controls, and use the `ptydy.io`
+readers from scripts:
+
+```python
+from ptydy.io import open_datacube
+
+dc = open_datacube("scan_x128_y128.raw")      # DataCube: data[scan_y, scan_x, det_y, det_x]
+dc = open_datacube("data.mat", dataset="/dp", scan_shape=(64, 64))
+```
+
+## Development
+
+See [PLAN.md](PLAN.md) (state, next actions, architecture, decisions) and
+[RELEASING.md](RELEASING.md).
+
+```sh
+QT_QPA_PLATFORM=offscreen pytest -q
+ruff check src tests tools
+```
 
 ## License
 

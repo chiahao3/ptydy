@@ -1,128 +1,275 @@
-# Ptydy: high-level plan
+# Ptydy development plan
 
-*One desktop program that brings the PtyRAD tools together, from experiment planning to reading the reconstruction.*
+Living plan for continuing work across sessions (same conventions as veelsi's PLAN.md).
 
-Status: concept / planning (2026-09-28)
+- **Read §1 first** in a new session.
+- Keep §3 (next actions) prioritized.
+- Append to §8 (session log) and `CHANGELOG.md` `[Unreleased]` whenever a chunk of work is
+  committed.
+- Part II (vision, scope, roadmap) is the long-term plan agreed before any code was written.
+
+Related notes:
+
+- [notes/INSTRUCTION.md](notes/INSTRUCTION.md): user guide.
+- [RELEASING.md](RELEASING.md): release process and the private-repo CI workarounds.
+- [CHANGELOG.md](CHANGELOG.md): release notes.
 
 ---
 
-## 1. Why build this
+# Part I: working state
 
-- PtyRAD has a real user base, and industry users keep asking for a GUI, mainly to **learn** ptychography.
-- A GUI for *running* an iterative reconstruction adds little: runs take minutes to hours, and the plan file is what really matters. It can be reproduced, compared and run in batches.
-- The GUI pays off in the **steps around the reconstruction**, where feedback is instant and beginners fail most often: scan rotation or transpose, pixel size, diffraction center, defocus and convergence angle, probe overlap.
-- The tools already exist (PtyRAD, fast-acbf, quanpty, py4DGUI plugins, veelsi) but are scattered. Users have to carry settings between them by hand.
+## 1. Start here (state at the end of session 1, 2026-09-29)
 
-**Name:** *ptydy* is pronounced "tidy" (the p is silent, as in "ptychography"). It keeps the ptycho workflow tidy by bringing scattered tools into one place, and it also sounds like "tie-dye", which suggests a colorful logo. Subtitle: *"Ptydy: a PtyRAD studio."* The name was free on PyPI when checked (2026-09-29); only one unrelated GitHub repository used it. Alternatives considered: PtyLoom, ptyra (too close to `ptyrad`; easy to mistype and confuse in search), radon and radix (both taken on PyPI).
+| item | state |
+|------|-------|
+| version | `0.0.1` on PyPI is an empty placeholder (name reservation). Work since then is unreleased |
+| branches | `main` = releases; `dev` = integration; **`feat/viewer`** = session 1 work (py4DGUI replacement + fast-acbf task), merged into `dev` by fast-forward at the end of session 1. Nothing of session 1 is pushed yet |
+| remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
+| env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
+| tests | 326 pass in ~25 s (47 ptydy + 279 fast-acbf task). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 
-## 2. Scope: five tasks, one chain
+Commands:
 
-Each task is an entry in a side rail, as in VSCode:
+```bash
+source $(conda info --base)/etc/profile.d/conda.sh && conda activate ptydy
+git checkout dev
+set -o pipefail; QT_QPA_PLATFORM=offscreen pytest -q -p no:cacheprovider | tail -3
+ruff check src tests tools
+QT_QPA_PLATFORM=offscreen python tools/gui_smoke.py ../phaser/sample_data/experimental_mos2/scan_x60_y60.raw \
+    --out /tmp/ptydy_smoke                    # screenshots + error report (add --acbf for fast-acbf)
+ptydy ../fast-acbf/data/Figure\ 4/scan_x128_y128.raw   # interactive (needs a display)
+```
 
-| # | Task | Built on | Passes to the next steps |
-|---|------|----------|--------------------------|
-| 1 | Experiment planning | quanpty | dose, overlap, sampling, expected success |
-| 2 | Dataset inspection | new 4D-STEM viewer + fast-acbf | scan rotation, defocus/aberrations, diffraction center, calibrations |
-| 3 | PtyRAD plan helper / reconstruction | PtyRAD | a validated PtyRAD settings file; submitted jobs |
-| 4 | Dataset simulation | quanpty / abTEM | simulated data with known ground truth |
-| 5 | Output inspector | PtyRAD outputs | comparison with inputs, calibrations and simulation |
+What exists: a PySide6 4D-STEM browser that replaces py4DGUI without py4DSTEM
+(diffraction | virtual image | result panes, virtual detectors incl. CoM/iCoM, readers for
+EMPAD raw, py4DSTEM/emdfile, HDF5/MATLAB/Zarr/NumPy and RosettaSciIO formats, flexible
+loader, calibration dialog, export) and the fast-acbf task (py4D-browser-fast-acbf ported,
+reconstruction logic unchanged, verified identical to a direct fast-acbf run).
 
-**The value comes from passing data along the chain, not from the side rail.** A launcher that opens five unconnected tools isn't worth building.
+## 2. Human checklist (for the user to verify)
 
-## 3. Design principles
+Things Claude could not verify (no display; offscreen screenshots only) or that need a
+scientist's judgement. Note findings in §8; anything that fails becomes P0 in §3.
 
-1. **A shared project file comes first.** One plain YAML file holds the dataset path, microscope settings, measured calibrations and PtyRAD settings. Every task reads and writes it. It must be usable from scripts and notebooks with no GUI.
-2. **A thin shell with plugins.** Each task is a plugin found through Python entry points. The shell depends on none of the tools directly. A task whose package isn't installed is shown greyed out, with install instructions.
-3. **Libraries stay GUI-free.** No Qt imports in PtyRAD, fast-acbf or quanpty. The GUI and scripts call the same functions.
-4. **Show the generated settings.** Every step displays the PtyRAD settings / YAML it produces, so users learn the format and move on to scripts.
-5. **Anything the GUI does can be done in a script.** No GUI-only features.
-6. **Run reconstructions somewhere else.** The GUI runs on a laptop or workstation and sends jobs to a GPU node or Slurm (the server/worker split, as in phaser's job server), then shows progress. Don't assume the user is sitting at the GPU machine.
-7. **Quick preview runs.** A small crop, a few iterations and low resolution give a rough result in seconds. That teaches more than waiting an hour for a full run.
+- [ ] **Interactive feel.** Drag the circle/annulus detector and the scan point on a large
+      dataset (C60, 4.3 GB): updates on release, live while dragging under 512 MB
+      (`LIVE_LIMIT_BYTES`). Is that the right threshold?
+- [ ] **Keyboard.** W A S D / I J K L (+Shift) with focus in the image panes (the main
+      window handles the keys; check that a focused widget does not swallow them).
+- [ ] **Windows / macOS.** Start, open a file by drag and drop, themes (View ▸ Theme).
+- [ ] **fast-acbf Simple Menu on the demo dataset** (`fast-acbf/data/Figure 4`, flipud,
+      80 kV, 0.43 Å): the Simple Menu tcBF settles at C10 ≈ −30 Å while the notebook starts
+      from +80 Å. Same plugin code as in py4DGUI; worth a look at the search range / metric.
+- [ ] **iCoM rotation sign.** `core.detectors.rotate_com` uses the standard rotation matrix
+      in (x = col, y = row) with rows pointing down (positive = clockwise on screen). Check
+      against py4DSTEM's `QR_rotation` sign on a dataset with a known rotation.
+- [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
+- [ ] **Calibration dialog.** "Set pixel from circle" with the BF disk and the known
+      convergence angle gives the expected mrad/px.
 
-## 4. Technology decisions
+## 3. Next actions (prioritized; each has "done when")
 
-- **Qt binding: PySide6 + pyqtgraph.** Keep veelsi's layout and look. Use one binding only; PyQt5 and PySide6 can't be used in the same app.
-- **Drop py4DSTEM.** Rewrite py4DGUI's functionality without it (details in §5).
-- **Reuse veelsi.** It already has a side rail (`gui/widgets/rail.py`), session and document handling, background workers, a theme, dockable panels and readers that depend only on numpy and h5py.
+1. **P1 Shared project file.** The core idea of Part II: one YAML holding the dataset path,
+   calibration (incl. what fast-acbf finds: C10, rotation, flips) and later PtyRAD settings.
+   *Done when* opening a dataset, calibrating, running tcBF and saving writes a file that
+   re-opens to the same state, and a notebook can read it.
+2. **P1 CI.** A test workflow like fast-acbf's (ubuntu, `pip install -e .[test]`,
+   `QT_QPA_PLATFORM=offscreen`, fast-acbf tests skip without torch). *Done when* PRs run it.
+3. **P2 Save a datacube.** py4DGUI could save py4DSTEM HDF5; ptydy only reads. Write the
+   emdfile layout (so py4DSTEM and ptydy both read it) including the calibration.
+   *Done when* save + reopen round-trips data and calibration.
+4. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
+   `register_result_callback`), transform, sinogram, ptyrad. *Done when* each is a ptydy
+   task or consciously dropped.
+5. **P2 Metadata in readers.** Voltage from emdfile metadata (C60 files store
+   `SoM2k/high tension`), EMPAD `.xml` scan size, phaser/abTEM sidecar `.json`/`params.txt`.
+6. **P3 Display polish.** Histogram colours from the theme, hide the histogram for complex
+   (RGB) images, empty-view scale bar in the dashboard.
+7. **P3 `ptydy-core` split.** Deferred (see §5): move shell/io/core into `ptydy-core` once
+   veelsi is ready to depend on it.
+
+## 4. Architecture (as built, session 1)
+
+```
+src/ptydy/
+  core/                pure numpy, no Qt
+    datacube.py        DataCube (data[scan_row, scan_col, det_row, det_col], memmap-safe,
+                       cached mean/max pattern) and Calibration (py4DSTEM accessor names)
+    detectors.py       DetectorInfo (dict), masks, virtual_image (integrating/max/CoM/iCoM,
+                       row-chunked matrix products), virtual_diffraction, iCoM integration
+    imaging.py         scaling, percentile levels, FFT, EWPC, complex -> RGB, stats
+  io/                  no Qt
+    base.py            Reader protocol, registry, open_datacube, memory policy
+                       (finish_array: memmap vs RAM, detector binning), errors
+                       (NeedsSelection, ScanShapeRequired)
+    formats.py         EmdfileReader, HDF5Reader, ZarrReader, RawFramesReader (EMPAD),
+                       NumpyReader, RsciioReader (+ RSCIIO_PLUGINS table)
+    hierarchy.py       HDF5 / Zarr / NumPy tree browsing  (ported from flexloader)
+    selection.py       axis-role mapping to 4D           (ported from flexloader)
+  testing.py           synthetic shifted-disk datacube with a known phase
+  gui/
+    app.py             `ptydy` entry point
+    main_window.py     panes, selectors, menus, loading, background virtual images,
+                       plugin host API, export
+    panels.py          Dataset, Detectors, Display panels
+    plugins.py         entry-point discovery (ptydy.plugins), requires / install_hint
+    export.py          TIFF / PNG / clipboard
+    theme.py, workers.py, widgets/rail.py, widgets/chrome.py   shared with veelsi
+    widgets/image_pane.py, selectors.py, scalebar.py
+    dialogs/           flexloader (ported), raw frames, calibration
+  plugins/fast_acbf/   py4D-browser-fast-acbf 0.5.1 ported (+ panel.py)
+tests/                 test_core, test_io, test_gui, fast_acbf_task/ (ported + library check)
+tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
+```
+
+## 5. Design decisions (and why)
+
+| decision | rationale |
+|----------|-----------|
+| One package for now; no `ptydy-core` yet | the split is only worth it once veelsi depends on it; `core/` and `io/` import no Qt, so the split is a move, not a rewrite |
+| Array order `(scan_row, scan_col, det_row, det_col)`, row-major display | the same array py4DSTEM and fast-acbf use, so plugins get `datacube.data` unchanged; pyqtgraph row-major needs no transposes |
+| `Calibration` keeps py4DSTEM's accessor names and units (V, rad) | the fast-acbf task and users' py4DSTEM files work unchanged |
+| Detectors are plain dicts (`DetectorInfo`) | plugins read them without importing ptydy classes (py4DGUI's convention) |
+| Virtual images as one matrix product per row chunk | 0.1–0.35 s for 256×256×128×128 after loading; py4DGUI loops per scan pixel |
+| Memory maps where the layout allows, RAM when it fits | EMPAD / npy / contiguous HDF5 open instantly; big files still work |
+| `NeedsSelection` exception instead of guessing | ambiguous HDF5/MAT files open the flexible loader rather than loading the wrong array |
+| Point detector after loading | a stale circle would be read by fast-acbf as the BF-disk radius (the plugin resets to Point for the same reason) |
+| Built-in tasks use the same entry points as external ones | one mechanism; missing extras give a disabled menu entry with the install command |
+| fast-acbf port keeps the plugin code, changes only the host glue | 278 existing tests keep guarding it; a library comparison test checks the physics path |
+| Live View not offered | needs a streaming datacube source (py4DGUI's dataset-streamer); menu entry hidden until then |
+| Licence LGPL-3.0 | same as PtyRAD and fast-acbf; the ported GPL plugin code is the author's own (see Part II) |
+
+## 6. Working patterns
+
+Same as veelsi (§6 there): validate against something independent, look at real data before
+choosing defaults, verify the GUI offscreen with screenshots, test the real user paths
+(pytest-qt driving the same slots), commit per feature with a descriptive body, prefix
+commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `Plan:`).
+
+## 7. Know-how and gotchas
+
+- **Test folder names can shadow libraries.** `tests/fast_acbf/` (a package) made
+  `import fast_acbf` load the tests; the folder is `tests/fast_acbf_task/`.
+- **PySide6 vs PyQt5 in ported code:** `QAction`/`QActionGroup` are in `QtGui`;
+  `QSignalSpy` uses `count()` / `at(i)` (no `len()` / indexing); fakes that implement
+  `exec_` need `exec`.
+- **Style sheets beat `setMinimumHeight`.** The theme's `QPushButton { min-height }` shrank
+  the dashboard's primary button; put `min-height` in the widget's own style sheet.
+- **`sync_config_to_datacube_calibration` writes scan step and dk too,** not only the
+  orientation. Pass the real values in the config you sync.
+- **torch + torchvision must come from the same index.** Installing fast-acbf pulled a
+  PyPI torchvision that failed with "operator torchvision::nms does not exist" against the
+  cu126 torch; reinstall both from `download.pytorch.org/whl/cu126`.
+- **fast-acbf demo notebook:** `np.asarray(raw.reshape(...), float32)` is a view, so
+  `dataset /= mean_dp.max()` also normalises `raw`.
+- **pyqtgraph ImageView with row-major data:** `invertY(True)` on the view box so row 0 is at
+  the top; pixel `(row, col)` covers `x ∈ [col, col+1]`.
+- **Shell:** `set -o pipefail` with `pytest | tail`; `git log | head` then exits 141
+  (harmless).
+
+## 8. Session log
+
+**Session 1 (2026-09-29): py4DGUI replacement and fast-acbf task.**
+Branches `dev` and `feat/viewer`. Core (DataCube, Calibration, virtual detectors incl.
+iCoM validated on a synthetic shifted disk), IO (EMPAD raw memmap, emdfile with
+calibration, HDF5/MAT/Zarr/NumPy with flexible axis mapping, RosettaSciIO hook), GUI on the
+veelsi shell (three panes, rail panels, calibration, flexible loader, raw dialog, export,
+background virtual images), fast-acbf ported with its tests. Checked offscreen on EMPAD
+MoS2, C60 emdfile (4.3 GB) and the fast-acbf demo dataset, where the task's tcBF and acBF
+equal a direct `BFSolver` run exactly. Open questions went to §2.
+
+---
+
+# Part II: vision and roadmap
+
+*One desktop program that brings the PtyRAD tools together, from experiment planning to
+reading the reconstruction.*
+
+## Why build this
+
+- PtyRAD has a real user base, and industry users keep asking for a GUI, mainly to
+  **learn** ptychography.
+- A GUI for *running* an iterative reconstruction adds little: runs take minutes to hours,
+  and the plan file is what really matters. It can be reproduced, compared and run in
+  batches.
+- The GUI pays off in the **steps around the reconstruction**, where feedback is instant and
+  beginners fail most often: scan rotation or transpose, pixel size, diffraction center,
+  defocus and convergence angle, probe overlap.
+- The tools already exist (PtyRAD, fast-acbf, quanpty, py4DGUI plugins, veelsi) but are
+  scattered. Users have to carry settings between them by hand.
+
+**Name:** *ptydy* is pronounced "tidy" (the p is silent, as in "ptychography"). It keeps the
+ptycho workflow tidy by bringing scattered tools into one place, and it also sounds like
+"tie-dye", which suggests a colorful logo. Subtitle: *"Ptydy: a PtyRAD studio."* The name
+was free on PyPI when checked (2026-09-29) and is now reserved there. Alternatives
+considered: PtyLoom, ptyra (too close to `ptyrad`), radon and radix (taken on PyPI).
+
+## Scope: five tasks, one chain
+
+| # | Task | Built on | Passes to the next steps | Status |
+|---|------|----------|--------------------------|--------|
+| 1 | Experiment planning | quanpty | dose, overlap, sampling, expected success | – |
+| 2 | Dataset inspection | 4D-STEM viewer + fast-acbf | scan rotation, defocus/aberrations, diffraction center, calibrations | **session 1** |
+| 3 | PtyRAD plan helper / reconstruction | PtyRAD | a validated PtyRAD settings file; submitted jobs | – |
+| 4 | Dataset simulation | quanpty / abTEM | simulated data with known ground truth | – |
+| 5 | Output inspector | PtyRAD outputs | comparison with inputs, calibrations and simulation | – |
+
+**The value comes from passing data along the chain, not from the side rail.**
+
+## Design principles
+
+1. **A shared project file comes first.** One plain YAML file holds the dataset path,
+   microscope settings, measured calibrations and PtyRAD settings. Every task reads and
+   writes it. It must be usable from scripts and notebooks with no GUI.
+2. **A thin shell with plugins** found through Python entry points. A task whose package
+   isn't installed is shown greyed out, with install instructions. *(Built.)*
+3. **Libraries stay GUI-free.** No Qt imports in PtyRAD, fast-acbf or quanpty (nor in
+   ptydy's `core/` and `io/`).
+4. **Show the generated settings,** so users learn the format and move on to scripts.
+5. **Anything the GUI does can be done in a script.**
+6. **Run reconstructions somewhere else** (GPU node or Slurm, as in phaser's job server).
+7. **Quick preview runs:** a small crop and a few iterations give a rough result in seconds.
+
+## Technology decisions
+
+- **PySide6 + pyqtgraph**, veelsi's layout and look. One Qt binding only.
+- **No py4DSTEM.** py4DGUI's functionality is rewritten without it (done in session 1:
+  DataCube/Calibration, readers, CoM/iCoM, FFT/EWPC; tcBF comes from fast-acbf).
+- **Reuse veelsi** (theme, rail, workers, dock chrome are copied for now).
 - **Licensing:**
-  - py4DGUI is **GPL-3**: write the new viewer from scratch and use py4DGUI only as a reference for behavior. Copying its code would make the result GPL-3.
-  - PtyRAD and fast-acbf are **LGPL-3.0**. Choosing a license that's compatible with them is still an open question.
-  - veelsi has **no LICENSE file** yet; add one before other projects depend on it.
+  - py4DGUI is GPL-3: ptydy's viewer is written from scratch and uses py4DGUI only as a
+    reference for behaviour.
+  - The fast-acbf plugin and flexloader were GPL-3.0-only py4DGUI plugins. They are the
+    author's own code and are relicensed into LGPL ptydy; the fast-acbf plugin also has
+    ~30 commits by Steven Zeltmann (July 2026: Simple Menu toolbar layout, upscale button,
+    PyInstaller spec), so an OK from him would make the relicensing clean.
+  - PtyRAD and fast-acbf are LGPL-3.0; ptydy is LGPL-3.0.
+  - veelsi still has **no LICENSE file**.
 
-## 5. Replacing py4DGUI (about 3.7k lines)
+## Roadmap
 
-| Current py4DSTEM use | Replacement |
-|---|---|
-| `DataCube` / `Calibration` | A small class of our own: the array plus real/diffraction pixel sizes, units and rotation. It lines up with the project file. |
-| `import_file` (dm3/dm4, mib, gtg, raw), `read_arina`, EMD/HDF5 | Extend veelsi's `io/` readers. Fold in the flexloader and dataset-streamer plugin code. **This is the largest piece of work.** |
-| `py4DSTEM.save` | Our own HDF5 layout, plus a py4DSTEM export option if users need it |
-| DPC | Center of mass plus integration in plain numpy (~50 lines) |
-| tcBF plugin (`Parallax`) | fast-acbf, which covers it |
-| `tqdmnd` | A trivial helper |
+| Phase | Deliverable | Checkpoint | Status |
+|---|---|---|---|
+| 0 | Project file schema, plugin API draft, licence decision | schema readable from a notebook | plugin API and licence done; schema open (§3 #1) |
+| 1 | `ptydy-core` split out of veelsi | veelsi tests pass | deferred |
+| 2 | 4D-STEM viewer: loading, virtual detectors, DPC | matches py4DGUI on sample data without py4DSTEM | **done (session 1)** |
+| 3 | fast-acbf as the first real plugin | calibrations flow into the project file | ported and verified; project file open |
+| 4 | PtyRAD plan helper + output inspector + remote jobs | raw dataset → reconstruction without editing YAML by hand | – |
+| 5 | Experiment planning + simulation | whole chain end to end | – |
 
-Port the virtual-detector and live-view code (`update_views.py`, ~960 lines) with care, because speed on large datasets depends on it.
+## Risks
 
-## 6. Architecture sketch
+- **Maintenance:** one maintainer supporting a desktop app on three operating systems, GPU
+  drivers and several changing libraries.
+- **Dependency conflicts:** torch, abTEM and Qt in one environment. Keep heavy dependencies
+  optional and import them only when needed (the fast-acbf task already does).
+- **Out-of-date forms** as the PtyRAD settings change: generate forms from the schema.
+- **Scope creep:** leave advanced solver settings as YAML.
+- **Users judge by the GUI.**
 
-```
-ptydy-core     (split out of veelsi; not specific to EELS)
-  ├─ shell: main window, side rail, docks, theme, settings
-  ├─ workers: background jobs, progress, cancellation
-  ├─ io: 4D-STEM / EELS readers (numpy + h5py only)
-  ├─ data model: dataset + calibration
-  └─ plugin API + entry-point loading
+## Open questions
 
-ptydy          (the hub app; each task is an optional extra)
-  ├─ [viewer]    4D-STEM viewer (replaces py4DGUI)
-  ├─ [acbf]      fast-acbf plugin
-  ├─ [ptyrad]    plan helper, job submission, output inspector
-  ├─ [plan,sim]  quanpty-based planning and simulation
-  └─ [remote]    job server / worker client
-
-veelsi         (the EELS app, rebuilt on ptydy-core)
-```
-
-**Plugin API.** Keep it narrow. Plugins must not reach into the main window, as py4DGUI plugins currently do through `DataViewer`. A plugin can:
-
-- get the current dataset and calibration
-- read and write the project file
-- get the current selection (real-space or diffraction ROI)
-- add a view or dock panel
-- add menu actions
-- run a task in the background with progress reporting
-
-## 7. Roadmap
-
-| Phase | Deliverable | Checkpoint |
-|---|---|---|
-| 0 | Project file schema, plugin API draft, license decision | Schema can be read and written from a notebook |
-| 1 | Split `ptydy-core` out of veelsi; veelsi still works on top of it | veelsi tests pass |
-| 2 | 4D-STEM viewer on the core: loading, virtual detectors, DPC | Matches py4DGUI on sample datasets, with no py4DSTEM installed |
-| 3 | Port fast-acbf as the first real plugin (~5.4k lines, PyQt5 → PySide6) | Calibrations flow into the project file |
-| 4 | PtyRAD plan helper + output inspector + remote job submission | Beginners go from a raw dataset to a reconstruction without editing YAML by hand |
-| 5 | Experiment planning + simulation (quanpty / abTEM) | The whole chain works end to end |
-
-Start with the middle of the chain (phases 2–4): that's where beginners fail most and where passing data along helps most.
-
-**Porting from PyQt5 to PySide6:**
-
-- `pyqtSignal` → `Signal`
-- `exec_()` → `exec()`
-- Qt6 needs full enum names (`Qt.AlignLeft` → `Qt.AlignmentFlag.AlignLeft`)
-- `QAction` moves to `QtGui`
-
-## 8. Risks
-
-- **Maintenance:** one maintainer supporting a desktop app on three operating systems, GPU drivers and several changing libraries. GUI bug reports are also harder to act on.
-- **Dependency conflicts:** torch, abTEM and Qt in one environment. Keep every heavy dependency optional and import it only when needed.
-- **Out-of-date forms:** GUI forms fall behind as the PtyRAD settings change. Generate forms from the settings schema wherever possible.
-- **Scope creep:** exposing every solver and regularizer setting in the GUI. Leave the advanced settings as YAML.
-- **Users judge by the GUI:** industry users will judge the whole package by how polished the GUI is.
-
-## 9. Open questions
-
-- The license for `ptydy-core` and `ptydy`, and whether it's compatible with LGPL-3.0.
 - Whether the project file is a new format or an extension of the PtyRAD settings file.
-- How remote runs work: reuse phaser's job-server design, or build a PtyRAD-specific one on SSH/Slurm.
-- Whether the py4DGUI plugins (`py4D-browser-*`) get a compatibility layer or are simply ported.
-- Reserve the `ptydy` name: placeholder release on PyPI, GitHub repository, and later conda-forge.
+- How remote runs work: reuse phaser's job-server design, or a PtyRAD-specific SSH/Slurm one.
+- The other `py4D-browser-*` plugins: port each or drop (§3 #4).
