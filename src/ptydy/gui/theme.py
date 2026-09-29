@@ -406,6 +406,8 @@ QLabel#paneStats {{ font-family: "{_pick_family(t.mono_families) or 'monospace'}
 QLabel#paneReadout {{ color: {t.accent};
     font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
 QWidget#paneFooter QComboBox {{ padding: 1px 4px; padding-right: 20px; min-height: 16px; }}
+QWidget#paneFooter QToolButton#segment {{ padding: 2px 9px; }}
+QToolButton#segment[first="false"] {{ border-left: none; }}
 
 /* empty page of the data viewer */
 QWidget#emptyState {{ background: {t.window}; }}

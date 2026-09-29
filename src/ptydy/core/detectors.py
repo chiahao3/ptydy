@@ -154,13 +154,13 @@ def describe(info: DetectorInfo) -> str:
     g = info["geometry"]
     match info["shape"]:
         case DetectorShape.POINT:
-            where = f"point [{g['row']}, {g['col']}]"
+            where = f"point [y, x] = [{g['row']}, {g['col']}]"
         case DetectorShape.RECTANGLE:
-            where = f"rows {g['row0']}:{g['row1']}, cols {g['col0']}:{g['col1']}"
+            where = f"y {g['row0']}:{g['row1']}, x {g['col0']}:{g['col1']}"
         case DetectorShape.CIRCLE:
-            where = f"circle at ({g['row']:.1f}, {g['col']:.1f}), R {g['R']:.1f}"
+            where = f"circle at [y, x] = [{g['row']:.1f}, {g['col']:.1f}], R {g['R']:.1f}"
         case DetectorShape.ANNULUS:
-            where = (f"annulus at ({g['row']:.1f}, {g['col']:.1f}), "
+            where = (f"annulus at [y, x] = [{g['row']:.1f}, {g['col']:.1f}], "
                      f"R {g['R_inner']:.1f}–{g['R_outer']:.1f}")
         case _:
             where = "?"

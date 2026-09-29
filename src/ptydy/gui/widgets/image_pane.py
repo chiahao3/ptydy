@@ -30,7 +30,10 @@ from .scalebar import CalibratedScaleBar
 COLORMAPS = ("gray", "inferno", "magma", "viridis", "cividis", "turbo")
 SCALING_LABELS = {Scaling.LINEAR: "Linear", Scaling.LOG: "Log", Scaling.SQRT: "Sqrt"}
 PERCENTILES = ((0.0, 100.0), (0.1, 99.9), (0.5, 99.5), (1.0, 99.0), (2.0, 98.0), (5.0, 95.0))
-HISTOGRAM_SIZE = (180, 56)
+HISTOGRAM_WIDTH = (120, 220)
+"""Minimum and maximum; the histogram takes what the controls leave."""
+HISTOGRAM_MIN_HEIGHT = 84
+ROW_LABEL_WIDTH = 64
 
 
 def colormap(name: str) -> pg.ColorMap:
@@ -41,6 +44,46 @@ def colormap(name: str) -> pg.ColorMap:
 
 def _fmt(v: float) -> str:
     return "–" if not np.isfinite(v) else f"{v:.4g}"
+
+
+class Segmented(QtWidgets.QWidget):
+    """A row of exclusive toggle buttons (all choices visible, nothing to open)."""
+
+    picked = QtCore.Signal(object)
+    """The data of the button the user clicked."""
+
+    def __init__(self, items, tips: dict | None = None, parent=None):
+        super().__init__(parent)
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.group = QtWidgets.QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons: dict = {}
+        items = list(items)
+        for i, (label, data) in enumerate(items):
+            b = QtWidgets.QToolButton()
+            b.setObjectName("segment")
+            b.setText(label)
+            b.setCheckable(True)
+            b.setProperty("first", i == 0)
+            b.setProperty("last", i == len(items) - 1)
+            if tips and data in tips:
+                b.setToolTip(tips[data])
+            b.clicked.connect(lambda *_, d=data: self.picked.emit(d))
+            self.group.addButton(b)
+            lay.addWidget(b)
+            self.buttons[data] = b
+
+    def set_current(self, data) -> None:
+        if data in self.buttons:
+            self.buttons[data].setChecked(True)
+
+    def current(self):
+        return next((d for d, b in self.buttons.items() if b.isChecked()), None)
+
+    def set_item_enabled(self, data, on: bool) -> None:
+        self.buttons[data].setEnabled(on)
 
 
 class ImagePane(QtWidgets.QWidget):
@@ -141,27 +184,19 @@ class ImagePane(QtWidgets.QWidget):
 
     def _build_controls(self) -> QtWidgets.QHBoxLayout:
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(10)
-        left = QtWidgets.QVBoxLayout()
-        left.setSpacing(4)
-        self.control_row = QtWidgets.QHBoxLayout()
-        self.control_row.setSpacing(6)
-        self.control_row.addStretch(1)
-        left.addLayout(self.control_row)
+        row.setSpacing(12)
+        self.control_rows = QtWidgets.QVBoxLayout()
+        self.control_rows.setSpacing(5)
 
-        display = QtWidgets.QHBoxLayout()
-        display.setSpacing(6)
         self.cmap_combo = QtWidgets.QComboBox()
         for name in COLORMAPS:
             self.cmap_combo.addItem(name.capitalize(), name)
+        self.cmap_combo.setMaxVisibleItems(len(COLORMAPS))
         self.cmap_combo.activated.connect(
             lambda i: self.set_colormap(self.cmap_combo.itemData(i)))
-        self.scale_combo = QtWidgets.QComboBox()
-        for mode, label in SCALING_LABELS.items():
-            self.scale_combo.addItem(label, mode)
-        self.scale_combo.setToolTip("Intensity scaling (display only)")
-        self.scale_combo.activated.connect(
-            lambda i: self.set_scaling(self.scale_combo.itemData(i)))
+        self.scale_buttons = Segmented([(label, mode) for mode, label in SCALING_LABELS.items()])
+        self.scale_buttons.setToolTip("Intensity scaling (display only)")
+        self.scale_buttons.picked.connect(self.set_scaling)
         range_menu = QtWidgets.QMenu(self)
         self.range_group = QtGui.QActionGroup(self)
         for lo, hi in PERCENTILES:
@@ -179,37 +214,49 @@ class ImagePane(QtWidgets.QWidget):
         self.auto_button.setObjectName("chipButton")
         self.auto_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.auto_button.toggled.connect(self.set_autoscale)
-        for label, w in (("Color", self.cmap_combo), ("Scale", self.scale_combo)):
-            lab = QtWidgets.QLabel(label)
-            lab.setObjectName("paneLabel")
-            display.addWidget(lab)
-            display.addWidget(w)
-        display.addWidget(self.auto_button)
-        display.addStretch(1)
-        left.addLayout(display)
-        row.addLayout(left, 1)
+        display = QtWidgets.QWidget()
+        dl = QtWidgets.QHBoxLayout(display)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.setSpacing(6)
+        dl.addWidget(self.scale_buttons)
+        dl.addWidget(self.cmap_combo)
+        dl.addWidget(self.auto_button)
+        self._add_row(display, "Display")
+        row.addLayout(self.control_rows, 0)
 
         self.hist = pg.HistogramLUTWidget(orientation="horizontal", gradientPosition="bottom")
         self.hist.item.axis.hide()
         self.hist.item.layout.setContentsMargins(0, 0, 0, 0)
         self.hist.item.gradient.showTicks(False)
-        self.hist.setFixedSize(*HISTOGRAM_SIZE)
+        self.hist.setMinimumSize(HISTOGRAM_WIDTH[0], HISTOGRAM_MIN_HEIGHT)
+        self.hist.setMaximumWidth(HISTOGRAM_WIDTH[1])
+        self.hist.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
+                                QtWidgets.QSizePolicy.Policy.Expanding)
         self.hist.setImageItem(self.image_item)
         self.hist.item.sigLevelChangeFinished.connect(self._levels_edited)
         self.hist.setToolTip("Drag the handles to set the display levels")
-        row.addWidget(self.hist, 0, QtCore.Qt.AlignmentFlag.AlignBottom)
+        row.addWidget(self.hist)
         self.set_colormap(self.cmap)
         return row
 
+    def _add_row(self, widget: QtWidgets.QWidget, label: str, index: int | None = None) -> None:
+        r = QtWidgets.QHBoxLayout()
+        r.setSpacing(6)
+        lab = QtWidgets.QLabel(label)
+        lab.setObjectName("paneLabel")
+        lab.setFixedWidth(ROW_LABEL_WIDTH)
+        r.addWidget(lab)
+        r.addWidget(widget)
+        r.addStretch(1)
+        if index is None:
+            self.control_rows.addLayout(r)
+        else:
+            self.control_rows.insertLayout(index, r)
+
     def add_control(self, widget: QtWidgets.QWidget, label: str = "") -> QtWidgets.QWidget:
-        """Add a pane-specific control (e.g. the detector shape) to the footer."""
-        i = self.control_row.count() - 1  # before the stretch
-        if label:
-            lab = QtWidgets.QLabel(label)
-            lab.setObjectName("paneLabel")
-            self.control_row.insertWidget(i, lab)
-            i += 1
-        self.control_row.insertWidget(i, widget)
+        """Add a row of pane-specific controls (e.g. the detector shape) to the footer,
+        above the display row."""
+        self._add_row(widget, label, self.control_rows.count() - 1)
         return widget
 
     def add_header_tool(self, widget: QtWidgets.QWidget) -> QtWidgets.QWidget:
@@ -262,7 +309,7 @@ class ImagePane(QtWidgets.QWidget):
         if reset:
             self.fit()
         self.hist.setVisible(not is_complex)
-        self.scale_combo.setEnabled(not is_complex)
+        self.scale_buttons.setEnabled(not is_complex)
         self.cmap_combo.setEnabled(not is_complex)
         self._update_stats()
         self._update_scale_bar()
@@ -341,10 +388,10 @@ class ImagePane(QtWidgets.QWidget):
             self._sync_controls()
 
     def _sync_controls(self) -> None:
-        for w, value in ((self.scale_combo, self.scaling), (self.cmap_combo, self.cmap)):
-            w.blockSignals(True)
-            w.setCurrentIndex(w.findData(value))
-            w.blockSignals(False)
+        self.scale_buttons.set_current(self.scaling)
+        self.cmap_combo.blockSignals(True)
+        self.cmap_combo.setCurrentIndex(self.cmap_combo.findData(self.cmap))
+        self.cmap_combo.blockSignals(False)
         self.auto_button.blockSignals(True)
         self.auto_button.setChecked(self.autoscale)
         self.auto_button.blockSignals(False)
@@ -371,7 +418,7 @@ class ImagePane(QtWidgets.QWidget):
             v = self.raw[row, col]
             text = (f"{abs(v):.4g}∠{np.degrees(np.angle(v)):.0f}°" if np.iscomplexobj(v)
                     else f"{float(v):.5g}")
-            self.readout.setText(f"[{row}, {col}]  {text}")
+            self.readout.setText(f"[y, x] = [{row}, {col}]   {text}")
         else:
             self.readout.setText("")
 

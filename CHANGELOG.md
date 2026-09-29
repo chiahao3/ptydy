@@ -15,10 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the result pane (FFT, complex FFT, EWPC or a task's output) shown on demand
   (Ctrl+R) under the virtual image; close dataset (Ctrl+W)
 - Controls next to each pane: info line, Fit / Copy / Export, statistics (mean, min, max,
-  std) and the value under the cursor, the pane's selectors (detector shape and response,
-  scan selector, result source), colour map, scaling, Auto with its percentile range, and
-  a small histogram with level handles; View ▸ Controls hides them. Diffraction defaults
-  to square-root scaling
+  std) and the value under the cursor at [y, x], rows of buttons for the pane's choices
+  (detector shape and response, scan selector and patterns, result source, scaling), the
+  colour map, Auto with its percentile range, and a histogram with level handles;
+  View ▸ Controls hides them. Diffraction defaults to square-root scaling; all panes to
+  the gray colour map
 - Virtual detectors: point, rectangle, circle and annulus with integrating, maximum,
   centre-of-mass (complex, X, Y) and iCoM responses; scan point or rectangle (sum or
   maximum) for the diffraction pattern; keyboard nudging (W A S D / I J K L, Shift for 5 px)
@@ -32,11 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of known size, voltage, detector rotation and transpose
 - Export of any pane as TIFF (raw values), PNG (as displayed, in its colour map) or to the
   clipboard
+- Tests that pin the fast-acbf → PtyRAD probe contract (frame of coefficients and probe
+  array for every flip / transpose combination)
 - fast-acbf task: tcBF / acBF, orientation, defocus search, C10 and upscale in the data
   viewer's ribbon; a fast-acbf app on the rail with the dashboard (previews, aberrations,
   orientation, automated refinement and its history) and the configuration
 - Task plugins through the `ptydy.plugins` entry points; they add ribbon groups and apps
 - `tools/gui_smoke.py` for offscreen checks with screenshots
+
+### Fixed
+- fast-acbf dashboard showed the reconstruction and the probe transposed (a py4DGUI
+  column-major `.T` left over); ptydy's GUI is now row-major everywhere
 
 ## [0.0.1] - 2026-09-29
 ### Added

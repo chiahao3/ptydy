@@ -26,7 +26,7 @@ Related notes:
 | branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1 (py4DGUI replacement + fast-acbf task, merged into `dev`); **`feat/pipeline-shell`** = session 2 (app shell, ribbon, reworked viewer, fast-acbf in the ribbon + its own app), branched from `dev`, **not merged yet**. Nothing is pushed yet |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 338 pass in ~50 s (56 ptydy + 282 fast-acbf task, incl. 4 host-integration tests). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 352 pass in ~60–80 s (58 ptydy + 294 fast-acbf task, incl. host-integration and PtyRAD probe-frame tests; the latter skip without ptyrad). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 
 Commands:
@@ -89,23 +89,29 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    re-opens to the same state, and a notebook can read it.
 2. **P1 CI.** A test workflow like fast-acbf's (ubuntu, `pip install -e .[test]`,
    `QT_QPA_PLATFORM=offscreen`, fast-acbf tests skip without torch). *Done when* PRs run it.
-3. **P1 Viewer follow-ups from session 2.** Ribbon overflow on narrow windows (collapse
+3. **P1 Probe / aberration export for PtyRAD.** Write fast-acbf's detector-frame
+   coefficients, flags (as `meas_flipT`), rotation and calibration into the project file
+   (see #1), not a probe array (§7). Decide whether the dashboard should always show the
+   detector-frame probe. *Done when* a PtyRAD run started from the exported settings
+   builds the same probe as `make_stem_probe` from those coefficients.
+4. **P1 Viewer follow-ups from session 2.** Ribbon overflow on narrow windows (collapse
    group captions, then a » menu); remember per-pane colour map / scaling in QSettings;
-   decide where the remaining side content goes (e.g. a collapsible side sheet in the
+   a per-pane collapse of the footer (with the result pane open, two ~140 px footers
+   leave the virtual image small); decide where the remaining side content goes (e.g. a collapsible side sheet in the
    viewer for detector presets and calibration); restyle the dashboard page (its preview
    panes still use `pg.ImageView` with the vertical histogram) with the viewer's
    `ImagePane`. *Done when* the checklist item "Session 2 layout" passes.
-4. **P2 Save a datacube.** py4DGUI could save py4DSTEM HDF5; ptydy only reads. Write the
+5. **P2 Save a datacube.** py4DGUI could save py4DSTEM HDF5; ptydy only reads. Write the
    emdfile layout (so py4DSTEM and ptydy both read it) including the calibration.
    *Done when* save + reopen round-trips data and calibration.
-5. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
+6. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
    `register_result_callback`), transform, sinogram, ptyrad. *Done when* each is a ptydy
    task or consciously dropped.
-6. **P2 Metadata in readers.** Voltage from emdfile metadata (C60 files store
+7. **P2 Metadata in readers.** Voltage from emdfile metadata (C60 files store
    `SoM2k/high tension`), EMPAD `.xml` scan size, phaser/abTEM sidecar `.json`/`params.txt`.
-7. **P3 Display polish.** Histogram colours from the theme, empty-view scale bar in the
+8. **P3 Display polish.** Histogram colours from the theme, empty-view scale bar in the
    dashboard.
-8. **P3 `ptydy-core` split.** Deferred (see §5): move shell/io/core into `ptydy-core` once
+9. **P3 `ptydy-core` split.** Deferred (see §5): move shell/io/core into `ptydy-core` once
    veelsi is ready to depend on it.
 
 ## 4. Architecture (as built, session 2)
@@ -167,7 +173,10 @@ tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 | Shell of pipeline apps: rail = apps only, main menu = ptydy-wide only, one ribbon per app | the user's layout (session 2): the rail is reserved for the pipeline (viewer, planner, plan helper, monitor, inspector, simulator); app options must not crowd the main menu; the ribbon changes with the app |
 | Viewer controls next to each pane (quantem.widget style), hideable (View ▸ Controls) | in a multi-app studio the viewer is used alongside other steps, so statistics, detector and display settings should be one click away; py4DGUI's "everything hidden" is still one toggle away |
 | Result pane hidden by default, splits the virtual-image column | py4DGUI's layout; two panes use the width better than three side by side |
-| Diffraction: square-root scaling, inferno; virtual/result: linear, gray | user's default for diffraction; STEM images conventionally gray |
+| Diffraction: square-root scaling; all panes gray | user's defaults (session 2) |
+| Pane choices as segmented button rows (footer ~140 px, ~2× the first version); only the colour map is a dropdown | user: dropdowns in the footer needed scrolling; a taller footer shows every choice at once |
+| Positions labelled [y, x] (= [row, col]) everywhere in the UI | user; matches the array order `(scan_row, scan_col, det_row, det_col)` |
+| `ptydy.gui` sets pyqtgraph `imageAxisOrder="row-major"` on import | the dashboard kept py4DGUI's `.T` and showed images transposed; one global, set by the package, keeps every view equal to the arrays |
 | Keyboard shortcuts are app-scoped (`QAction` on the app page) | W A S D and Ctrl+O must not fire while another app is on screen; spin boxes still get typed letters (they accept `ShortcutOverride`) |
 | Close dataset = `signal_datacube_changed` with `datacube = None` | plugins already reset on that signal; no second signal to forget |
 | fast-acbf: everyday controls in the viewer ribbon, dashboard as its own app | handy features immediately available, the advanced workflow one click away (user, session 2); reconstruction code (jobs, config, calibration) unchanged and still guarded by its tests |
@@ -184,6 +193,19 @@ choosing defaults, verify the GUI offscreen with screenshots, test the real user
 commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `Plan:`).
 
 ## 7. Know-how and gotchas
+
+- **Probe handoff fast-acbf → PtyRAD (pinned by `tests/fast_acbf_task/test_probe_frame.py`).**
+  Same χ sign, Cartesian basis and flip order (flipud → fliplr → transpose) in both. Pass
+  the **detector-frame coefficients** (`get_aberrations_dict(frame="detector")`, independent
+  of the scan rotation) with `meas_flipT` = fast-acbf's flags and let PtyRAD build the
+  probe. Do *not* pass `get_probe(...)` arrays as they are: fast-acbf keeps the raw
+  detector grid and flips k *values* (mirror about the k = 0 pixel N // 2), PtyRAD flips
+  the *array* (mirror about N/2 − ½); for even N they differ by one pixel, and any flip
+  changes the array. The scan-frame probe (the dashboard's default output frame) is
+  rotated with the scan and is not PtyRAD's. Still unverified: fast-acbf's rotation sign
+  vs PtyRAD's `pos_scan_affine` (fast-acbf's docstring says they match).
+- **py4DGUI code is column-major.** It passes `image.T` to pyqtgraph; anything ported from
+  it or its plugins must drop the `.T` in ptydy.
 
 - **Test folder names can shadow libraries.** `tests/fast_acbf/` (a package) made
   `import fast_acbf` load the tests; the folder is `tests/fast_acbf_task/`.
@@ -233,6 +255,10 @@ acBF / C10 in the viewer ribbon and the dashboard as the second app. Checked off
 (screenshots of start page, loaded, result split, closed, fast-acbf app) and with
 `tools/gui_smoke.py --acbf` on the fast-acbf demo dataset; the GPU library comparison still
 matches through the new shell. Layout questions that need a display went to §2.
+Follow-up in the same session: footers ~2× taller with button rows instead of dropdowns,
+gray by default, [y, x] labels; the dashboard's reconstruction and probe were drawn
+transposed (fixed, with a regression test); the fast-acbf → PtyRAD probe frame was
+derived and checked numerically against PtyRAD's `make_stem_probe` (§7).
 
 ---
 

@@ -33,19 +33,22 @@
 
 ## Browsing
 
-- **Diffraction pane (left):** drag the virtual detector. Under the image, **Detector**
-  sets its shape (Point, Rectangle, Circle, Annulus) and response (Integrating, Maximum,
-  CoM (colour: hue = direction), CoM X, CoM Y, iCoM). The centre and radius are kept when
-  you switch shapes.
+- Positions are given as **[y, x]** = [row, column], row 0 at the top (the cursor value,
+  the scan point, the detector centre).
+- **Diffraction pane (left):** drag the virtual detector. Under the image, the **Detector**
+  row sets its shape (Point, Rectangle, Circle, Annulus) and the **Response** row what it
+  measures (Sum, Max, CoM (colour: hue = direction), CoM x, CoM y, iCoM). The centre and
+  radius are kept when you switch shapes.
 - **Virtual image pane (right):** drag the scan selector. **Scan** sets Point or Rectangle;
-  for a rectangle, choose whether the patterns inside it are summed or maximised.
+  for a rectangle, **Patterns** chooses whether the patterns inside it are summed or
+  maximised.
 - **Result pane:** **Result** (ribbon or the virtual pane's header, Ctrl+R) shows it under
   the virtual image. **Show** picks the FFT of the virtual image, its complex FFT, the EWPC
   of the diffraction pattern, or the output of a task (a task that writes there opens the
   pane).
 - **Under each image:** mean, min, max and std of the image, the value under the cursor,
-  **Color** (colour map), **Scale** (Linear, Log, Sqrt; the diffraction pane starts in
-  Sqrt), **Auto** and the small histogram. Drag the histogram's handles to set the levels
+  and the **Display** row: scaling (Linear, Log, Sqrt; the diffraction pane starts in
+  Sqrt), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
   (this turns Auto off); the arrow next to Auto sets the percentile range and autoscales
   once. **View ▸ Controls** in the ribbon hides all of this to give the images the space.
 - **Header of each image:** **Fit** shows the whole image, **Copy** copies it as displayed,

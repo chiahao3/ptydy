@@ -35,7 +35,7 @@ from ..io import NeedsSelection, ScanShapeRequired, file_filter, open_datacube
 from . import theme
 from .apps import PipelineApp
 from .dataset_info import DatasetInfo, summary
-from .widgets.image_pane import ImagePane
+from .widgets.image_pane import ImagePane, Segmented
 from .widgets.ribbon import RibbonGroup, menu_widget, tool_button
 from .widgets.selectors import Selector
 from .workers import run_async
@@ -50,6 +50,17 @@ DETECTOR_MODES = (DetectorMode.INTEGRATING, DetectorMode.MAXIMUM, DetectorMode.C
                   DetectorMode.COM_X, DetectorMode.COM_Y, DetectorMode.ICOM)
 SCAN_MODES = {DetectorMode.INTEGRATING: "Sum", DetectorMode.MAXIMUM: "Maximum"}
 RESULT_SOURCES = ("Virtual image FFT", "Virtual image FFT (complex)", "EWPC", "Plugin")
+RESULT_LABELS = {"Virtual image FFT": "FFT", "Virtual image FFT (complex)": "FFT (complex)",
+                 "EWPC": "EWPC", "Plugin": "Task"}
+MODE_LABELS = {DetectorMode.INTEGRATING: "Sum", DetectorMode.MAXIMUM: "Max",
+               DetectorMode.COM: "CoM", DetectorMode.COM_X: "CoM x",
+               DetectorMode.COM_Y: "CoM y", DetectorMode.ICOM: "iCoM"}
+MODE_TIPS = {DetectorMode.INTEGRATING: "Integrating: sum of the counts inside the detector",
+             DetectorMode.MAXIMUM: "Maximum count inside the detector",
+             DetectorMode.COM: "Centre of mass, as a colour image (hue = direction)",
+             DetectorMode.COM_X: "Centre of mass along x (columns)",
+             DetectorMode.COM_Y: "Centre of mass along y (rows)",
+             DetectorMode.ICOM: "Integrated centre of mass (phase-like image)"}
 LIVE_LIMIT_BYTES = 512 * 2**20
 """Area detectors update while dragging when the dataset is smaller than this."""
 MAX_RECENT = 10
@@ -67,20 +78,6 @@ KEYMAP = """\
 <tr><td><b>Ctrl+1, 2, …</b></td><td>switch between the apps on the rail</td></tr>
 </table>
 """
-
-
-def _combo(items) -> QtWidgets.QComboBox:
-    """Combo box of ``(label, data)`` pairs."""
-    c = QtWidgets.QComboBox()
-    for label, data in items:
-        c.addItem(label, data)
-    return c
-
-
-def _select(combo: QtWidgets.QComboBox, data) -> None:
-    combo.blockSignals(True)
-    combo.setCurrentIndex(combo.findData(data))
-    combo.blockSignals(False)
 
 
 class EmptyState(QtWidgets.QWidget):
@@ -188,7 +185,7 @@ class DataViewer(PipelineApp):
 
     # ================================================================== layout
     def _build_panes(self) -> None:
-        self.diffraction_pane = ImagePane("Diffraction", scaling=Scaling.SQRT, cmap="inferno")
+        self.diffraction_pane = ImagePane("Diffraction", scaling=Scaling.SQRT)
         self.virtual_pane = ImagePane("Virtual image")
         self.result_pane = ImagePane("Result")
         self.panes = {"diffraction": self.diffraction_pane, "virtual": self.virtual_pane,
@@ -214,34 +211,30 @@ class DataViewer(PipelineApp):
         self.scan_selector.changed.connect(lambda: self.update_diffraction())
         self.scan_selector.finished.connect(lambda: self.update_diffraction())
 
-        # pane controls
-        self.detector_shape_combo = _combo((s.value, s) for s in DETECTOR_SHAPES)
-        self.detector_shape_combo.setToolTip("Virtual detector shape (drag it on the image)")
-        self.detector_shape_combo.activated.connect(
-            lambda i: self.set_detector_shape(self.detector_shape_combo.itemData(i)))
-        self.detector_mode_combo = _combo((m.value, m) for m in DETECTOR_MODES)
-        self.detector_mode_combo.setToolTip("What the detector measures in each pattern")
-        self.detector_mode_combo.activated.connect(
-            lambda i: self.set_detector_mode(self.detector_mode_combo.itemData(i)))
-        self.diffraction_pane.add_control(self.detector_shape_combo, "Detector")
-        self.diffraction_pane.add_control(self.detector_mode_combo)
+        # pane controls: every choice visible as a segmented row (nothing to open)
+        self.detector_shape_buttons = Segmented((s.value, s) for s in DETECTOR_SHAPES)
+        self.detector_shape_buttons.setToolTip("Virtual detector shape (drag it on the image)")
+        self.detector_shape_buttons.picked.connect(self.set_detector_shape)
+        self.detector_mode_buttons = Segmented(
+            ((MODE_LABELS[m], m) for m in DETECTOR_MODES), tips=MODE_TIPS)
+        self.detector_mode_buttons.picked.connect(self.set_detector_mode)
+        self.diffraction_pane.add_control(self.detector_shape_buttons, "Detector")
+        self.diffraction_pane.add_control(self.detector_mode_buttons, "Response")
 
-        self.scan_shape_combo = _combo((s.value, s) for s in SCAN_SHAPES)
-        self.scan_shape_combo.setToolTip("Scan positions whose patterns are shown")
-        self.scan_shape_combo.activated.connect(
-            lambda i: self.set_scan_shape(self.scan_shape_combo.itemData(i)))
-        self.scan_mode_combo = _combo((label, m) for m, label in SCAN_MODES.items())
-        self.scan_mode_combo.setToolTip("How the patterns in a scan rectangle are combined")
-        self.scan_mode_combo.activated.connect(
-            lambda i: self.set_scan_mode(self.scan_mode_combo.itemData(i)))
-        self.virtual_pane.add_control(self.scan_shape_combo, "Scan")
-        self.virtual_pane.add_control(self.scan_mode_combo)
+        self.scan_shape_buttons = Segmented((s.value, s) for s in SCAN_SHAPES)
+        self.scan_shape_buttons.setToolTip("Scan positions whose patterns are shown")
+        self.scan_shape_buttons.picked.connect(self.set_scan_shape)
+        self.scan_mode_buttons = Segmented((label, m) for m, label in SCAN_MODES.items())
+        self.scan_mode_buttons.setToolTip("How the patterns in a scan rectangle are combined")
+        self.scan_mode_buttons.picked.connect(self.set_scan_mode)
+        self.virtual_pane.add_control(self.scan_shape_buttons, "Scan")
+        self.virtual_pane.add_control(self.scan_mode_buttons, "Patterns")
 
-        self.result_source_combo = _combo((s, s) for s in RESULT_SOURCES)
-        self.result_source_combo.activated.connect(
-            lambda i: self.set_result_source(self.result_source_combo.itemData(i)))
+        self.result_source_buttons = Segmented(
+            (RESULT_LABELS[src], src) for src in RESULT_SOURCES)
+        self.result_source_buttons.picked.connect(self.set_result_source)
         self._plugin_source_enabled(False)
-        self.result_pane.add_control(self.result_source_combo, "Show")
+        self.result_pane.add_control(self.result_source_buttons, "Show")
 
         self.result_action = QtGui.QAction("Result", self)
         self.result_action.setCheckable(True)
@@ -254,8 +247,7 @@ class DataViewer(PipelineApp):
         self._sync_controls()
 
     def _plugin_source_enabled(self, on: bool) -> None:
-        item = self.result_source_combo.model().item(RESULT_SOURCES.index("Plugin"))
-        item.setEnabled(on)
+        self.result_source_buttons.set_item_enabled("Plugin", on)
 
     def _build_ribbon(self) -> None:
         # ---- Data
@@ -348,13 +340,13 @@ class DataViewer(PipelineApp):
                 self.addAction(a)
 
     def _sync_controls(self) -> None:
-        _select(self.detector_shape_combo, self.detector.shape)
-        _select(self.detector_mode_combo, self.detector.mode)
-        _select(self.scan_shape_combo, self.scan_selector.shape)
-        _select(self.scan_mode_combo, self.scan_selector.mode)
-        _select(self.result_source_combo, self.result_source)
+        self.detector_shape_buttons.set_current(self.detector.shape)
+        self.detector_mode_buttons.set_current(self.detector.mode)
+        self.scan_shape_buttons.set_current(self.scan_selector.shape)
+        self.scan_mode_buttons.set_current(self.scan_selector.mode)
+        self.result_source_buttons.set_current(self.result_source)
         # a scan rectangle is the only case where the pattern response matters
-        self.scan_mode_combo.setEnabled(self.scan_selector.shape is DetectorShape.RECTANGLE)
+        self.scan_mode_buttons.setEnabled(self.scan_selector.shape is DetectorShape.RECTANGLE)
 
     def set_result_visible(self, on: bool) -> None:
         self.result_action.blockSignals(True)

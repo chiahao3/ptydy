@@ -73,7 +73,7 @@ def test_circle_detector_matches_core(loaded, qtbot):
     settle(qtbot, win)
     info = win.get_diffraction_detector()
     np.testing.assert_allclose(win.virtual_pane.raw, det.virtual_image(dc.data, info))
-    assert win.detector_shape_combo.currentData() is DetectorShape.CIRCLE
+    assert win.detector_shape_buttons.current() is DetectorShape.CIRCLE
 
 
 def test_shape_switch_keeps_centre_and_radius(loaded, qtbot):
@@ -286,6 +286,7 @@ def test_display_defaults(win):
 
     assert win.diffraction_pane.scaling is Scaling.SQRT
     assert win.virtual_pane.scaling is Scaling.LINEAR
+    assert all(p.cmap == "gray" for p in win.panes.values())
     assert win.result_pane.isHidden() and not win.result_action.isChecked()
     # the result pane shares the right column with the virtual image (split vertically)
     assert win.result_pane.parent() is win.right_split
@@ -306,16 +307,15 @@ def test_plugin_result_opens_result_pane(loaded):
     win, _, _ = loaded
     win.set_result_image(np.ones((5, 5)), title="tcBF")
     assert win.result_visible and win.result_pane.title.text() == "tcBF"
-    assert win.result_source_combo.currentData() == "Plugin"
+    assert win.result_source_buttons.current() == "Plugin"
     assert win.result_pane.scaling is Scaling.LINEAR
 
 
 def test_pane_controls(loaded):
     win, _, _ = loaded
     pane = win.diffraction_pane
-    pane.scale_combo.setCurrentIndex(pane.scale_combo.findData(Scaling.LOG))
-    pane.scale_combo.activated.emit(pane.scale_combo.currentIndex())
-    assert pane.scaling is Scaling.LOG
+    pane.scale_buttons.buttons[Scaling.LOG].click()
+    assert pane.scaling is Scaling.LOG and pane.scale_buttons.current() is Scaling.LOG
     pane.set_colormap("viridis")
     assert pane.displayed().shape == pane.raw.shape + (3,)  # coloured PNG / clipboard
     pane.auto_button.setChecked(False)
@@ -329,13 +329,13 @@ def test_pane_controls(loaded):
 
 def test_detector_controls_in_panes(loaded, qtbot):
     win, _, _ = loaded
-    combo = win.detector_mode_combo
-    combo.setCurrentIndex(combo.findData(DetectorMode.MAXIMUM))
-    combo.activated.emit(combo.currentIndex())
+    win.detector_mode_buttons.buttons[DetectorMode.MAXIMUM].click()
     assert win.detector.mode is DetectorMode.MAXIMUM
-    assert not win.scan_mode_combo.isEnabled()  # only matters for a scan rectangle
-    win.set_scan_shape(DetectorShape.RECTANGLE)
-    assert win.scan_mode_combo.isEnabled()
+    assert win.detector_mode_buttons.current() is DetectorMode.MAXIMUM
+    assert not win.scan_mode_buttons.isEnabled()  # only matters for a scan rectangle
+    win.scan_shape_buttons.buttons[DetectorShape.RECTANGLE].click()
+    assert win.scan_selector.shape is DetectorShape.RECTANGLE
+    assert win.scan_mode_buttons.isEnabled()
     settle(qtbot, win)
 
 
@@ -371,3 +371,24 @@ def test_open_after_close_and_recent_on_empty_page(win, qtbot, tmp_path):
     qtbot.waitUntil(lambda: win.datacube is not None, timeout=10000)
     settle(qtbot, win)
     assert win.stack.currentWidget() is win.splitter
+
+
+def test_positions_are_labelled_y_x(loaded, qtbot):
+    win, _, _ = loaded
+    assert win.diffraction_pane.info.text().startswith("point [y, x] = [")
+    pane = win.virtual_pane
+    pos = pane.vb.mapViewToScene(QtCore.QPointF(5.5, 3.5))  # x = col 5, y = row 3
+    pane._mouse_moved(pos)
+    assert pane.readout.text().startswith("[y, x] = [3, 5]")
+
+
+def test_footer_rows_need_no_dropdowns(win):
+    """Detector, response, scan, patterns, result source and scaling are button rows."""
+    from ptydy.gui.widgets.image_pane import Segmented
+
+    for seg in (win.detector_shape_buttons, win.detector_mode_buttons,
+                win.scan_shape_buttons, win.scan_mode_buttons, win.result_source_buttons,
+                win.diffraction_pane.scale_buttons):
+        assert isinstance(seg, Segmented)
+    assert len(win.detector_mode_buttons.buttons) == 6
+    assert not win.result_source_buttons.buttons["Plugin"].isEnabled()
