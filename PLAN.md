@@ -18,12 +18,12 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 2, 2026-09-29)
+## 1. Start here (state at the end of session 2, 2026-09-29, v0.0.2)
 
 | item | state |
 |------|-------|
-| version | `0.0.1` on PyPI is an empty placeholder (name reservation). Work since then is unreleased |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1 (py4DGUI replacement + fast-acbf task, merged into `dev`); **`feat/pipeline-shell`** = session 2 (app shell, ribbon, reworked viewer, fast-acbf in the ribbon + its own app), branched from `dev`, **not merged yet**. Nothing is pushed yet |
+| version | **`0.0.2`** (tag `v0.0.2`, local; not published to PyPI, no GitHub release yet). `0.0.1` on PyPI is an empty placeholder (name reservation) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2. At the end of session 2, `main`, `dev` and `feat/pipeline-shell` were fast-forwarded to the `v0.0.2` commit. The new commits are **not pushed** (`origin/dev` has session 1, `origin/main` the release docs) |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
 | tests | 352 pass in ~60–80 s (58 ptydy + 294 fast-acbf task, incl. host-integration and PtyRAD probe-frame tests; the latter skip without ptyrad). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
@@ -258,7 +258,8 @@ matches through the new shell. Layout questions that need a display went to §2.
 Follow-up in the same session: footers ~2× taller with button rows instead of dropdowns,
 gray by default, [y, x] labels; the dashboard's reconstruction and probe were drawn
 transposed (fixed, with a regression test); the fast-acbf → PtyRAD probe frame was
-derived and checked numerically against PtyRAD's `make_stem_probe` (§7).
+derived and checked numerically against PtyRAD's `make_stem_probe` (§7). Versioned as **0.0.2** (tag `v0.0.2`); `main` and `dev`
+fast-forwarded to it.
 
 ---
 

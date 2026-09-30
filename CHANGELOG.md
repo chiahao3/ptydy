@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.0.2] - 2026-09-29
 ### Added
 - Pipeline shell: an app rail on the left (one icon per pipeline app), a ribbon under the
   main menu that belongs to the app on screen, and a main menu with ptydy-wide options only

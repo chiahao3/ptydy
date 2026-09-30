@@ -2,7 +2,7 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development.** The data viewer and fast-acbf apps work; the other
+> **Status: early development (0.0.2).** The data viewer and fast-acbf apps work; the other
 > planned apps do not exist yet. The `ptydy` package on PyPI is still an empty
 > placeholder; install from source.
 
