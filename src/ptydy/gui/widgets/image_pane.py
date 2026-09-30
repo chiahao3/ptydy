@@ -14,8 +14,9 @@ The pane keeps the *unscaled* image it was given (``raw``); scaling (linear / lo
 square root), colour map and levels only change what is drawn. While *Auto* is on, the
 levels are set at the chosen percentiles on every update; dragging the histogram handles
 turns it off. With :meth:`ImagePane.set_level_stack` the percentiles are taken over a
-whole stack instead (one range for every slice). The cyclic colour map (offered to panes
-that list it, e.g. for phases) draws the value modulo 2π over a fixed 0 – 2π range.
+whole stack instead (one range for every slice; for a complex stack, one magnitude
+range). The wrapped colour maps (offered to panes that list them, e.g. for phases), gray
+or cyclic, draw the value modulo 2π over a fixed 0 – 2π range.
 
 The footer keeps its height when the histogram is hidden (complex images), and the
 cursor readout has a fixed width, so neither makes the pane jump.
@@ -43,7 +44,10 @@ from .scalebar import CalibratedScaleBar
 COLORMAPS = ("gray", "inferno", "magma", "viridis", "cividis", "turbo")
 CYCLIC = "cyclic"
 """Colour map for phases: the value modulo 2π on a cyclic map (CET-C2), levels 0 – 2π."""
-CMAP_LABELS = {CYCLIC: "Cyclic 2π"}
+GRAY_2PI = "gray_2pi"
+"""The value modulo 2π in gray, levels 0 – 2π."""
+WRAPPED = (GRAY_2PI, CYCLIC)
+CMAP_LABELS = {CYCLIC: "Cyclic 2π", GRAY_2PI: "Gray 2π"}
 TWO_PI = 2 * np.pi
 READOUT_TEMPLATE = "[y, x] = [0000, 0000]   -0.0000e-00∠-000°"
 """Longest cursor readout; its width is reserved so the pane never changes width."""
@@ -58,7 +62,7 @@ ROW_LABEL_WIDTH = 64
 def colormap(name: str) -> pg.ColorMap:
     if name == CYCLIC:
         return pg.colormap.get("CET-C2")
-    if name == "gray":
+    if name in ("gray", GRAY_2PI):
         return pg.ColorMap([0.0, 1.0], [(0, 0, 0), (255, 255, 255)])
     return pg.colormap.get(name)
 
@@ -359,8 +363,8 @@ class ImagePane(QtWidgets.QWidget):
         self._setting_levels = True
         try:
             if is_complex:
-                self.image_item.setImage(complex_to_rgb(raw, *self.percentiles),
-                                         autoLevels=False, levels=(0, 1))
+                self.image_item.setImage(self._complex_rgb(raw), autoLevels=False,
+                                         levels=(0, 1))
             else:
                 shown = self._shown(raw)
                 kwargs = {}
@@ -372,7 +376,7 @@ class ImagePane(QtWidgets.QWidget):
         if reset:
             self.fit()
         self.hist.setVisible(not is_complex)
-        self.scale_buttons.setEnabled(not is_complex and self.cmap != CYCLIC)
+        self.scale_buttons.setEnabled(not is_complex and self.cmap not in WRAPPED)
         self.cmap_combo.setEnabled(not is_complex)
         self._update_stats()
         self._update_scale_bar()
@@ -388,24 +392,36 @@ class ImagePane(QtWidgets.QWidget):
         if self.raw is None:
             return None
         if np.iscomplexobj(self.raw):
-            return complex_to_rgb(self.raw, *self.percentiles)
+            return self._complex_rgb(self.raw)
         shown = self._shown(self.raw)
         lo, hi = self.image_item.getLevels() if self.image_item.levels is not None \
             else self._levels(shown)
         norm = np.clip((shown - lo) / (hi - lo or 1.0), 0, 1)
-        if self.cmap == "gray":
+        if self.cmap in ("gray", GRAY_2PI):
             return norm
         lut = colormap(self.cmap).getLookupTable(0.0, 1.0, 256, alpha=False) / 255.0
         return lut[np.round(np.nan_to_num(norm) * 255).astype(int)]
 
     def _shown(self, raw: np.ndarray) -> np.ndarray:
-        """``raw`` as drawn before the levels: scaled, or modulo 2π (cyclic map)."""
-        if self.cmap == CYCLIC:
+        """``raw`` as drawn before the levels: scaled, or modulo 2π (wrapped maps)."""
+        if self.cmap in WRAPPED:
             return np.mod(np.asarray(raw, dtype=np.float64), TWO_PI)
         return scale(raw, self.scaling)
 
+    def _complex_rgb(self, raw: np.ndarray) -> np.ndarray:
+        """Hue = phase, brightness = magnitude between the percentiles of this image, or
+        of the whole level stack when one is set."""
+        levels = None
+        if self.level_stack is not None and np.iscomplexobj(self.level_stack):
+            key = ("complex", self.percentiles)
+            if key not in self._stack_levels:
+                self._stack_levels[key] = percentile_levels(np.abs(self.level_stack),
+                                                            *self.percentiles)
+            levels = self._stack_levels[key]
+        return complex_to_rgb(raw, *self.percentiles, levels=levels)
+
     def _levels(self, shown: np.ndarray) -> tuple[float, float]:
-        if self.cmap == CYCLIC:
+        if self.cmap in WRAPPED:
             return (0.0, TWO_PI)
         if self.level_stack is not None:
             key = (self.scaling, self.percentiles)
@@ -419,6 +435,8 @@ class ImagePane(QtWidgets.QWidget):
     def set_level_stack(self, stack: np.ndarray | None) -> None:
         """Take the Auto levels over every slice of ``stack`` (real, ``(n, rows, cols)``;
         e.g. the depth stack the pane shows a slice of), or over the image (``None``)."""
+        if stack is self.level_stack:
+            return  # same stack: keep its cached levels
         self.level_stack = None if stack is None else np.asarray(stack)
         self._stack_levels = {}
         if self.raw is not None and self.autoscale:
@@ -445,7 +463,7 @@ class ImagePane(QtWidgets.QWidget):
             self.autoscale_once()
 
     def set_colormap(self, name: str) -> None:
-        wraps = (name == CYCLIC) != (self.cmap == CYCLIC)
+        wraps = (name in WRAPPED) != (self.cmap in WRAPPED)
         self.cmap = name
         self.hist.item.gradient.setColorMap(colormap(name))
         self._sync_controls()

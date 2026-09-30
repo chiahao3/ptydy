@@ -445,3 +445,21 @@ def test_level_stack_gives_one_range_for_all_slices(pane):
     assert pane.autoscale  # Auto stays on; the percentiles come from the stack
     pane.set_level_stack(None)
     assert pane.image_item.getLevels()[0] > 39  # per image again
+
+
+def test_gray_2pi_and_complex_stack_levels(pane):
+    from ptydy.gui.widgets.image_pane import GRAY_2PI
+
+    pane.set_image(np.linspace(-10, 10, 64).reshape(8, 8), reset=True)
+    pane.set_colormap(GRAY_2PI)
+    assert pane.image_item.getLevels() == pytest.approx((0, 2 * np.pi))
+    assert pane.displayed().ndim == 2  # gray
+    rng = np.random.default_rng(1)
+    stack = rng.random((3, 8, 8)) * np.exp(1j * rng.random((3, 8, 8)))
+    stack[2] *= 10
+    pane.set_level_stack(stack)
+    pane.set_image(stack[0])
+    dim = pane.image_item.image.max()
+    pane.set_level_stack(None)
+    pane.set_image(stack[0])
+    assert dim < 0.5 < pane.image_item.image.max()  # one magnitude range for the stack

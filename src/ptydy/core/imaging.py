@@ -71,15 +71,18 @@ def ewpc(pattern: np.ndarray) -> np.ndarray:
     return np.abs(np.fft.fftshift(np.fft.fft2(np.log(np.maximum(dp, floor)))))
 
 
-def complex_to_rgb(z: np.ndarray, low: float = 1.0, high: float = 99.0) -> np.ndarray:
+def complex_to_rgb(z: np.ndarray, low: float = 1.0, high: float = 99.0,
+                   levels: tuple[float, float] | None = None) -> np.ndarray:
     """Colour image of a complex array: hue = phase, brightness = magnitude.
 
-    Magnitudes are scaled between their ``low`` and ``high`` percentiles. Returns
-    ``(..., 3)`` float RGB in ``[0, 1]``.
+    Magnitudes are scaled between their ``low`` and ``high`` percentiles, or between
+    ``levels`` (e.g. one range for a whole stack). Returns ``(..., 3)`` float RGB in
+    ``[0, 1]``.
     """
     z = np.asarray(z)
     mag = np.abs(z)
-    lo, hi = percentile_levels(mag, low, high)
+    lo, hi = levels if levels is not None else percentile_levels(mag, low, high)
+    hi = hi if hi > lo else lo + 1.0
     v = np.clip((mag - lo) / (hi - lo), 0.0, 1.0)
     h = (np.angle(z) + np.pi) / (2 * np.pi)  # 0..1
     return _hsv_to_rgb(h, np.ones_like(v), v)
@@ -143,19 +146,22 @@ def fill_mask(image: np.ndarray, rim: int = 2, min_fraction: float = 0.002) -> n
 
 
 def stack_levels(stack: np.ndarray, low: float = 0.5, high: float = 99.5,
-                 scaling: Scaling = Scaling.LINEAR) -> tuple[float, float]:
-    """One display range for every slice of a stack (in ``scaling`` units): the median
-    over the slices of each slice's percentile range, over its data pixels
-    (:func:`fill_mask`, found on the unscaled slice).
+                 scaling: Scaling = Scaling.LINEAR,
+                 max_zero_fraction: float = 0.1) -> tuple[float, float]:
+    """One display range for every slice of a stack (in ``scaling`` units): the
+    ``low`` / ``high`` percentiles of the data pixels of all slices together
+    (:func:`fill_mask`, found on each unscaled slice), so no slice is clipped more than
+    the percentiles say.
 
-    Robust to a few degenerate slices, e.g. a tcBF slice at C10 ≈ 0 with zero-insert
-    upscaling, where no shifts fill the inserted pixels and most of the slice is zero.
+    Slices whose data pixels are more than ``max_zero_fraction`` exact zeros are left
+    out (e.g. a tcBF slice at C10 ≈ 0 with zero-insert upscaling, where no shifts fill
+    the inserted pixels), unless every slice is like that.
     """
-    ranges = []
+    kept, degenerate = [], []
     for s in np.asarray(stack):
         valid = fill_mask(s)
-        shown = scale(s, scaling)
-        ranges.append(percentile_levels(shown if valid is None else shown[valid], low, high))
-    lo, hi = np.median(np.asarray(ranges), axis=0)
-    return ((float(lo), float(hi)) if hi > lo
-            else percentile_levels(scale(stack, scaling), low, high))
+        values = scale(s if valid is None else s[valid], scaling).ravel()
+        raw = s if valid is None else s[valid]
+        (degenerate if np.mean(raw == 0) > max_zero_fraction else kept).append(values)
+    pooled = np.concatenate(kept or degenerate)
+    return percentile_levels(pooled, low, high)
