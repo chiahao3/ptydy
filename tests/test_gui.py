@@ -392,3 +392,56 @@ def test_footer_rows_need_no_dropdowns(win):
         assert isinstance(seg, Segmented)
     assert len(win.detector_mode_buttons.buttons) == 6
     assert not win.result_source_buttons.buttons["Plugin"].isEnabled()
+
+
+@pytest.fixture
+def pane(qtbot):
+    import pyqtgraph as pg
+
+    from ptydy.gui.widgets.image_pane import COLORMAPS, CYCLIC, ImagePane
+
+    pg.setConfigOptions(imageAxisOrder="row-major")
+    p = ImagePane("test", colormaps=(*COLORMAPS, CYCLIC))
+    qtbot.addWidget(p)
+    p.resize(500, 500)
+    p.show()
+    return p
+
+
+def test_pane_footer_and_width_do_not_jump(pane, qtbot):
+    rng = np.random.default_rng(0)
+    pane.set_image(rng.random((32, 32)), reset=True)
+    qtbot.wait(10)
+    height, readout = pane.footer.height(), pane.readout.width()
+    pane.set_image(rng.random((32, 32)) * np.exp(1j * rng.random((32, 32))), reset=True)
+    qtbot.wait(10)
+    assert not pane.hist.isVisible()
+    assert pane.footer.height() == height  # the hidden histogram keeps its space
+    pane.readout.setText("[y, x] = [1234, 1234]   1.234e-05∠-179°")
+    assert pane.readout.width() == readout
+
+
+def test_cyclic_colormap_wraps_phase(pane):
+    from ptydy.gui.widgets.image_pane import CYCLIC
+
+    chi = np.linspace(-10, 10, 64).reshape(8, 8)
+    pane.set_image(chi, reset=True)
+    pane.set_colormap(CYCLIC)
+    assert pane.image_item.getLevels() == pytest.approx((0, 2 * np.pi))
+    np.testing.assert_allclose(pane.image_item.image, np.mod(chi, 2 * np.pi))
+    assert not pane.scale_buttons.isEnabled()
+    pane.set_colormap("gray")  # back to plain values and percentile levels
+    assert pane.image_item.image.min() < 0 and pane.scale_buttons.isEnabled()
+
+
+def test_level_stack_gives_one_range_for_all_slices(pane):
+    stack = np.stack([np.full((16, 16), 10.0 * i) + np.arange(256).reshape(16, 16) / 256
+                      for i in range(5)])
+    pane.set_level_stack(stack)
+    pane.set_image(stack[0], reset=True)
+    first = pane.image_item.getLevels()
+    pane.set_image(stack[4])
+    assert pane.image_item.getLevels() == pytest.approx(first)
+    assert pane.autoscale  # Auto stays on; the percentiles come from the stack
+    pane.set_level_stack(None)
+    assert pane.image_item.getLevels()[0] > 39  # per image again

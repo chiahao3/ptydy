@@ -140,3 +140,22 @@ def fill_mask(image: np.ndarray, rim: int = 2, min_fraction: float = 0.002) -> n
         fill = ndimage.binary_dilation(fill, iterations=rim)
     valid = ~fill
     return valid if valid.any() else None
+
+
+def stack_levels(stack: np.ndarray, low: float = 0.5, high: float = 99.5,
+                 scaling: Scaling = Scaling.LINEAR) -> tuple[float, float]:
+    """One display range for every slice of a stack (in ``scaling`` units): the median
+    over the slices of each slice's percentile range, over its data pixels
+    (:func:`fill_mask`, found on the unscaled slice).
+
+    Robust to a few degenerate slices, e.g. a tcBF slice at C10 ≈ 0 with zero-insert
+    upscaling, where no shifts fill the inserted pixels and most of the slice is zero.
+    """
+    ranges = []
+    for s in np.asarray(stack):
+        valid = fill_mask(s)
+        shown = scale(s, scaling)
+        ranges.append(percentile_levels(shown if valid is None else shown[valid], low, high))
+    lo, hi = np.median(np.asarray(ranges), axis=0)
+    return ((float(lo), float(hi)) if hi > lo
+            else percentile_levels(scale(stack, scaling), low, high))

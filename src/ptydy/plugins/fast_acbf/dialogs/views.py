@@ -13,26 +13,11 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtCore, QtWidgets
 
-from ptydy.core.imaging import fill_mask, percentile_levels
+from ptydy.core.imaging import stack_levels  # noqa: F401 (re-exported)
 from ptydy.gui import theme
 from ptydy.gui.widgets.image_pane import colormap
 
 MAX_ARROWS = 400
-
-
-def stack_levels(stack: np.ndarray, low: float = 0.5, high: float = 99.5) -> tuple[float, float]:
-    """One display range for every slice of a stack: the median over the slices of each
-    slice's percentile range, over its data pixels (:func:`fill_mask`).
-
-    Robust to a few degenerate slices, e.g. a tcBF slice at C10 ≈ 0 with zero-insert
-    upscaling, where no shifts fill the inserted pixels and most of the slice is zero.
-    """
-    ranges = []
-    for s in np.asarray(stack):
-        valid = fill_mask(s)
-        ranges.append(percentile_levels(s if valid is None else s[valid], low, high))
-    lo, hi = np.median(np.asarray(ranges), axis=0)
-    return (float(lo), float(hi)) if hi > lo else percentile_levels(stack, low, high)
 
 
 class QuiverView(QtWidgets.QWidget):

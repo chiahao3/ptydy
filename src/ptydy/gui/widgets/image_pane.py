@@ -13,7 +13,12 @@ Layout, top to bottom:
 The pane keeps the *unscaled* image it was given (``raw``); scaling (linear / log /
 square root), colour map and levels only change what is drawn. While *Auto* is on, the
 levels are set at the chosen percentiles on every update; dragging the histogram handles
-turns it off.
+turns it off. With :meth:`ImagePane.set_level_stack` the percentiles are taken over a
+whole stack instead (one range for every slice). The cyclic colour map (offered to panes
+that list it, e.g. for phases) draws the value modulo 2π over a fixed 0 – 2π range.
+
+The footer keeps its height when the histogram is hidden (complex images), and the
+cursor readout has a fixed width, so neither makes the pane jump.
 """
 
 from __future__ import annotations
@@ -29,12 +34,19 @@ from ...core.imaging import (
     image_stats,
     percentile_levels,
     scale,
+    stack_levels,
 )
 from .. import theme
 from .ribbon import tool_button
 from .scalebar import CalibratedScaleBar
 
 COLORMAPS = ("gray", "inferno", "magma", "viridis", "cividis", "turbo")
+CYCLIC = "cyclic"
+"""Colour map for phases: the value modulo 2π on a cyclic map (CET-C2), levels 0 – 2π."""
+CMAP_LABELS = {CYCLIC: "Cyclic 2π"}
+TWO_PI = 2 * np.pi
+READOUT_TEMPLATE = "[y, x] = [0000, 0000]   -0.0000e-00∠-000°"
+"""Longest cursor readout; its width is reserved so the pane never changes width."""
 SCALING_LABELS = {Scaling.LINEAR: "Linear", Scaling.LOG: "Log", Scaling.SQRT: "Sqrt"}
 PERCENTILES = ((0.0, 100.0), (0.1, 99.9), (0.5, 99.5), (1.0, 99.0), (2.0, 98.0), (5.0, 95.0))
 HISTOGRAM_WIDTH = (120, 220)
@@ -44,6 +56,8 @@ ROW_LABEL_WIDTH = 64
 
 
 def colormap(name: str) -> pg.ColorMap:
+    if name == CYCLIC:
+        return pg.colormap.get("CET-C2")
     if name == "gray":
         return pg.ColorMap([0.0, 1.0], [(0, 0, 0), (255, 255, 255)])
     return pg.colormap.get(name)
@@ -100,8 +114,10 @@ class ImagePane(QtWidgets.QWidget):
 
     def __init__(self, title: str, parent=None, scaling: Scaling = Scaling.LINEAR,
                  cmap: str = "gray", ignore_fill: bool = False,
-                 percentiles: tuple[float, float] = (0.1, 99.9)):
+                 percentiles: tuple[float, float] = (0.1, 99.9),
+                 colormaps: tuple[str, ...] = COLORMAPS):
         super().__init__(parent)
+        self.colormaps = tuple(colormaps)
         self.setObjectName("imagePane")
         self.raw: np.ndarray | None = None
         self.valid: np.ndarray | None = None
@@ -113,6 +129,9 @@ class ImagePane(QtWidgets.QWidget):
         self.cmap = cmap
         self.percentiles = (float(percentiles[0]), float(percentiles[1]))
         self.autoscale = True
+        self.level_stack: np.ndarray | None = None
+        """Take the Auto levels over this stack (all slices) instead of the image."""
+        self._stack_levels: dict = {}
         self.pixel_size = 1.0
         self.units = "pixels"
         self._setting_levels = False
@@ -186,8 +205,15 @@ class ImagePane(QtWidgets.QWidget):
         row.setSpacing(12)
         self.stats_label = QtWidgets.QLabel("")
         self.stats_label.setObjectName("paneStats")
+        # neither label may widen the pane: statistics are clipped, the readout's width
+        # is reserved for its longest text
+        self.stats_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
+                                       QtWidgets.QSizePolicy.Policy.Preferred)
+        self.stats_label.setMinimumWidth(40)
         self.readout = QtWidgets.QLabel("")
         self.readout.setObjectName("paneReadout")
+        self.readout.setFixedWidth(self.readout.fontMetrics().horizontalAdvance(
+            READOUT_TEMPLATE) + 8)
         self.readout.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight
                                   | QtCore.Qt.AlignmentFlag.AlignVCenter)
         row.addWidget(self.stats_label)
@@ -202,9 +228,9 @@ class ImagePane(QtWidgets.QWidget):
         self.control_rows.setSpacing(5)
 
         self.cmap_combo = QtWidgets.QComboBox()
-        for name in COLORMAPS:
-            self.cmap_combo.addItem(name.capitalize(), name)
-        self.cmap_combo.setMaxVisibleItems(len(COLORMAPS))
+        for name in self.colormaps:
+            self.cmap_combo.addItem(CMAP_LABELS.get(name, name.capitalize()), name)
+        self.cmap_combo.setMaxVisibleItems(len(self.colormaps))
         self.cmap_combo.activated.connect(
             lambda i: self.set_colormap(self.cmap_combo.itemData(i)))
         self.scale_buttons = Segmented([(label, mode) for mode, label in SCALING_LABELS.items()])
@@ -243,8 +269,10 @@ class ImagePane(QtWidgets.QWidget):
         self.hist.item.gradient.showTicks(False)
         self.hist.setMinimumSize(HISTOGRAM_WIDTH[0], HISTOGRAM_MIN_HEIGHT)
         self.hist.setMaximumWidth(HISTOGRAM_WIDTH[1])
-        self.hist.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
-                                QtWidgets.QSizePolicy.Policy.Expanding)
+        policy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
+                                       QtWidgets.QSizePolicy.Policy.Expanding)
+        policy.setRetainSizeWhenHidden(True)  # a complex image must not shrink the footer
+        self.hist.setSizePolicy(policy)
         self.hist.setImageItem(self.image_item)
         self.hist.item.sigLevelChangeFinished.connect(self._levels_edited)
         self.hist.setToolTip("Drag the handles to set the display levels")
@@ -315,7 +343,7 @@ class ImagePane(QtWidgets.QWidget):
                 self.image_item.setImage(complex_to_rgb(raw, *self.percentiles),
                                          autoLevels=False, levels=(0, 1))
             else:
-                shown = scale(raw, self.scaling)
+                shown = self._shown(raw)
                 kwargs = {}
                 if reset or self.autoscale:
                     kwargs["levels"] = self._levels(shown)
@@ -325,7 +353,7 @@ class ImagePane(QtWidgets.QWidget):
         if reset:
             self.fit()
         self.hist.setVisible(not is_complex)
-        self.scale_buttons.setEnabled(not is_complex)
+        self.scale_buttons.setEnabled(not is_complex and self.cmap != CYCLIC)
         self.cmap_combo.setEnabled(not is_complex)
         self._update_stats()
         self._update_scale_bar()
@@ -342,7 +370,7 @@ class ImagePane(QtWidgets.QWidget):
             return None
         if np.iscomplexobj(self.raw):
             return complex_to_rgb(self.raw, *self.percentiles)
-        shown = scale(self.raw, self.scaling)
+        shown = self._shown(self.raw)
         lo, hi = self.image_item.getLevels() if self.image_item.levels is not None \
             else self._levels(shown)
         norm = np.clip((shown - lo) / (hi - lo or 1.0), 0, 1)
@@ -351,9 +379,31 @@ class ImagePane(QtWidgets.QWidget):
         lut = colormap(self.cmap).getLookupTable(0.0, 1.0, 256, alpha=False) / 255.0
         return lut[np.round(np.nan_to_num(norm) * 255).astype(int)]
 
+    def _shown(self, raw: np.ndarray) -> np.ndarray:
+        """``raw`` as drawn before the levels: scaled, or modulo 2π (cyclic map)."""
+        if self.cmap == CYCLIC:
+            return np.mod(np.asarray(raw, dtype=np.float64), TWO_PI)
+        return scale(raw, self.scaling)
+
     def _levels(self, shown: np.ndarray) -> tuple[float, float]:
+        if self.cmap == CYCLIC:
+            return (0.0, TWO_PI)
+        if self.level_stack is not None:
+            key = (self.scaling, self.percentiles)
+            if key not in self._stack_levels:
+                self._stack_levels[key] = stack_levels(self.level_stack, *self.percentiles,
+                                                       scaling=self.scaling)
+            return self._stack_levels[key]
         return percentile_levels(shown if self.valid is None else shown[self.valid],
                                  *self.percentiles)
+
+    def set_level_stack(self, stack: np.ndarray | None) -> None:
+        """Take the Auto levels over every slice of ``stack`` (real, ``(n, rows, cols)``;
+        e.g. the depth stack the pane shows a slice of), or over the image (``None``)."""
+        self.level_stack = None if stack is None else np.asarray(stack)
+        self._stack_levels = {}
+        if self.raw is not None and self.autoscale:
+            self.render()
 
     def stats(self) -> dict[str, float]:
         if self.raw is None:
@@ -376,9 +426,13 @@ class ImagePane(QtWidgets.QWidget):
             self.autoscale_once()
 
     def set_colormap(self, name: str) -> None:
+        wraps = (name == CYCLIC) != (self.cmap == CYCLIC)
         self.cmap = name
         self.hist.item.gradient.setColorMap(colormap(name))
         self._sync_controls()
+        if wraps and self.raw is not None:  # other values drawn: new levels too
+            self.render(reset=False)
+            self.autoscale_once()
 
     def set_percentiles(self, low: float, high: float) -> None:
         self.percentiles = (float(low), float(high))
@@ -410,7 +464,7 @@ class ImagePane(QtWidgets.QWidget):
             return
         self._setting_levels = True
         try:
-            self.image_item.setLevels(self._levels(scale(self.raw, self.scaling)))
+            self.image_item.setLevels(self._levels(self._shown(self.raw)))
         finally:
             self._setting_levels = False
 
