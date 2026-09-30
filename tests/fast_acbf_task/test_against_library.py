@@ -92,3 +92,76 @@ def test_task_matches_direct_fast_acbf(qtbot, tmp_path):
         plugin._job_finished = original
         np.testing.assert_allclose(got["image"], reference[mode], rtol=1e-4,
                                    atol=1e-6 * np.abs(reference[mode]).max())
+
+
+@pytest.mark.data
+@pytest.mark.gpu
+def test_depth_stack_and_detector_frame_on_real_data(qtbot, tmp_path):
+    """The stack's middle slice and probe equal the 2D result at the same C10, and a
+    rotated detector-frame reconstruction has its fill left out of the display range."""
+    torch = pytest.importorskip("torch")
+    if not RAW.exists():
+        pytest.skip(f"test data not found: {RAW}")
+    if not torch.cuda.is_available():
+        pytest.skip("needs CUDA")
+    from PySide6 import QtCore
+
+    from ptydy.gui.main_window import MainWindow
+    from ptydy.io import open_datacube
+    from ptydy.plugins.fast_acbf.solver_job import DepthStackJob, PreviewJob
+
+    os.environ.pop("PTYDY_NO_PLUGINS", None)
+    settings = QtCore.QSettings(str(tmp_path / "s.ini"), QtCore.QSettings.Format.IniFormat)
+    win = MainWindow(settings=settings)
+    qtbot.addWidget(win)
+    dc = open_datacube(RAW, in_memory=True)
+    win.viewer.set_datacube(dc)
+    cal = dc.calibration
+    cal.set_R_pixel_size(0.43)
+    cal.set_R_pixel_units("A")
+    cal.set_Q_pixel_size(0.0239)
+    cal.set_Q_pixel_units("A^-1")
+    cal["voltage"] = 80e3
+    win.viewer.set_calibration_changed()
+    plugin = next(p for p in win.loaded_plugins if p.plugin_id == "ptydy.fast_acbf")
+    dash = plugin.ensure_dashboard()
+    results = []
+    plugin.runner_results = results
+    original = plugin._job_finished
+
+    def capture(result, gen=None):
+        results.append(result)
+        original(result, gen)
+
+    plugin._job_finished = capture
+
+    def run(job):
+        plugin._run(job)
+        t0 = time.time()
+        while plugin.runner is not None and plugin.runner.isRunning() and time.time() - t0 < 300:
+            qtbot.wait(20)
+        qtbot.wait(50)
+        assert results, "the job did not finish"
+        return results[-1]
+
+    cfg = plugin._resolved_config()
+    cfg.mode, cfg.flipud, cfg.aberrations, cfg.max_order = "tcBF", True, {"C10": 80.0}, 2
+    cfg.use_calibration = False  # keep these settings (else re-read from the dataset)
+    plugin.config = cfg
+    flat = run(PreviewJob())
+    stack = run(DepthStackJob(n_slices=5, step=20.0))
+    np.testing.assert_allclose(stack["stack_c10"], [40, 60, 80, 100, 120], atol=1e-3)
+    np.testing.assert_allclose(stack["stack"][2], flat["image"], rtol=1e-4,
+                               atol=1e-5 * np.abs(flat["image"]).max())
+    np.testing.assert_allclose(stack["probe_stack"][2], flat["probe_complex"], atol=1e-6)
+    assert dash.depth_mode == "3D" and dash.stack_is_current()
+    assert len(dash.history) == 1  # the stack added no history row
+
+    cfg = plugin.config.copy()
+    cfg.output_frame, cfg.rotation_deg = "detector", 20.0
+    plugin.config = cfg
+    dash.set_depth_mode("2D")
+    rotated = run(PreviewJob())
+    assert rotated["config"].rotation_deg == 20.0 and rotated["config"].output_frame == "detector"
+    assert rotated["image"].shape == flat["image"].shape
+    assert dash.recon_pane.valid is not None and not dash.recon_pane.valid[0, 0]

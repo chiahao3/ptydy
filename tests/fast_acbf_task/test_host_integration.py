@@ -96,15 +96,50 @@ def test_dashboard_draws_arrays_like_the_viewer(shell):
     dash.set_result({"image": img, "probe": probe, "command": "manual",
                      "config": plugin.config})
     shell.viewer.virtual_pane.set_image(img)
-    for item in (dash.image_view.getImageItem(), shell.viewer.virtual_pane.image_item):
+    for item in (dash.recon_pane.image_item, shell.viewer.virtual_pane.image_item):
         assert item.image.shape == (20, 40)
         assert np.unravel_index(np.argmax(item.image), item.image.shape) == (2, 30)
-    shown = dash.probe_view.getImageItem().image
+    shown = dash.side_pane.image_item.image
     assert shown.shape == (16, 24)
     assert np.unravel_index(np.argmax(np.abs(shown)), shown.shape) == (3, 20)
 
 
 def test_dashboard_says_which_frame_the_probe_is_in(shell):
+    import numpy as np
+
     plugin = _plugin(shell)
     dash = plugin.ensure_dashboard()
-    assert dash.probe_label.text() == f"Probe amplitude ({plugin.config.output_frame} frame)"
+    dash.set_result({"image": np.zeros((4, 4)), "probe": np.ones((4, 4)),
+                     "command": "manual", "config": plugin.config})
+    assert dash.side_pane.title.text() == f"Probe |ψ| ({plugin.config.output_frame} frame)"
+
+
+def test_app_ribbon_only_navigates_and_toggles_the_panel(shell):
+    plugin = _plugin(shell)
+    plugin.launch_dashboard()
+    assert list(plugin.app.ribbon.groups) == ["go", "view"]
+    plugin.app.panel_button.click()
+    assert not plugin.dashboard.left_panel.isVisible()
+    plugin.app.panel_button.click()
+    assert plugin.dashboard.left_panel.isVisible()
+
+
+def test_history_outlives_the_dashboard_and_restores(shell):
+    from ptydy.plugins.fast_acbf.solver_job import PreviewJob
+
+    plugin = _plugin(shell)
+    first = plugin.config.copy()
+    first.aberrations = {"C10": -42.0}
+    first.rotation_deg = 7.0
+    plugin.history = [{"command": "refine_defocus", "label": None, "config": first,
+                       "metric_text": "0.5"},
+                      {"command": "manual", "label": None, "config": plugin.config.copy(),
+                       "metric_text": "0.4"}]  # e.g. runs from the viewer's ribbon
+    dash = plugin.ensure_dashboard()
+    assert dash.table.rowCount() == 2 and dash.table.item(0, 0).text() == "Refine Defocus"
+    runs = []
+    plugin._run = runs.append
+    dash.restore_row(0)
+    assert plugin.config.aberrations == {"C10": -42.0} and plugin.config.rotation_deg == 7.0
+    assert isinstance(runs[-1], PreviewJob) and plugin._pending_label == "Restored #1"
+    assert plugin.ribbon.c10_spin.value() == -42.0

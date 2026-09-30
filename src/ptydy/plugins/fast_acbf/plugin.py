@@ -84,6 +84,10 @@ class FastAcbfPlugin(QWidget):
         self._dataset_generation = 0
         self._last_result: dict | None = None
         """The latest reconstruction, shown when the dashboard is first opened."""
+        self.history: list[dict] = []
+        """Refinement history of this dataset (label, config, metric), kept here so it
+        outlives the dashboard and includes runs started from the viewer's ribbon."""
+        self._pending_label: str | None = None
 
         # Live View needs a host that streams datacube updates; the action is offered by
         # such a host (ptydy does not stream yet)
@@ -137,6 +141,8 @@ class FastAcbfPlugin(QWidget):
         self.config = FastAcbfConfig()
         self._release_cached_solver()
         self._last_result = None
+        self.history = []
+        self._pending_label = None
         self._reset_offline_ui()
         opened = getattr(self.host, "datacube", None) is not None
         self._status("New datacube loaded; fast-acbf state reset." if opened
@@ -340,11 +346,15 @@ class FastAcbfPlugin(QWidget):
         if self.dashboard is None:
             self.dashboard = FastAcbfDashboard(cfg)
             self.dashboard.run_requested.connect(self._dashboard_run_requested)
+            self.dashboard.restore_requested.connect(self._restore_history)
             self.dashboard.config_requested.connect(self.launch_config)
             self.dashboard.calibration_requested.connect(self.launch_calibration)
             self.dashboard.config_changed.connect(self._dashboard_config_changed)
             if self.app is not None:
                 self.app.set_page(self.dashboard)
+            earlier = self.history[:-1] if self._last_result is not None else self.history
+            for entry in earlier:
+                self.dashboard.add_history(entry)
             if self._last_result is not None:
                 self.dashboard.set_result(self._last_result)
         else:
@@ -364,6 +374,24 @@ class FastAcbfPlugin(QWidget):
         self.config = config.copy()
         self._sync_dataset_calibration_from_config(self.config)
         self._update_live_view_config(config=self.config)
+
+    def _restore_history(self, row: int, state: dict) -> None:
+        """Go back to the aberrations and orientation of history row ``row`` and update
+        the preview (the run becomes a new history row)."""
+        cfg = self.config.copy()
+        cfg.aberrations = dict(state["aberrations"])
+        cfg.rotation_deg = float(state["rotation_deg"])
+        cfg.flipud = bool(state["flipud"])
+        cfg.fliplr = bool(state["fliplr"])
+        cfg.transpose = bool(state["transpose"])
+        self.config = cfg
+        self._sync_dataset_calibration_from_config(cfg)
+        if self.dashboard is not None:
+            self.dashboard.set_config(cfg)
+        self.ribbon.set_c10(cfg.aberrations.get("C10", 0.0))
+        self._pending_label = f"Restored #{row + 1}"
+        self._status(f"Restoring history row {row + 1}...")
+        self._run(PreviewJob())
 
     def _dashboard_run_requested(self, job) -> None:
         if self.live_view_session is not None:
@@ -576,6 +604,13 @@ class FastAcbfPlugin(QWidget):
         self.job_state.signature = result.get("signature")
         self.config = result.get("config", self.config).copy()
         self._sync_dataset_calibration_from_config(self.config)
+        if result.get("command") == "depth_stack":
+            # a view of the current state, not a new one: no viewer update, no history
+            if self.dashboard is not None:
+                self.dashboard.set_result(result)
+            return
+        if self._pending_label:
+            result["label"], self._pending_label = self._pending_label, None
         image = np.asarray(result["image"])
         title = f"fast-acbf {result.get('mode', self.config.mode)}"
 
@@ -600,6 +635,9 @@ class FastAcbfPlugin(QWidget):
             QMessageBox.critical(self.host, "fast-acbf display error", traceback.format_exc())
             raise
         self._last_result = result
+        self.history.append({"command": result.get("command", "manual"),
+                             "label": result.get("label"), "config": self.config.copy(),
+                             "metric_text": result.get("metric_text", "")})
 
         if self.dashboard is not None:
             self.dashboard.set_config(self.config)
