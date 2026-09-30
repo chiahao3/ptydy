@@ -18,15 +18,15 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 2, 2026-09-29, v0.0.2)
+## 1. Start here (state at the end of session 3, 2026-09-30; last release v0.0.2)
 
 | item | state |
 |------|-------|
 | version | **`0.0.2`** (tag `v0.0.2`, local; not published to PyPI, no GitHub release yet). `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2. At the end of session 2, `main`, `dev` and `feat/pipeline-shell` were fast-forwarded to the `v0.0.2` commit. The new commits are **not pushed** (`origin/dev` has session 1, `origin/main` the release docs) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (`main` and `dev` fast-forwarded to it = `v0.0.2`); **`feat/acbf-dashboard`** = session 3 (fast-acbf dashboard), from `dev`, **not merged**. Nothing since session 1 is pushed |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 352 pass in ~60–80 s (58 ptydy + 294 fast-acbf task, incl. host-integration and PtyRAD probe-frame tests; the latter skip without ptyrad). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 365 pass in ~40–80 s (59 ptydy + 306 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 
 Commands:
@@ -77,6 +77,9 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       the Auto / range split button discoverable? Colour-map and scaling defaults.
 - [ ] **Shortcuts.** Ctrl+O / Ctrl+W / Ctrl+K / Ctrl+R and W A S D work only while the data
       viewer is on screen (app-scoped); Ctrl+1 / Ctrl+2 switch apps.
+- [ ] **fast-acbf dashboard (session 3).** Button rows, side views, depth stack speed on a
+      large dataset (each slice is a full reconstruction), ortho view readability (depth
+      scaled to fit is usually a strong compression), quiver density, panel flap.
 - [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
 - [ ] **Calibration dialog.** "Set pixel from circle" with the BF disk and the known
       convergence angle gives the expected mrad/px.
@@ -204,6 +207,14 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   changes the array. The scan-frame probe (the dashboard's default output frame) is
   rotated with the scan and is not PtyRAD's. Still unverified: fast-acbf's rotation sign
   vs PtyRAD's `pos_scan_affine` (fast-acbf's docstring says they match).
+- **Zero-insert upscaling at C10 ≈ 0** (tcBF): no vBF shifts, so the inserted pixels stay
+  empty (e.g. mean 0.24 instead of ~1 at upscale 2). A depth stack crossing C10 = 0 has
+  one such slice; stack display levels use the median of per-slice ranges for this reason.
+- **`pg.ImageItem.setRect` before the first image** scales against a 1-pixel image (the
+  item ends up N× too large). Pass `rect=` with each `setImage`.
+- **`use_calibration` re-reads orientation on every run.** A test (or code) that sets
+  `plugin.config.rotation_deg` directly must turn `use_calibration` off, or write the
+  orientation into the dataset calibration.
 - **py4DGUI code is column-major.** It passes `image.T` to pyqtgraph; anything ported from
   it or its plugins must drop the `.T` in ptydy.
 
@@ -260,6 +271,16 @@ gray by default, [y, x] labels; the dashboard's reconstruction and probe were dr
 transposed (fixed, with a regression test); the fast-acbf → PtyRAD probe frame was
 derived and checked numerically against PtyRAD's `make_stem_probe` (§7). Versioned as **0.0.2** (tag `v0.0.2`); `main` and `dev`
 fast-forwarded to it.
+
+**Session 3 (2026-09-30): fast-acbf dashboard.** Branch `feat/acbf-dashboard` (from `dev` =
+v0.0.2). Read-only history kept by the plugin with double-click restore; detector-frame
+fill left out of display levels (`fill_mask`); app ribbon reduced to navigation + panel
+toggle; button rows for mode / frame / side view; probe |ψ| / |ψ|² / ψ, χ and shift quiver;
+3D depth stacks (reconstruction + probe) cached with slider and ortho view; collapsible
+settings panel. Found on the way: the probe scale bar used the scan step (fixed), and a
+stack crossing C10 = 0 has an empty zero-insert slice (display made robust; §7). Checked
+with a real-data GPU test (stack middle slice and probe = 2D result) and offscreen
+screenshots on the fast-acbf demo dataset.
 
 ---
 

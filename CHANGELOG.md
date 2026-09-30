@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- fast-acbf app: views of the probe (amplitude, intensity, complex), the aberration
+  surface χ and the vBF image shifts (quiver) next to the reconstruction, chosen with a
+  row of buttons like the data viewer's
+- fast-acbf app: 3D depth mode: a stack of reconstructions and probes over C10 (slices
+  and step), cached, with a slider and spin box and an orthogonal (xz / yz) view
+- fast-acbf app: double-click a refinement-history row to go back to its aberrations and
+  orientation; the history also lists runs started from the data viewer
+- fast-acbf app: the settings panel tucks away (flap, ribbon *Panel* chip, Ctrl+B)
+### Changed
+- fast-acbf app: the ribbon only goes back to the data viewer and toggles the panel;
+  everything else is on the page. Mode and frame are button rows
+- fast-acbf app: the refinement history is read-only
+- Detector-frame reconstructions: the fill outside the rotated data no longer sets the
+  display range
+### Fixed
+- fast-acbf app: the probe's scale bar used the scan step; it now uses the probe's own
+  pixel, 1 / (N dk)
 
 ## [0.0.2] - 2026-09-29
 ### Added

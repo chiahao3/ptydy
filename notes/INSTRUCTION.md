@@ -89,9 +89,26 @@ In the **data viewer's ribbon** (FAST-ACBF group):
 - Results appear in the virtual-image pane, titled with the method (or in the result pane,
   per the configuration's output target).
 
-**Advanced ›** (or the fast-acbf icon on the rail) opens the **fast-acbf app**: the
-calibration summary, per-aberration values and orientation with *Update Preview*,
-automated refinement (all parameters, flips, scan rotation, defocus, aberrations) with its
-history, and reconstruction / probe previews. Its ribbon runs tcBF / acBF and opens the
-orientation, the **Configuration** (every setting) and the calibration; **‹ Data viewer**
-goes back.
+**Advanced ›** (or the fast-acbf icon on the rail) opens the **fast-acbf app**.
+
+- **Left panel:** calibration summary with *Edit Calibration* and *Configuration*
+  (every setting), per-aberration values and orientation with *Update Preview*, automated
+  refinement (all parameters, flips, scan rotation, defocus, aberrations) and the
+  **refinement history**. The history cannot be edited; **double-click a row** to go back
+  to its aberrations and orientation (the preview updates and a "Restored #n" row is
+  added). Tuck the panel away with the **‹** flap, the ribbon's **Panel** chip or Ctrl+B.
+- **Mode** tcBF / acBF and **Frame** scan / detector of the reconstruction. In the
+  detector frame the rotated image has an empty border; it is left out of the display
+  range.
+- **Show** picks the second view: probe amplitude |ψ|, intensity |ψ|², complex ψ
+  (brightness = amplitude, hue = phase), the aberration surface χ over the bright-field
+  disk, or **Shifts**: the image shift of each bright-field pixel's vBF image, drawn as an
+  arrow at that detector pixel.
+- **Depth 3D** reconstructs a stack over C10: *Slices* values *Step* Å apart, centred on
+  the current C10 (*Compute stack*; the stack is kept until the aberrations, orientation,
+  mode, frame, upscale, slices or step change). The **Slice** slider or spin box steps
+  through the reconstruction and the probe at that C10; **Ortho** adds xz (below) and yz
+  (beside) sections through the crosshair (drag the lines; drag the depth line in a
+  section to change the slice). With zero-insert upscaling the tcBF slice at C10 ≈ 0 is
+  mostly empty: without defocus there are no shifts to fill the inserted pixels.
+- The ribbon: **‹ Data viewer** goes back; **Panel** shows or hides the left panel.
