@@ -21,10 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fast-acbf app: arrows with heads and a controls row (length, width, most arrows)
 - fast-acbf app: the ortho view has the pane controls (scaling, colour map, Auto,
   histogram), a scale bar and round handles to drag the point and the slice
-- fast-acbf app: in 3D a pane's *Range* row picks one display range for the stack
-  (default) or one per slice
-- Image panes: a cyclic colour map (value modulo 2π) for phases, the default for χ;
-  Auto levels over a whole stack (`ImagePane.set_level_stack`)
+- fast-acbf app: in 3D a pane's *B/C Range* row picks one brightness / contrast range
+  for the stack (default) or one per slice
+- fast-acbf app: in 3D χ, ∇χ and the shifts follow the slice (the depth stack returns
+  them per C10); arrows keep one length scale for the stack
+- fast-acbf app: the ortho view shows |ψ|, |ψ|² or complex ψ, as chosen
+- Image panes: wrapped colour maps for phases, *Gray 2π* (the default for χ) and
+  *Cyclic 2π* (value modulo 2π); Auto levels over a whole stack
+  (`ImagePane.set_level_stack`), one magnitude range for a complex stack
 ### Changed
 - fast-acbf app: the ribbon only goes back to the data viewer and toggles the pipeline
   panel and the controls; everything else is on the page. Mode and frame are button rows
@@ -36,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - fast-acbf app: the probe's scale bar used the scan step; it now uses the probe's own
   pixel, 1 / (N dk)
+- Stack display ranges took the median of the per-slice ranges and clipped the
+  slices with the most contrast; they now take the percentiles of all slices together
+- fast-acbf app: tcBF / acBF lined up with the other rows' buttons
 - Image panes: the footer no longer shrinks when the histogram is hidden (complex
   images), a long cursor value no longer widens the pane, and segment labels are never
   elided

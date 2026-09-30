@@ -26,7 +26,7 @@ Related notes:
 | branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (`main` and `dev` fast-forwarded to it = `v0.0.2`); **`feat/acbf-dashboard`** = session 3 (fast-acbf dashboard), from `dev`, **not merged**; **`feat/acbf-dashboard-feedback`** = the user's feedback on it (from `feat/acbf-dashboard`, not merged). Nothing since session 1 is pushed |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 375 pass in ~40–80 s (62 ptydy + 313 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 380 pass in ~40–80 s (63 ptydy + 317 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 
 Commands:
@@ -81,8 +81,9 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       large dataset (each slice is a full reconstruction), ortho view readability (depth
       scaled to fit is usually a strong compression).
 - [ ] **Dashboard feedback round (session 3).** Ortho handles (15 px circles) easy to
-      grab? Arrow defaults (2.5 px shafts, heads 35 % of the arrow, ≤ 400 arrows) and the
-      cyclic map for χ (CET-C2; matplotlib's twilight is the other candidate). Is the
+      grab? Arrow defaults (2.5 px shafts, heads 35 % of the arrow, ≤ 400 arrows); χ
+      defaults to Gray 2π (user), Cyclic 2π is CET-C2. Stack B/C range = pooled
+      0.5–99.5 % of all slices: does it look right on a long defocus series? Is the
       *Axes* toggle's wording clear, and is "Output frame" the right default? Footers now
       share one height (the tallest view's), which leaves some empty space in 2D.
 - [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
@@ -230,6 +231,10 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   pixels but their *vectors* are in the output frame; `shifts_on_detector_grid` undoes
   `R F`. Note the user's premise ("χ has the orientation, the shifts are before it") is
   half right: χ has it; the shift *vectors* have it too, only their positions do not.
+- **One display range for a defocus stack:** the median of per-slice percentile ranges
+  looks robust but clips the far-from-focus slices (contrast grows with |ΔC10|, the
+  median is a middle slice's). Pool the pixels of all slices instead and drop only the
+  degenerate (mostly-zero) slices.
 - **`setMinimumWidth` replaces a widget's `minimumSizeHint`,** so a fixed minimum smaller
   than the content lets the layout squeeze buttons (elided "L…r"). Use
   `max(floor, w.minimumSizeHint().width())`, after the style sheet is applied (on show).
@@ -317,7 +322,10 @@ a cyclic colour map by default; ∇χ view; arrows with heads and length / width
 controls; shift vectors in the output frame or on the detector grid (derived and checked
 against the solver, §7); the ortho view is an `ImagePane` (controls, stack-wide levels,
 scale bar, draggable round handles); one display range per stack by default with a
-per-pane *Range* opt-out. Start-up latency noted as §3 #0. Offscreen screenshots on the
+per-pane *Range* opt-out. Start-up latency noted as §3 #0. Second round: Mode label
+width, Gray 2π default for χ, χ / ∇χ / shifts per slice (the worker's stack returns
+them) with one arrow scale, *B/C Range* with pooled stack percentiles (the median
+clipped contrasty slices), ortho view for |ψ|² and ψ. Offscreen screenshots on the
 demo dataset (flipud, 15° rotation, astigmatism).
 
 ---

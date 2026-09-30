@@ -104,9 +104,8 @@ In the **data viewer's ribbon** (FAST-ACBF group):
 - **Show** picks the second view: probe amplitude |ψ|, intensity |ψ|², complex ψ
   (brightness = amplitude, hue = phase), the aberration surface **χ**, its gradient
   **∇χ**, or **Shifts**.
-  - **χ** is drawn with a cyclic colour map (the value modulo 2π, so phase wraps are
-    seamless); pick another map in its controls if you prefer (each view remembers its
-    own). It is the χ of the probe-forming aperture: every detector pixel shows χ at its
+  - **χ** is drawn modulo 2π in gray (*Gray 2π*); *Cyclic 2π* (seamless phase wraps)
+    and the plain maps are in its controls (each view remembers its own). It is the χ of the probe-forming aperture: every detector pixel shows χ at its
     k *after* the orientation (flips and transpose; in the scan frame the aberrations are
     rotated too), i.e. what the probe sees.
   - **∇χ** draws the gradient of the χ image (rad·Å) as arrows on the detector grid.
@@ -120,9 +119,12 @@ In the **data viewer's ribbon** (FAST-ACBF group):
 - **Depth 3D** reconstructs a stack over C10: *Slices* values *Step* Å apart, centred on
   the current C10 (*Compute stack*; the stack is kept until the aberrations, orientation,
   mode, frame, upscale, slices or step change). The **Slice** slider or spin box steps
-  through the reconstruction and the probe at that C10. All slices share one display
-  range by default; a pane's **Range** row (3D only) switches to one range per slice.
-  **Ortho View** (next to the slider) adds xz (below) and yz (beside) sections: drag the
+  through the reconstruction and every side view at that C10 (probe, χ, ∇χ, shifts).
+  All slices share one brightness / contrast range by default (the Auto percentiles of
+  all slices together); a pane's **B/C Range** row (3D only) switches to one range per
+  slice. Arrows keep one length scale for the stack, so they grow away from focus.
+  **Ortho View** (next to the slider) adds xz (below) and yz (beside) sections of the
+  reconstruction and of the chosen probe view (|ψ|, |ψ|² or ψ): drag the
   round handle in the slice to move the point, the one in a section to move that axis
   and the slice. The ortho view has the same controls as the other views (scaling,
   colour map, Auto, histogram; one range for the stack) and a scale bar. With
