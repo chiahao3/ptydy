@@ -109,3 +109,34 @@ def image_stats(image: np.ndarray) -> dict[str, float]:
     return {"min": float(finite.min()), "max": float(finite.max()),
             "mean": float(finite.mean()), "sum": float(finite.sum()),
             "std": float(finite.std())}
+
+
+def fill_mask(image: np.ndarray, rim: int = 2, min_fraction: float = 0.002) -> np.ndarray | None:
+    """Pixels that hold data, or ``None`` when the image has no fill region.
+
+    Images rotated or padded after reconstruction (e.g. fast-acbf's detector-frame
+    output) carry a constant fill (exact zeros) connected to the image border, and a rim
+    of values interpolated between fill and data. Both would dominate percentile display
+    levels. Returns ``False`` on that border-connected zero region grown by ``rim``
+    pixels, ``True`` elsewhere. Zeros inside the image (e.g. counts of a counting
+    detector) are kept; a fill smaller than ``min_fraction`` of the image is ignored.
+    """
+    from scipy import ndimage
+
+    a = np.asarray(image)
+    if a.ndim != 2 or a.size == 0:
+        return None
+    zero = a == 0
+    if zero.sum() < min_fraction * a.size:
+        return None
+    labels, n = ndimage.label(zero)
+    if n == 0:
+        return None
+    border = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    fill = np.isin(labels, border[border > 0])
+    if fill.sum() < min_fraction * a.size:
+        return None
+    if rim > 0:
+        fill = ndimage.binary_dilation(fill, iterations=rim)
+    valid = ~fill
+    return valid if valid.any() else None

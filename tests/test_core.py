@@ -161,3 +161,20 @@ def test_complex_to_rgb_hue_follows_phase():
     assert rgb.shape == (1, 3, 3)
     assert rgb[0, 2].max() == 0.0  # zero magnitude is black
     assert not np.allclose(rgb[0, 0], rgb[0, 1])  # opposite phases differ in colour
+
+
+def test_fill_mask_finds_rotation_fill_but_keeps_inner_zeros():
+    from scipy import ndimage
+
+    from ptydy.core.imaging import fill_mask, percentile_levels
+
+    rng = np.random.default_rng(3)
+    img = 100 + rng.normal(0, 1, (64, 64))
+    img[30, 30] = 0.0  # a genuine zero inside the data
+    rot = ndimage.rotate(img, 25, reshape=True, order=1, cval=0.0)
+    valid = fill_mask(rot)
+    assert valid is not None and valid[rot.shape[0] // 2, rot.shape[1] // 2]
+    assert not valid[0, 0]
+    lo, hi = percentile_levels(rot[valid], 0.5, 99.5)
+    assert 90 < lo < hi < 110  # the fill and its interpolated rim no longer set the range
+    assert fill_mask(img) is None  # no border-connected fill

@@ -22,7 +22,14 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ...core.imaging import Scaling, complex_to_rgb, image_stats, percentile_levels, scale
+from ...core.imaging import (
+    Scaling,
+    complex_to_rgb,
+    fill_mask,
+    image_stats,
+    percentile_levels,
+    scale,
+)
 from .. import theme
 from .ribbon import tool_button
 from .scalebar import CalibratedScaleBar
@@ -92,13 +99,19 @@ class ImagePane(QtWidgets.QWidget):
     copyRequested = QtCore.Signal()
 
     def __init__(self, title: str, parent=None, scaling: Scaling = Scaling.LINEAR,
-                 cmap: str = "gray"):
+                 cmap: str = "gray", ignore_fill: bool = False,
+                 percentiles: tuple[float, float] = (0.1, 99.9)):
         super().__init__(parent)
         self.setObjectName("imagePane")
         self.raw: np.ndarray | None = None
+        self.valid: np.ndarray | None = None
+        """Pixels that hold data (``None``: all); see ``ignore_fill``."""
+        self.ignore_fill = ignore_fill
+        """Leave a border-connected fill (rotated / padded output) out of the levels and
+        statistics (:func:`~ptydy.core.imaging.fill_mask`)."""
         self.scaling = scaling
         self.cmap = cmap
-        self.percentiles = (0.1, 99.9)
+        self.percentiles = (float(percentiles[0]), float(percentiles[1]))
         self.autoscale = True
         self.pixel_size = 1.0
         self.units = "pixels"
@@ -278,10 +291,13 @@ class ImagePane(QtWidgets.QWidget):
         if units is not None:
             self.units = str(units)
         self.raw = None if raw is None else np.asarray(raw)
+        self.valid = (fill_mask(self.raw) if self.ignore_fill and self.raw is not None
+                      and self.raw.ndim == 2 else None)
         self.render(reset=reset)
 
     def clear(self) -> None:
         self.raw = None
+        self.valid = None
         self.image_item.clear()
         self.scale_bar.hide()
         self.info.setText("")
@@ -302,7 +318,7 @@ class ImagePane(QtWidgets.QWidget):
                 shown = scale(raw, self.scaling)
                 kwargs = {}
                 if reset or self.autoscale:
-                    kwargs["levels"] = percentile_levels(shown, *self.percentiles)
+                    kwargs["levels"] = self._levels(shown)
                 self.image_item.setImage(shown, autoLevels=False, **kwargs)
         finally:
             self._setting_levels = False
@@ -328,15 +344,21 @@ class ImagePane(QtWidgets.QWidget):
             return complex_to_rgb(self.raw, *self.percentiles)
         shown = scale(self.raw, self.scaling)
         lo, hi = self.image_item.getLevels() if self.image_item.levels is not None \
-            else percentile_levels(shown, *self.percentiles)
+            else self._levels(shown)
         norm = np.clip((shown - lo) / (hi - lo or 1.0), 0, 1)
         if self.cmap == "gray":
             return norm
         lut = colormap(self.cmap).getLookupTable(0.0, 1.0, 256, alpha=False) / 255.0
         return lut[np.round(np.nan_to_num(norm) * 255).astype(int)]
 
+    def _levels(self, shown: np.ndarray) -> tuple[float, float]:
+        return percentile_levels(shown if self.valid is None else shown[self.valid],
+                                 *self.percentiles)
+
     def stats(self) -> dict[str, float]:
-        return image_stats(self.raw) if self.raw is not None else {}
+        if self.raw is None:
+            return {}
+        return image_stats(self.raw if self.valid is None else self.raw[self.valid])
 
     def _update_stats(self) -> None:
         s = self.stats()
@@ -369,6 +391,17 @@ class ImagePane(QtWidgets.QWidget):
         if on:
             self.render()
 
+    def set_fixed_levels(self, low: float, high: float) -> None:
+        """Hold these levels (in scaled units) until Auto is turned back on, e.g. one
+        range for every slice of a stack."""
+        self.autoscale = False
+        self._sync_controls()
+        self._setting_levels = True
+        try:
+            self.image_item.setLevels((float(low), float(high)))
+        finally:
+            self._setting_levels = False
+
     def autoscale_once(self) -> None:
         if self.raw is None:
             return
@@ -377,8 +410,7 @@ class ImagePane(QtWidgets.QWidget):
             return
         self._setting_levels = True
         try:
-            self.image_item.setLevels(percentile_levels(scale(self.raw, self.scaling),
-                                                        *self.percentiles))
+            self.image_item.setLevels(self._levels(scale(self.raw, self.scaling)))
         finally:
             self._setting_levels = False
 
