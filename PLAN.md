@@ -86,6 +86,14 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
 
 ## 3. Next actions (prioritized; each has "done when")
 
+0. **P1 Start-up and first-use latency — revisit right after the fast-acbf dashboard work**
+   (user, 2026-09-30). Opening a ~1 GB dataset takes a couple of seconds, and the first
+   fast-acbf action (e.g. *Advanced* in the viewer ribbon) takes a few seconds before the
+   GUI switches (likely the torch / fast-acbf import and the dashboard build on first
+   use). Profile imports (`python -X importtime`), loading and the first dashboard build;
+   consider importing torch in the background after start-up and building the dashboard
+   lazily with a busy cursor. *Done when* each step is timed and the slow ones are either
+   faster or show progress.
 1. **P1 Shared project file.** The core idea of Part II: one YAML holding the dataset path,
    calibration (incl. what fast-acbf finds: C10, rotation, flips) and later PtyRAD settings.
    *Done when* opening a dataset, calibrating, running tcBF and saving writes a file that
