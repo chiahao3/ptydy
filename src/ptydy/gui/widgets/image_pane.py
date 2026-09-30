@@ -67,6 +67,21 @@ def _fmt(v: float) -> str:
     return "–" if not np.isfinite(v) else f"{v:.4g}"
 
 
+def control_row(widget: QtWidgets.QWidget, label: str) -> QtWidgets.QWidget:
+    """``label`` (fixed width, so rows line up) and ``widget`` as one footer row."""
+    row = QtWidgets.QWidget()
+    r = QtWidgets.QHBoxLayout(row)
+    r.setContentsMargins(0, 0, 0, 0)
+    r.setSpacing(6)
+    lab = QtWidgets.QLabel(label)
+    lab.setObjectName("paneLabel")
+    lab.setFixedWidth(ROW_LABEL_WIDTH)
+    r.addWidget(lab)
+    r.addWidget(widget)
+    r.addStretch(1)
+    return row
+
+
 class Segmented(QtWidgets.QWidget):
     """A row of exclusive toggle buttons (all choices visible, nothing to open)."""
 
@@ -87,6 +102,9 @@ class Segmented(QtWidgets.QWidget):
             b.setObjectName("segment")
             b.setText(label)
             b.setCheckable(True)
+            # never narrower than the label (a squeezed pane elided "Linear" to "L…r")
+            b.setSizePolicy(QtWidgets.QSizePolicy.Policy.Minimum,
+                            QtWidgets.QSizePolicy.Policy.Fixed)
             b.setProperty("first", i == 0)
             b.setProperty("last", i == len(items) - 1)
             if tips and data in tips:
@@ -216,8 +234,7 @@ class ImagePane(QtWidgets.QWidget):
             READOUT_TEMPLATE) + 8)
         self.readout.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight
                                   | QtCore.Qt.AlignmentFlag.AlignVCenter)
-        row.addWidget(self.stats_label)
-        row.addStretch(1)
+        row.addWidget(self.stats_label, 1)
         row.addWidget(self.readout)
         return row
 
@@ -226,6 +243,7 @@ class ImagePane(QtWidgets.QWidget):
         row.setSpacing(12)
         self.control_rows = QtWidgets.QVBoxLayout()
         self.control_rows.setSpacing(5)
+        self._rows: dict[QtWidgets.QWidget, QtWidgets.QWidget] = {}
 
         self.cmap_combo = QtWidgets.QComboBox()
         for name in self.colormaps:
@@ -281,24 +299,25 @@ class ImagePane(QtWidgets.QWidget):
         return row
 
     def _add_row(self, widget: QtWidgets.QWidget, label: str, index: int | None = None) -> None:
-        r = QtWidgets.QHBoxLayout()
-        r.setSpacing(6)
-        lab = QtWidgets.QLabel(label)
-        lab.setObjectName("paneLabel")
-        lab.setFixedWidth(ROW_LABEL_WIDTH)
-        r.addWidget(lab)
-        r.addWidget(widget)
-        r.addStretch(1)
+        row = control_row(widget, label)
+        self._rows[widget] = row
         if index is None:
-            self.control_rows.addLayout(r)
+            self.control_rows.addWidget(row)
         else:
-            self.control_rows.insertLayout(index, r)
+            self.control_rows.insertWidget(index, row)
 
     def add_control(self, widget: QtWidgets.QWidget, label: str = "") -> QtWidgets.QWidget:
         """Add a row of pane-specific controls (e.g. the detector shape) to the footer,
         above the display row."""
         self._add_row(widget, label, self.control_rows.count() - 1)
         return widget
+
+    def set_control_visible(self, widget: QtWidgets.QWidget, on: bool) -> None:
+        """Show or hide the row of a control added with :meth:`add_control`."""
+        self._rows[widget].setVisible(on)
+
+    def control_row_widgets(self) -> list[QtWidgets.QWidget]:
+        return list(self._rows.values())
 
     def add_header_tool(self, widget: QtWidgets.QWidget) -> QtWidgets.QWidget:
         widget.setObjectName(widget.objectName() or "paneTool")
