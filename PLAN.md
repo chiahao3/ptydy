@@ -23,10 +23,10 @@ Related notes:
 | item | state |
 |------|-------|
 | version | **`0.0.2`** (tag `v0.0.2`, local; not published to PyPI, no GitHub release yet). `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (`main` and `dev` fast-forwarded to it = `v0.0.2`); **`feat/acbf-dashboard`** = session 3 (fast-acbf dashboard), from `dev`, **not merged**. Nothing since session 1 is pushed |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (`main` and `dev` fast-forwarded to it = `v0.0.2`); **`feat/acbf-dashboard`** = session 3 (fast-acbf dashboard), from `dev`, **not merged**; **`feat/acbf-dashboard-feedback`** = the user's feedback on it (from `feat/acbf-dashboard`, not merged). Nothing since session 1 is pushed |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 365 pass in ~40–80 s (59 ptydy + 306 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 375 pass in ~40–80 s (62 ptydy + 313 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 
 Commands:
@@ -79,7 +79,12 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       viewer is on screen (app-scoped); Ctrl+1 / Ctrl+2 switch apps.
 - [ ] **fast-acbf dashboard (session 3).** Button rows, side views, depth stack speed on a
       large dataset (each slice is a full reconstruction), ortho view readability (depth
-      scaled to fit is usually a strong compression), quiver density, panel flap.
+      scaled to fit is usually a strong compression).
+- [ ] **Dashboard feedback round (session 3).** Ortho handles (15 px circles) easy to
+      grab? Arrow defaults (2.5 px shafts, heads 35 % of the arrow, ≤ 400 arrows) and the
+      cyclic map for χ (CET-C2; matplotlib's twilight is the other candidate). Is the
+      *Axes* toggle's wording clear, and is "Output frame" the right default? Footers now
+      share one height (the tallest view's), which leaves some empty space in 2D.
 - [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
 - [ ] **Calibration dialog.** "Set pixel from circle" with the BF disk and the known
       convergence angle gives the expected mrad/px.
@@ -215,6 +220,21 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   changes the array. The scan-frame probe (the dashboard's default output frame) is
   rotated with the scan and is not PtyRAD's. Still unverified: fast-acbf's rotation sign
   vs PtyRAD's `pos_scan_affine` (fast-acbf's docstring says they match).
+- **Frames of χ and the vBF shifts in fast-acbf (checked numerically, and pinned by
+  `test_shift_axes_on_the_detector_grid_follow_grad_chi`).** Both live on the raw
+  detector grid. `get_chi_surface(frame)` evaluates χ at each pixel's k *after* flipud →
+  fliplr → transpose (`F`); in the scan frame it uses the rotated coefficients on the
+  same (unrotated) grid, so the scan-frame χ pattern is rotated. `get_yx_shifts_ang`
+  gives, per recorded pixel, `s_det = F ∇χ_det / 2π` and `s_scan = R s_det` (R the scan
+  rotation, (x, y) column vectors, rows down). So the arrows' *positions* are the raw
+  pixels but their *vectors* are in the output frame; `shifts_on_detector_grid` undoes
+  `R F`. Note the user's premise ("χ has the orientation, the shifts are before it") is
+  half right: χ has it; the shift *vectors* have it too, only their positions do not.
+- **`setMinimumWidth` replaces a widget's `minimumSizeHint`,** so a fixed minimum smaller
+  than the content lets the layout squeeze buttons (elided "L…r"). Use
+  `max(floor, w.minimumSizeHint().width())`, after the style sheet is applied (on show).
+- **A hidden widget frees its space** unless its size policy has
+  `setRetainSizeWhenHidden(True)` (the pane histogram for complex images).
 - **Zero-insert upscaling at C10 ≈ 0** (tcBF): no vBF shifts, so the inserted pixels stay
   empty (e.g. mean 0.24 instead of ~1 at upscale 2). A depth stack crossing C10 = 0 has
   one such slice; stack display levels use the median of per-slice ranges for this reason.
@@ -289,6 +309,16 @@ settings panel. Found on the way: the probe scale bar used the scan step (fixed)
 stack crossing C10 = 0 has an empty zero-insert slice (display made robust; §7). Checked
 with a real-data GPU test (stack middle slice and probe = 2D result) and offscreen
 screenshots on the fast-acbf demo dataset.
+Feedback round (branch `feat/acbf-dashboard-feedback`): 17 items from the user. Flap
+removed, *Panel* → *Pipeline*, *Controls* chip in the app ribbon; Ortho View in the slice
+row (3D only), shorter slider, more space after Mode; footers of one height (histogram
+keeps its space; 3D-only rows hidden) and fixed view widths (fixed-width readout); χ with
+a cyclic colour map by default; ∇χ view; arrows with heads and length / width / count
+controls; shift vectors in the output frame or on the detector grid (derived and checked
+against the solver, §7); the ortho view is an `ImagePane` (controls, stack-wide levels,
+scale bar, draggable round handles); one display range per stack by default with a
+per-pane *Range* opt-out. Start-up latency noted as §3 #0. Offscreen screenshots on the
+demo dataset (flipud, 15° rotation, astigmatism).
 
 ---
 

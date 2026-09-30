@@ -14,16 +14,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and step), cached, with a slider and spin box and an orthogonal (xz / yz) view
 - fast-acbf app: double-click a refinement-history row to go back to its aberrations and
   orientation; the history also lists runs started from the data viewer
-- fast-acbf app: the settings panel tucks away (flap, ribbon *Panel* chip, Ctrl+B)
+- fast-acbf app: the pipeline panel on the left hides with the ribbon's *Pipeline* chip
+  or Ctrl+B; the ribbon's *Controls* chip hides the controls under every view
+- fast-acbf app: ∇χ view (gradient of the χ image as arrows); the shift arrows can be
+  drawn in the output frame's axes or on the detector grid (orientation undone)
+- fast-acbf app: arrows with heads and a controls row (length, width, most arrows)
+- fast-acbf app: the ortho view has the pane controls (scaling, colour map, Auto,
+  histogram), a scale bar and round handles to drag the point and the slice
+- fast-acbf app: in 3D a pane's *Range* row picks one display range for the stack
+  (default) or one per slice
+- Image panes: a cyclic colour map (value modulo 2π) for phases, the default for χ;
+  Auto levels over a whole stack (`ImagePane.set_level_stack`)
 ### Changed
-- fast-acbf app: the ribbon only goes back to the data viewer and toggles the panel;
-  everything else is on the page. Mode and frame are button rows
+- fast-acbf app: the ribbon only goes back to the data viewer and toggles the pipeline
+  panel and the controls; everything else is on the page. Mode and frame are button rows
+- fast-acbf app: *Ortho View* sits next to the (shorter) slice slider and only shows in
+  3D; the views keep one footer height and a fixed minimum width
 - fast-acbf app: the refinement history is read-only
 - Detector-frame reconstructions: the fill outside the rotated data no longer sets the
   display range
 ### Fixed
 - fast-acbf app: the probe's scale bar used the scan step; it now uses the probe's own
   pixel, 1 / (N dk)
+- Image panes: the footer no longer shrinks when the histogram is hidden (complex
+  images), a long cursor value no longer widens the pane, and segment labels are never
+  elided
 
 ## [0.0.2] - 2026-09-29
 ### Added
