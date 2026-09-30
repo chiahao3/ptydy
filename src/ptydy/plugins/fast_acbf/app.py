@@ -2,8 +2,9 @@
 
 Its page is the dashboard (calibration summary, per-aberration values, orientation,
 automated refinement with its history, reconstruction, probe, χ and shift views, depth
-stacks). Its ribbon only goes back to the data viewer and shows or hides the dashboard's
-settings panel. The everyday controls stay in the viewer's ribbon (:mod:`.ribbon`).
+stacks). Its ribbon only goes back to the data viewer and, under *View*, shows or hides
+the dashboard's pipeline panel and the controls under its views (like the data viewer's
+*Controls*). The everyday controls stay in the viewer's ribbon (:mod:`.ribbon`).
 """
 
 from __future__ import annotations
@@ -39,19 +40,27 @@ class FastAcbfApp(PipelineApp):
         self.viewer_button = g.add_button(
             "‹ Data viewer", lambda: plugin.host.show_app("viewer"),
             tip="Back to the data viewer (the results are shown there too)")
-        self.panel_button = None
+        self.panel_button = self.controls_button = None
 
     def set_page(self, widget: QtWidgets.QWidget) -> None:
-        """Show ``widget`` (the dashboard) as the page; its *Panel* action (show / hide
-        the settings panel) gets a chip in the ribbon."""
+        """Show ``widget`` (the dashboard) as the page; its *Pipeline* (show / hide the
+        left panel) and *Controls* (the views' footers) actions get chips under *View*."""
         self.placeholder.hide()
         self.lay.addWidget(widget)
         self.page = widget
-        action = getattr(widget, "panel_action", None)
-        if action is not None and self.panel_button is None:
+        if self.panel_button is not None:
+            return
+        actions = [getattr(widget, name, None) for name in ("panel_action", "controls_action")]
+        if any(a is not None for a in actions):
             g = self.ribbon.add_group("view", "View")
-            self.panel_button = g.add_button("", action=action)
-            self.panel_button.setObjectName("chipButton")
+            buttons = []
+            for action in actions:
+                b = None
+                if action is not None:
+                    b = g.add_button("", action=action)
+                    b.setObjectName("chipButton")
+                buttons.append(b)
+            self.panel_button, self.controls_button = buttons
 
     def activated(self) -> None:
         self.plugin.ensure_dashboard()

@@ -118,10 +118,16 @@ def test_app_ribbon_only_navigates_and_toggles_the_panel(shell):
     plugin = _plugin(shell)
     plugin.launch_dashboard()
     assert list(plugin.app.ribbon.groups) == ["go", "view"]
+    assert plugin.app.panel_button.text() == "Pipeline"
     plugin.app.panel_button.click()
     assert not plugin.dashboard.left_panel.isVisible()
     plugin.app.panel_button.click()
     assert plugin.dashboard.left_panel.isVisible()
+    assert plugin.app.controls_button.text() == "Controls"  # like the data viewer's
+    plugin.app.controls_button.click()
+    assert not plugin.dashboard.recon_pane.footer.isVisible()
+    plugin.app.controls_button.click()
+    assert plugin.dashboard.recon_pane.footer.isVisible()
 
 
 def test_history_outlives_the_dashboard_and_restores(shell):

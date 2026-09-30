@@ -97,6 +97,7 @@ def test_depth_stack_cache_slices_and_ortho(dash):
     assert "Δ +40.0 Å" in dash.slice_label.text()
     assert dash.table.rowCount() == 1  # a stack is not a history step
 
+    assert dash.ortho_btn.isVisible()  # a display choice of the stack: in the slice row
     dash.ortho_btn.setChecked(True)
     assert dash.recon_stack.currentWidget() is dash.recon_ortho
     assert dash.side_stack.currentWidget() is dash.side_ortho
@@ -123,13 +124,18 @@ def test_rotated_detector_frame_output_ignores_the_fill(dash):
     assert dash.recon_pane.valid is not None and 90 < lo < hi < 110
 
 
-def test_panel_flap_and_shortcut_action(dash):
+def test_pipeline_and_controls_actions(dash):
+    assert not hasattr(dash, "flap")  # the ribbon chip and Ctrl+B are enough
+    assert dash.panel_action.text() == "Pipeline"
     assert dash.left_panel.isVisible()
-    dash.flap.click()
+    dash.panel_action.trigger()
     assert not dash.left_panel.isVisible() and not dash.panel_action.isChecked()
-    assert dash.flap.text() == "›"
     dash.panel_action.trigger()
     assert dash.left_panel.isVisible()
+    dash.controls_action.trigger()
+    assert not any(v.footer.isVisible() for v in dash.views())
+    dash.controls_action.trigger()
+    assert dash.recon_pane.footer.isVisible() and dash.side_pane.footer.isVisible()
 
 
 def test_new_dataset_clears_stack_and_history(dash):
@@ -161,3 +167,153 @@ def test_ortho_sections_are_drawn_where_their_axes_say(qtbot):
     assert (xz.width(), xz.height()) == pytest.approx((48, 21 * v.z_height))
     assert (yz.width(), yz.height()) == pytest.approx((21 * v.z_height, 64))
     assert v.caption.text() == "depth to scale"  # 21 slices, 1 px apart: fits as is
+    assert v.scale_bar.isVisible()
+
+
+def test_ortho_view_has_pane_controls_and_draggable_handles(qtbot):
+    from ptydy.core.imaging import stack_levels
+    from ptydy.plugins.fast_acbf.dialogs.views import OrthoView
+
+    v = OrthoView()
+    qtbot.addWidget(v)
+    v.show()
+    stack = np.random.default_rng(6).random((9, 32, 40)).astype(np.float32)
+    stack[4] *= 10  # one slice brighter: the levels stay those of the whole stack
+    v.set_stack(stack, step=1.0, pixel_size=1.0)
+    assert v.levels == pytest.approx(stack_levels(stack, 0.5, 99.5))
+    v.set_z(4)
+    assert v.levels == pytest.approx(stack_levels(stack, 0.5, 99.5))
+    v.set_colormap("viridis")  # the sections follow the colour map and the levels
+    assert v.img_xz.lut is v.img_xy.lut and v.img_yz.lut is v.img_xy.lut
+    v.set_fixed_levels(0.2, 0.3)
+    assert v.img_xz.levels == pytest.approx((0.2, 0.3))
+
+    zs = []
+    v.z_changed.connect(zs.append)
+    v.handle_xy.setPos(10.5, 20.5)  # what a drag does
+    assert v.point() == (20, 10)
+    np.testing.assert_allclose(v.img_xz.image, stack[:, 20, :])
+    v.handle_xz.setPos(30.5, (6 + 0.5) * v.z_height)  # x and the slice
+    assert v.point() == (20, 30) and v.z == 6 and zs == [6]
+    v.handle_yz.setPos((2 + 0.5) * v.z_height, 5.5)  # y and the slice
+    assert v.point() == (5, 30) and v.z == 2 and zs == [6, 2]
+
+
+def test_chi_is_cyclic_by_default_and_side_views_keep_their_colour_maps(dash):
+    from ptydy.gui.widgets.image_pane import CYCLIC
+
+    dash.set_result(_result(dash.config))
+    assert dash.side_pane.cmap == "gray"
+    dash.set_side_view("chi")
+    assert dash.side_pane.cmap == CYCLIC
+    assert dash.side_pane.image_item.getLevels() == pytest.approx((0, 2 * np.pi))
+    assert "aperture plane" in dash.side_pane.title.text()
+    dash.side_pane.set_colormap("viridis")
+    dash.set_side_view("probe_amp")
+    assert dash.side_pane.cmap == "gray"
+    dash.set_side_view("chi")
+    assert dash.side_pane.cmap == "viridis"
+
+
+def test_grad_chi_quiver(dash):
+    chi = np.full((10, 10), np.nan)
+    rr, cc = np.mgrid[:10, :10]
+    inside = (rr - 5) ** 2 + (cc - 5) ** 2 <= 9
+    chi[inside] = 2.0 * cc[inside] - 1.0 * rr[inside]  # constant gradient
+    dash.set_result({**_result(dash.config), "chi": chi, "chi_pixel_size": 0.5})
+    dash.set_side_view("grad_chi")
+    assert dash.side_stack.currentWidget() is dash.quiver
+    v = dash.quiver._data["v"]
+    # the rim too (one-sided differences), except the four tips of the disk, which have
+    # no neighbour along one axis
+    assert len(v) == inside.sum() - 4
+    np.testing.assert_allclose(v, np.tile([-2.0, 4.0], (len(v), 1)))  # (d/dy, d/dx) / 0.5
+    assert dash.axes_buttons.isHidden() or not dash.axes_buttons.isVisible()
+    dash.set_side_view("shifts")  # only the shifts have a choice of axes
+    assert dash.axes_buttons.isVisible()
+
+
+def test_quiver_arrows_have_heads_and_controls(dash):
+    dash.set_result(_result(dash.config))
+    dash.set_side_view("shifts")
+    q = dash.quiver
+    assert not q.heads.path().isEmpty()
+    width = q.arrows.opts["pen"].widthF()
+    q.width_spin.setValue(5.0)
+    assert q.arrows.opts["pen"].widthF() == 5.0 > width
+    tips = q.segments[1::2] - q.segments[0::2]
+    q.length_spin.setValue(2.0)
+    np.testing.assert_allclose(q.segments[1::2] - q.segments[0::2], 2 * tips)
+    q.count_spin.setValue(10)  # 16 pixels over 10 arrows: every 2nd pixel on a grid
+    assert len(q.segments) < 2 * 16
+
+
+def test_footers_have_one_height(dash, qtbot):
+    assert len({v.footer.minimumHeight() for v in dash.views()}) == 1
+    dash.set_result(_result(dash.config))
+    qtbot.wait(10)
+    height = dash.recon_pane.footer.height()
+    dash.set_result(_stack_result(dash.config))  # 3D: the Range rows appear
+    qtbot.wait(10)
+    assert dash.range_buttons["recon"].isVisible()
+    assert dash.recon_pane.footer.height() == height
+    dash.set_side_view("shifts")
+    qtbot.wait(10)
+    assert dash.quiver.footer.height() == height
+
+
+def test_3d_range_is_one_for_the_stack_unless_per_slice(dash):
+    dash.set_result(_result(dash.config))
+    stack = _stack_result(dash.config)
+    stack["stack"][4] += 5.0
+    dash.set_result(stack)
+    assert dash.range_buttons["recon"].current() == "stack"
+    levels = dash.recon_pane.image_item.getLevels()
+    dash.set_slice(4)
+    np.testing.assert_allclose(dash.recon_pane.image_item.getLevels(), levels)
+    assert dash.recon_pane.autoscale  # Auto stays on, over the stack
+    side = dash.side_pane.image_item.getLevels()
+    dash.set_slice(0)
+    np.testing.assert_allclose(dash.side_pane.image_item.getLevels(), side)
+    dash.range_buttons["recon"].buttons["slice"].click()  # opt in: a range per slice
+    dash.set_slice(4)
+    assert dash.recon_pane.image_item.getLevels()[0] > 5.0
+    dash.depth_buttons.buttons["2D"].click()
+    assert not dash.range_buttons["recon"].isVisible()  # 3D only
+    assert dash.recon_pane.level_stack is None
+
+
+def test_shift_axes_on_the_detector_grid_follow_grad_chi():
+    """Detector-grid arrows (orientation undone) are ∇χ_det / 2π of the fast-acbf
+    solver, for every flip combination and a scan rotation (both frames)."""
+    import itertools
+    import logging
+
+    fast_acbf = pytest.importorskip("fast_acbf")
+    from ptydy.plugins.fast_acbf.dialogs.dashboard import nan_gradient, shifts_on_detector_grid
+    from ptydy.plugins.fast_acbf.worker import optics_diagnostics
+
+    logging.disable(logging.CRITICAL)
+    try:
+        data = np.random.default_rng(0).random((4, 4, 48, 48)).astype(np.float32) + 1
+        for flags in itertools.product([False, True], repeat=3):
+            cfg = FastAcbfConfig(flipud=flags[0], fliplr=flags[1], transpose=flags[2],
+                                 rotation_deg=30.0)
+            solver = fast_acbf.BFSolver(
+                dataset=data, max_alpha=25.0, scan_step_size=1.0, dk=0.03, wavelength=0.0418,
+                max_order=2, aberrations={"C10": 50.0, "C12a": 80.0, "C12b": -30.0,
+                                          "C21a": 2000.0, "C21b": 900.0},
+                device="cpu", coord_transform={**dict(zip(("flipud", "fliplr", "transpose"),
+                                                          flags, strict=True)), "rotation_deg": 30.0})
+            det = optics_diagnostics(solver, "detector", 1.0)
+            gy, gx = nan_gradient(det["chi"], det["chi_pixel_size"])
+            r, c = det["bf_rows"], det["bf_cols"]
+            disk = np.isfinite(det["chi"])  # central differences: all 4 neighbours inside
+            inner = disk[r - 1, c] & disk[r + 1, c] & disk[r, c - 1] & disk[r, c + 1]
+            expected = np.column_stack([gy[r, c], gx[r, c]])[inner] / (2 * np.pi)
+            for frame in ("detector", "scan"):
+                out = optics_diagnostics(solver, frame, 1.0)
+                grid = shifts_on_detector_grid(out["shifts_yx"], cfg, frame)[inner]
+                np.testing.assert_allclose(grid, expected, atol=2e-3 * np.abs(expected).max())
+    finally:
+        logging.disable(logging.NOTSET)
