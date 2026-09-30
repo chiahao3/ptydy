@@ -9,15 +9,18 @@ Right side, under rows of buttons like the data viewer's pane controls:
 
 - **Mode** tcBF / acBF and **Frame** scan / detector of the reconstruction
 - **Show** what the second view holds: probe amplitude, probe intensity, complex probe
-  (hue = phase), the aberration surface χ (cyclic colour map by default), its gradient
-  ∇χ, or the vBF image shifts as arrows
+  (hue = phase), the aberration surface χ (gray modulo 2π by default), its gradient ∇χ,
+  or the vBF image shifts as arrows
 - **Depth** 2D / 3D: in 3D a stack of reconstructions (and probes) at *Slices* values of
   C10, *Step* Å apart around the current C10, is computed once and cached; the slice
   slider steps through it, and *Ortho View* next to it shows xz / yz sections
 
 Every view has the pane controls underneath (the ribbon's *Controls* chip hides them).
-In 3D each pane's *Range* row picks one display range for the whole stack (default) or
-one per slice.
+In 3D every side view follows the slice (probe, χ, ∇χ and shifts at that C10), and each
+pane's *B/C Range* row picks one brightness / contrast range for the whole stack
+(default: the Auto percentiles over all slices together) or one per slice; arrows keep
+one length scale for the stack, so they visibly grow away from focus. The ortho view
+shows the chosen probe view (|ψ|, |ψ|² or ψ).
 
 Frames of χ and the shifts (checked numerically against fast-acbf): both are drawn on
 the raw detector grid. χ at a pixel is the aperture's χ at that pixel's k *after* the
@@ -61,7 +64,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ....gui.widgets.image_pane import COLORMAPS, CYCLIC, ImagePane, Segmented
+from ....gui.widgets.image_pane import COLORMAPS, CYCLIC, GRAY_2PI, ImagePane, Segmented
 from ....gui.widgets.ribbon import tool_button
 from ..config import FastAcbfConfig
 from ..solver_job import (
@@ -97,8 +100,10 @@ SHIFT_AXES_TIPS = {"frame": "Vectors in the axes of the output frame (what the "
                             "reconstruction shifts each vBF image by)",
                    "grid": "Vectors on the detector grid's axes: flips, transpose and "
                            "rotation undone (parallel to ∇χ of the detector-frame χ)"}
-RANGE_TIPS = {"stack": "One display range for every slice of the stack",
-              "slice": "Each slice gets its own display range"}
+RANGE_TIPS = {"stack": "One brightness / contrast range for every slice: the Auto "
+                       "percentiles of all slices together",
+              "slice": "Each slice gets its own brightness / contrast range"}
+PROBE_VIEWS = ("probe_amp", "probe_int", "probe_complex")
 STEP_LABELS = {
     "manual": "manual",
     "auto_tune": "Refine All Params",
@@ -136,15 +141,20 @@ def _row(label: str, *widgets) -> QHBoxLayout:
     return row
 
 
-def crop_to_finite(image: np.ndarray, margin: int = 2) -> np.ndarray:
-    """``image`` cut to the bounding box of its finite values (the bright-field disk of
-    χ), plus ``margin`` pixels."""
+def finite_box(image: np.ndarray, margin: int = 2) -> tuple[slice, slice]:
+    """The bounding box of the finite values of ``image`` (the bright-field disk of χ),
+    plus ``margin`` pixels."""
     rows, cols = np.nonzero(np.isfinite(image))
     if rows.size == 0:
-        return image
+        return slice(None), slice(None)
     r0, r1 = max(rows.min() - margin, 0), min(rows.max() + 1 + margin, image.shape[0])
     c0, c1 = max(cols.min() - margin, 0), min(cols.max() + 1 + margin, image.shape[1])
-    return image[r0:r1, c0:c1]
+    return slice(r0, r1), slice(c0, c1)
+
+
+def crop_to_finite(image: np.ndarray, margin: int = 2) -> np.ndarray:
+    """``image`` cut to :func:`finite_box`."""
+    return image[finite_box(image, margin)]
 
 
 def nan_gradient(image: np.ndarray, spacing: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
@@ -218,11 +228,13 @@ class FastAcbfDashboard(QWidget):
         self._pending_stack_key: tuple | None = None
         self.side_view = "probe_amp"
         self.depth_mode = "2D"
-        self.side_cmaps = {"chi": CYCLIC}
-        """Colour map of each image side view (the pane keeps one; χ starts cyclic)."""
+        self.side_cmaps = {"chi": GRAY_2PI}
+        """Colour map of each image side view (the pane keeps one; χ starts as gray
+        modulo 2π)."""
         self.stack_range = {"recon": "stack", "side": "stack"}
         """3D display range of each pane: one for the stack, or one per slice."""
         self.shift_axes = "frame"
+        self._side_ortho_key: str | None = None
         self._footers_aligned = False
         self._build_ui()
         self.set_config(config)
@@ -391,7 +403,7 @@ class FastAcbfDashboard(QWidget):
         self.frame_buttons.setToolTip("Frame of the reconstruction, probe, χ and shifts "
                                       "(detector = PtyRAD's frame)")
         self.frame_buttons.picked.connect(self._output_frame_changed)
-        self.top_row = _row("", _label("Mode"), self.mode_buttons)
+        self.top_row = _row("Mode", self.mode_buttons)
         self.top_row.insertSpacing(self.top_row.count() - 1, MODE_FRAME_GAP)
         self.top_row.insertWidget(self.top_row.count() - 1, _label("Frame"))
         self.top_row.insertWidget(self.top_row.count() - 1, self.frame_buttons)
@@ -454,13 +466,13 @@ class FastAcbfDashboard(QWidget):
         self.recon_stack.addWidget(self.recon_pane)
         self.recon_stack.addWidget(self.recon_ortho)
         self.side_pane = ImagePane("Probe", ignore_fill=True, percentiles=(0.5, 99.5),
-                                   colormaps=(*COLORMAPS, CYCLIC))
+                                   colormaps=(*COLORMAPS, GRAY_2PI, CYCLIC))
         self.range_buttons = {}
         for key, pane in (("recon", self.recon_pane), ("side", self.side_pane)):
             seg = Segmented([("Stack", "stack"), ("Slice", "slice")], tips=RANGE_TIPS)
             seg.set_current(self.stack_range[key])
             seg.picked.connect(lambda mode, k=key: self.set_stack_range(k, mode))
-            self.range_buttons[key] = pane.add_control(seg, "Range")
+            self.range_buttons[key] = pane.add_control(seg, "B/C Range")
         self.quiver = QuiverView()
         self.axes_buttons = Segmented(((label, key) for key, label in SHIFT_AXES.items()),
                                       tips=SHIFT_AXES_TIPS)
@@ -686,36 +698,72 @@ class FastAcbfDashboard(QWidget):
         self.range_buttons[pane].set_current(mode)
         self._show_depth()
 
+    def _in_stack(self) -> bool:
+        return self.depth_mode == "3D" and self.stack is not None
+
+    def _chi(self) -> np.ndarray | None:
+        """χ of the current slice in 3D (when the stack has it), else the result's."""
+        if self._in_stack() and "chi_stack" in self.stack:
+            return self.stack["chi_stack"][self._slice()]
+        return self.result.get("chi")
+
+    def _shifts(self) -> np.ndarray | None:
+        if self._in_stack() and "shifts_stack" in self.stack:
+            return self.stack["shifts_stack"][self._slice()]
+        return self.result.get("shifts_yx")
+
+    def _stack_longest(self, key: str) -> float | None:
+        """The longest arrow over every slice (3D), so the arrows keep one scale and
+        grow or shrink as the slider moves through defocus."""
+        if not self._in_stack():
+            return None
+        cache = f"longest_{key}"
+        if cache not in self.stack:
+            longest = None
+            if key == "shifts" and "shifts_stack" in self.stack:
+                longest = float(np.hypot(*np.moveaxis(self.stack["shifts_stack"], -1, 0)).max())
+            elif key == "grad_chi" and "chi_stack" in self.stack:
+                size = self.result.get("chi_pixel_size", 1.0)
+                longest = float(max(np.nanmax(np.hypot(*nan_gradient(c, size)))
+                                    for c in self.stack["chi_stack"]))
+            self.stack[cache] = longest
+        return self.stack[cache]
+
     def _show_quiver(self, key: str, frame: str) -> None:
         res = self.result
         cfg = res.get("config", self.config)
-        chi = res.get("chi")
+        chi = self._chi()
+        longest = self._stack_longest(key)
+        suffix = self._slice_suffix()
         if key == "grad_chi":
+            self.quiver.set_control_visible(self.axes_buttons, False)
             if chi is None:
                 self.quiver.clear()
                 return
             gy, gx = nan_gradient(chi, res.get("chi_pixel_size", 1.0))
             rows, cols = np.nonzero(np.isfinite(gy) & np.isfinite(gx))
-            self.quiver.set_control_visible(self.axes_buttons, False)
             self.quiver.set_data(rows, cols, np.column_stack([gy[rows, cols], gx[rows, cols]]),
                                  chi.shape, units="rad·Å",
                                  note="axes of the detector grid, like the χ image",
-                                 title=f"∇χ of the χ image ({frame} frame)")
+                                 title=f"∇χ of the χ image ({frame} frame){suffix}",
+                                 longest=longest)
             return
         self.quiver.set_control_visible(self.axes_buttons, True)
-        if res.get("shifts_yx") is None:
+        shifts = self._shifts()
+        if shifts is None:
             self.quiver.clear()
             return
         shape = chi.shape if chi is not None else (
             int(res["bf_rows"].max()) + 1, int(res["bf_cols"].max()) + 1)
         if self.shift_axes == "grid":
-            vectors = shifts_on_detector_grid(res["shifts_yx"], cfg, frame)
+            vectors = shifts_on_detector_grid(shifts, cfg, frame)
             note = "vectors on the detector grid's axes (orientation undone)"
         else:
-            vectors = res["shifts_yx"]
+            vectors = shifts
             note = f"vectors in the {frame} frame's axes"
         self.quiver.set_data(res["bf_rows"], res["bf_cols"], vectors, shape, note=note,
-                             title="vBF image shifts at the recorded detector pixels")
+                             title="vBF image shifts at the recorded detector pixels" + suffix,
+                             longest=longest)
 
     def _probe(self) -> np.ndarray | None:
         """The complex probe to show: the current slice's in 3D, else the result's."""
@@ -735,29 +783,35 @@ class FastAcbfDashboard(QWidget):
             self.side_stack.setCurrentWidget(self.quiver)
             self._show_quiver(key, frame)
             return
-        if key != "chi" and self._ortho_on():
+        if key in PROBE_VIEWS and self._ortho_on():
+            self._sync_side_ortho(key)
             self.side_stack.setCurrentWidget(self.side_ortho)
             return
         self.side_stack.setCurrentWidget(self.side_pane)
+        one_range = self._in_stack() and self.stack_range["side"] == "stack"
         if key == "chi":
-            self.side_pane.set_level_stack(None)
             chi = self.result.get("chi")
             if chi is not None:
-                chi = crop_to_finite(chi)
-                self.side_pane.set_image(chi, reset=self._new_shape(chi),
+                box = finite_box(chi)  # the disk: the same for every slice
+                shown = self._chi()[box]
+                levels = None
+                if one_range and "chi_stack" in self.stack:
+                    if "chi_crop" not in self.stack:
+                        self.stack["chi_crop"] = self.stack["chi_stack"][(slice(None), *box)]
+                    levels = self.stack["chi_crop"]
+                self.side_pane.set_level_stack(levels)
+                self.side_pane.set_image(shown, reset=self._new_shape(shown),
                                          pixel_size=self.result.get("chi_pixel_size", 1.0),
                                          units="A^-1",
-                                         title=f"χ (rad), aperture plane ({frame} frame)")
+                                         title=f"χ (rad), aperture plane ({frame} frame)"
+                                               + self._slice_suffix())
                 self.side_pane.info.setText("orientation applied to k")
             return
         probe = self._probe()
         if probe is None:
             return
         shown = self._probe_view(key, probe)
-        in_stack = self.depth_mode == "3D" and self.stack is not None
-        self.side_pane.set_level_stack(
-            self._probe_level_stack(key)
-            if in_stack and self.stack_range["side"] == "stack" else None)
+        self.side_pane.set_level_stack(self._probe_level_stack(key) if one_range else None)
         size = self.result.get("probe_pixel_size")
         self.side_pane.set_image(
             shown, reset=self._new_shape(shown), pixel_size=size or 1.0,
@@ -770,14 +824,22 @@ class FastAcbfDashboard(QWidget):
         return {"probe_amp": np.abs, "probe_int": lambda p: np.abs(p) ** 2,
                 "probe_complex": lambda p: p}[key](np.asarray(probe))
 
-    def _probe_level_stack(self, key: str) -> np.ndarray | None:
-        """|ψ| or |ψ|² of every slice (cached with the stack); ``None`` for ψ."""
-        if key == "probe_complex":
-            return None
+    def _probe_level_stack(self, key: str) -> np.ndarray:
+        """|ψ|, |ψ|² or ψ of every slice (cached with the stack)."""
         cache_key = f"levels_{key}"
         if cache_key not in self.stack:
             self.stack[cache_key] = self._probe_view(key, self.stack["probe_stack"])
         return self.stack[cache_key]
+
+    def _sync_side_ortho(self, key: str) -> None:
+        """Give the probe's ortho view the stack of the chosen probe view."""
+        if self._side_ortho_key == key:
+            return
+        self._side_ortho_key = key
+        self.side_ortho.title.setText(SIDE_VIEWS[key])
+        self.side_ortho.set_stack(self._probe_level_stack(key), self.stack["stack_step"],
+                                  self.stack["probe_pixel_size"])
+        self.side_ortho.set_z(self._slice())
 
     def _new_shape(self, image) -> bool:
         return self.side_pane.raw is None or self.side_pane.raw.shape != np.shape(image)
@@ -803,7 +865,8 @@ class FastAcbfDashboard(QWidget):
 
     def set_stack(self, result: dict) -> None:
         self.stack = {k: result[k] for k in ("stack", "stack_c10", "probe_stack",
-                                             "stack_step")}
+                                             "stack_step", "chi_stack", "shifts_stack")
+                      if k in result}
         self.stack_key = self._pending_stack_key or self.stack_request_key()
         self._pending_stack_key = None
         cfg = result.get("config", self.config)
@@ -818,8 +881,7 @@ class FastAcbfDashboard(QWidget):
         self.recon_pane.set_level_stack(None)  # a new stack: new ranges
         self.recon_ortho.set_stack(self.stack["stack"], self.stack["stack_step"],
                                    self.stack["pixel_size"])
-        self.side_ortho.set_stack(np.abs(self.stack["probe_stack"]), self.stack["stack_step"],
-                                  self.stack["probe_pixel_size"])
+        self._side_ortho_key = None  # filled with the chosen probe view when shown
         if self.result is None:
             self.result = result
         self.depth_mode = "3D"
@@ -882,7 +944,8 @@ class FastAcbfDashboard(QWidget):
         if self._ortho_on():
             self.recon_stack.setCurrentWidget(self.recon_ortho)
             self.recon_ortho.set_z(z)
-            self.side_ortho.set_z(z)
+            if self._side_ortho_key is not None:
+                self.side_ortho.set_z(z)
         else:
             self.recon_stack.setCurrentWidget(self.recon_pane)
             img = self.stack["stack"][z]

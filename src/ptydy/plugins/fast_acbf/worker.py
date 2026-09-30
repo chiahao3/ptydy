@@ -46,8 +46,11 @@ def optics_diagnostics(solver, frame: str, upscale: float) -> dict:
 
 
 def depth_stack(solver, cfg: FastAcbfConfig, n_slices: int, step: float) -> dict:
-    """Reconstructions and probes at ``n_slices`` C10 values ``step`` Å apart around the
-    current C10 (the solver's C10 is restored afterwards)."""
+    """Reconstructions, probes, χ and vBF shifts at ``n_slices`` C10 values ``step`` Å
+    apart around the current C10 (the solver's C10 is restored afterwards).
+
+    ``chi_stack`` ``(n, Ky, Kx)`` and ``shifts_stack`` ``(n, Nb, 2)`` are laid out like
+    :func:`optics_diagnostics`' ``chi`` and ``shifts_yx``."""
     import torch
 
     stack = tensor_to_numpy(solver.get_defocus_stack(
@@ -55,17 +58,20 @@ def depth_stack(solver, cfg: FastAcbfConfig, n_slices: int, step: float) -> dict
         slice_thickness=float(step), **cfg.reconstruct_kwargs()))
     axis = tensor_to_numpy(solver.last_c10_stack_axis).astype(np.float64)
     c10 = float(solver.ab_state.get_physical("C_1_0"))
-    probes = []
+    probes, chis, shifts = [], [], []
     try:
-        with torch.no_grad():
-            for value in axis:
+        for value in axis:
+            with torch.no_grad():
                 solver.ab_state.set_physical("C_1_0", float(value))
-                probes.append(tensor_to_complex(
-                    solver.get_probe(frame=cfg.output_frame, upscale=cfg.upscale)))
+            optics = optics_diagnostics(solver, cfg.output_frame, cfg.upscale)
+            probes.append(optics["probe_complex"])
+            chis.append(optics["chi"])
+            shifts.append(optics["shifts_yx"])
     finally:
         with torch.no_grad():
             solver.ab_state.set_physical("C_1_0", c10)
     return {"stack": stack, "stack_c10": axis, "probe_stack": np.stack(probes),
+            "chi_stack": np.stack(chis), "shifts_stack": np.stack(shifts),
             "stack_step": float(step)}
 
 

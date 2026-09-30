@@ -154,6 +154,12 @@ def test_depth_stack_and_detector_frame_on_real_data(qtbot, tmp_path):
     np.testing.assert_allclose(stack["stack"][2], flat["image"], rtol=1e-4,
                                atol=1e-5 * np.abs(flat["image"]).max())
     np.testing.assert_allclose(stack["probe_stack"][2], flat["probe_complex"], atol=1e-6)
+    np.testing.assert_allclose(stack["chi_stack"][2], flat["chi"], atol=1e-4)
+    np.testing.assert_allclose(stack["shifts_stack"][2], flat["shifts_yx"], atol=1e-4)
+    # χ changes with C10 (defocus), so do the shifts: longer away from focus
+    assert not np.allclose(stack["chi_stack"][0], stack["chi_stack"][4], equal_nan=True)
+    lengths = np.hypot(*np.moveaxis(stack["shifts_stack"], -1, 0)).max(axis=1)
+    assert lengths[4] > lengths[2]
     assert dash.depth_mode == "3D" and dash.stack_is_current()
     assert len(dash.history) == 1  # the stack added no history row
 

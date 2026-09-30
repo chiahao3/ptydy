@@ -157,9 +157,12 @@ class QuiverView(QtWidgets.QWidget):
         self.footer.setVisible(on)
 
     def set_data(self, rows, cols, vectors_yx, mask_shape, units: str = "Å",
-                 note: str = "", title: str | None = None) -> None:
+                 note: str = "", title: str | None = None,
+                 longest: float | None = None) -> None:
         """``vectors_yx[i]`` (in ``units``) belongs to detector pixel ``(rows[i],
-        cols[i])``; ``note`` goes into the caption (e.g. the axes of the vectors)."""
+        cols[i])``; ``note`` goes into the caption (e.g. the axes of the vectors).
+        ``longest``: the length drawn one grid step long (default: the longest vector
+        here), e.g. the longest over a stack so every slice has the same scale."""
         if title is not None:
             self.title.setText(title)
         rows, cols = np.asarray(rows), np.asarray(cols)
@@ -169,7 +172,7 @@ class QuiverView(QtWidgets.QWidget):
             return
         refit = self._data is None or self._data["shape"] != tuple(mask_shape)
         self._data = {"rows": rows, "cols": cols, "v": v, "shape": tuple(mask_shape),
-                      "units": units, "note": note}
+                      "units": units, "note": note, "longest": longest}
         mask = np.zeros(mask_shape, np.float32)
         mask[rows, cols] = 1.0
         self.aperture.setImage(mask, levels=(0, 1))
@@ -189,8 +192,9 @@ class QuiverView(QtWidgets.QWidget):
         k = self._step()
         keep = (rows % k == 0) & (cols % k == 0)
         r, c, vy, vx = rows[keep] + 0.5, cols[keep] + 0.5, v[keep, 0], v[keep, 1]
-        longest = float(np.hypot(v[:, 0], v[:, 1]).max())
-        # the longest arrow spans one grid step at length × 1
+        here = float(np.hypot(v[:, 0], v[:, 1]).max())
+        longest = d["longest"] if d["longest"] else here
+        # the longest arrow (here, or over the stack) spans one grid step at length × 1
         scale = 0.9 * k * self.length_spin.value() / longest if longest > 0 else 0.0
         bases = np.column_stack([c, r])
         tips = np.column_stack([c + scale * vx, r + scale * vy])
@@ -209,7 +213,8 @@ class QuiverView(QtWidgets.QWidget):
         self.bases.setData(c, r)
         per = "every bright-field pixel" if k == 1 else f"one arrow per {k} × {k} pixels"
         note = f"; {d['note']}" if d["note"] else ""
-        self.caption.setText(f"Longest = {longest:.3g} {d['units']}{note}; {per}; "
+        scope = f" (stack: {longest:.3g})" if d["longest"] else ""
+        self.caption.setText(f"Longest = {here:.3g} {d['units']}{scope}{note}; {per}; "
                              f"length × {scale:.3g} px per {d['units']}")
 
     def fit(self) -> None:
@@ -308,10 +313,13 @@ class OrthoView(ImagePane):
 
     def set_stack(self, stack: np.ndarray, step: float, pixel_size: float,
                   units: str = "A") -> None:
-        """``stack`` (Nz, Ny, Nx), real; slices ``step`` apart, pixels ``pixel_size``
-        apart (same unit). Depth is drawn to scale unless that would make the sections
-        thinner than a quarter or taller than the full image."""
-        stack = np.asarray(stack, dtype=np.float32)
+        """``stack`` (Nz, Ny, Nx), real or complex (hue = phase, one magnitude range);
+        slices ``step`` apart, pixels ``pixel_size`` apart (same unit). Depth is drawn to
+        scale unless that would make the sections thinner than a quarter or taller than
+        the full image."""
+        stack = np.asarray(stack)
+        stack = stack.astype(np.complex64 if np.iscomplexobj(stack) else np.float32,
+                             copy=False)
         nz, ny, nx = stack.shape
         first = self.stack is None or self.stack.shape != stack.shape
         self.stack = stack
@@ -352,14 +360,21 @@ class OrthoView(ImagePane):
         if self.stack is None or self.image_item.image is None:
             return
         y, x = self.point()
-        self.img_xz.setImage(self._shown(self.stack[:, y, :]), autoLevels=False,
-                             levels=self.levels, rect=self.rect_xz)
-        self.img_yz.setImage(self._shown(self.stack[:, :, x]).T, autoLevels=False,
-                             levels=self.levels, rect=self.rect_yz)
+        xz, yz = self.stack[:, y, :], self.stack[:, :, x].T
+        if np.iscomplexobj(self.stack):
+            self.img_xz.setImage(self._complex_rgb(xz), autoLevels=False, levels=(0, 1),
+                                 rect=self.rect_xz)
+            self.img_yz.setImage(self._complex_rgb(yz), autoLevels=False, levels=(0, 1),
+                                 rect=self.rect_yz)
+            return
+        self.img_xz.setImage(self._shown(xz), autoLevels=False, levels=self.levels,
+                             rect=self.rect_xz)
+        self.img_yz.setImage(self._shown(yz), autoLevels=False, levels=self.levels,
+                             rect=self.rect_yz)
         self._sync_sections()
 
     def _sync_sections(self) -> None:
-        if self.stack is None or self.image_item.image is None:
+        if self.stack is None or self.image_item.image is None or np.iscomplexobj(self.stack):
             return
         for img in (self.img_xz, self.img_yz):
             img.setLookupTable(self.image_item.lut)

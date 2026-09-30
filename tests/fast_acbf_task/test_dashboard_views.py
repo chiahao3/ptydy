@@ -27,9 +27,14 @@ def _result(cfg, command="manual", **extra):
 
 def _stack_result(cfg, n=5):
     rng = np.random.default_rng(1)
-    return {**_result(cfg, "depth_stack"), "stack": rng.random((n, 12, 20)).astype(np.float32),
-            "stack_c10": 50.0 + 20.0 * (np.arange(n) - n // 2),
-            "probe_stack": (rng.random((n, 16, 16)) + 0j).astype(np.complex64),
+    base = _result(cfg, "depth_stack")
+    defocus = np.arange(n) - n // 2  # χ and the shifts grow away from the centre slice
+    return {**base, "stack": rng.random((n, 12, 20)).astype(np.float32),
+            "stack_c10": 50.0 + 20.0 * defocus,
+            "probe_stack": (rng.random((n, 16, 16)) + 1j * rng.random((n, 16, 16))
+                            ).astype(np.complex64),
+            "chi_stack": np.stack([base["chi"] * (1 + d) for d in defocus]),
+            "shifts_stack": np.stack([base["shifts_yx"] * (1 + abs(d)) for d in defocus]),
             "stack_step": 20.0}
 
 
@@ -154,6 +159,7 @@ def test_stack_levels_ignore_a_degenerate_slice():
     stack[8, ::2, ::2] = 1.0  # zero-insert upscaling at C10 = 0: 3/4 of the slice empty
     lo, hi = stack_levels(stack)
     assert 0.96 < lo < hi < 1.0
+    assert lo < 0.972 and hi > 0.988  # the percentiles of all other slices together
 
 
 def test_ortho_sections_are_drawn_where_their_axes_say(qtbot):
@@ -199,14 +205,15 @@ def test_ortho_view_has_pane_controls_and_draggable_handles(qtbot):
     assert v.point() == (5, 30) and v.z == 2 and zs == [6, 2]
 
 
-def test_chi_is_cyclic_by_default_and_side_views_keep_their_colour_maps(dash):
-    from ptydy.gui.widgets.image_pane import CYCLIC
+def test_chi_is_gray_mod_2pi_by_default_and_side_views_keep_their_colour_maps(dash):
+    from ptydy.gui.widgets.image_pane import CYCLIC, GRAY_2PI
 
     dash.set_result(_result(dash.config))
     assert dash.side_pane.cmap == "gray"
     dash.set_side_view("chi")
-    assert dash.side_pane.cmap == CYCLIC
+    assert dash.side_pane.cmap == GRAY_2PI
     assert dash.side_pane.image_item.getLevels() == pytest.approx((0, 2 * np.pi))
+    assert dash.side_pane.cmap_combo.findData(CYCLIC) >= 0  # the coloured one is offered
     assert "aperture plane" in dash.side_pane.title.text()
     dash.side_pane.set_colormap("viridis")
     dash.set_side_view("probe_amp")
@@ -317,3 +324,78 @@ def test_shift_axes_on_the_detector_grid_follow_grad_chi():
                 np.testing.assert_allclose(grid, expected, atol=2e-3 * np.abs(expected).max())
     finally:
         logging.disable(logging.NOTSET)
+
+
+def test_mode_label_lines_up_with_the_other_rows(dash):
+    def first_label(layout):
+        return next(layout.itemAt(i).widget() for i in range(layout.count())
+                    if layout.itemAt(i).widget() is not None)
+
+    mode = first_label(dash.top_row)
+    assert mode.text() == "Mode"
+    show = first_label(dash.side_buttons.parentWidget().layout().itemAt(1).layout())
+    assert mode.width() == show.width() == mode.minimumWidth()
+
+
+def test_side_views_follow_the_slice_with_one_scale(dash):
+    dash.set_result(_result(dash.config))
+    stack = _stack_result(dash.config)
+    dash.set_result(stack)
+    dash.set_side_view("chi")
+    dash.set_slice(4)
+    np.testing.assert_allclose(dash.side_pane.raw[2:6, 2:6], stack["chi_stack"][4][2:6, 2:6])
+    assert "slice 4" in dash.side_pane.title.text()
+
+    dash.set_side_view("shifts")
+    seg4 = dash.quiver.segments.copy()
+    np.testing.assert_allclose(dash.quiver._data["v"], stack["shifts_stack"][4])
+    dash.set_slice(2)  # in focus: the same vectors / 3, drawn at the same scale
+    seg2 = dash.quiver.segments
+    np.testing.assert_allclose(seg2[1::2] - seg2[0::2], (seg4[1::2] - seg4[0::2]) / 3)
+    assert "stack:" in dash.quiver.caption.text()
+
+    dash.set_side_view("grad_chi")
+    g2 = dash.quiver.segments.copy()
+    dash.set_slice(4)
+    g4 = dash.quiver.segments
+    np.testing.assert_allclose(g4[1::2] - g4[0::2], 3 * (g2[1::2] - g2[0::2]))
+
+
+def test_bc_range_label_and_stack_range_does_not_clip_the_contrasty_slices(dash):
+    row = dash.recon_pane._rows[dash.range_buttons["recon"]]
+    assert row.layout().itemAt(0).widget().text() == "B/C Range"
+    dash.set_result(_result(dash.config))
+    stack = _stack_result(dash.config)
+    rng = np.random.default_rng(7)
+    # contrast grows away from focus (as in a real defocus series)
+    stack["stack"] = np.stack([1 + (0.1 + abs(d)) * rng.normal(size=(12, 20))
+                               for d in range(-2, 3)]).astype(np.float32)
+    dash.set_result(stack)
+    lo, hi = dash.recon_pane.image_item.getLevels()
+    widest = stack["stack"][0]
+    # the stack range reaches (nearly) the contrasty slices' own percentiles; the old
+    # median of per-slice ranges clipped them to the middle slice's
+    assert hi > np.percentile(widest, 95) and lo < np.percentile(widest, 5)
+    dash.set_slice(0)
+    assert dash.recon_pane.image_item.getLevels() == pytest.approx((lo, hi))
+
+
+def test_ortho_view_follows_the_probe_view(dash):
+    dash.set_result(_result(dash.config))
+    stack = _stack_result(dash.config)
+    dash.set_result(stack)
+    dash.ortho_btn.setChecked(True)
+    assert dash.side_stack.currentWidget() is dash.side_ortho
+    np.testing.assert_allclose(dash.side_ortho.stack, np.abs(stack["probe_stack"]), rtol=1e-6)
+    dash.side_buttons.buttons["probe_int"].click()
+    assert dash.side_stack.currentWidget() is dash.side_ortho
+    np.testing.assert_allclose(dash.side_ortho.stack, np.abs(stack["probe_stack"]) ** 2,
+                               rtol=1e-5)
+    assert dash.side_ortho.title.text() == "Probe |ψ|²"
+    dash.side_buttons.buttons["probe_complex"].click()
+    assert np.iscomplexobj(dash.side_ortho.stack)
+    assert dash.side_ortho.img_xz.image.shape[-1] == 3  # hue = phase in the sections too
+    dash.set_slice(1)
+    assert dash.side_ortho.z == 1
+    dash.side_buttons.buttons["chi"].click()  # χ has no ortho view: the slice image
+    assert dash.side_stack.currentWidget() is dash.side_pane
