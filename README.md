@@ -2,9 +2,9 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development (0.0.2).** The data viewer and fast-acbf apps work; the other
-> planned apps do not exist yet. The `ptydy` package on PyPI is still an empty
-> placeholder; install from source.
+> **Status: early development (0.0.3).** The data viewer and fast-acbf apps work; the other
+> planned apps do not exist yet. Expect the interface to change between releases;
+> installing from source is recommended while it does.
 
 Ptydy is a desktop program that brings the [PtyRAD](https://github.com/chiahao3/ptyrad)
 ecosystem together in one place, so the steps of a ptychography workflow share their
@@ -33,7 +33,10 @@ appear in the ribbon under the main menu.
   RosettaSciIO. Large files are memory-mapped when they don't fit in RAM.
 - **fast-acbf:** GPU tcBF / acBF reconstruction. The everyday steps (tcBF, acBF, orientation,
   defocus search, C10) are in the data viewer's ribbon; the fast-acbf app has the
-  dashboard with previews, per-aberration values and automated refinement.
+  dashboard: per-aberration values, automated refinement with a restorable history, the
+  reconstruction next to the probe (|ψ|, |ψ|², complex), the aberration surface χ, ∇χ and
+  the vBF image shifts as arrows, and 3D depth stacks over defocus with an orthogonal
+  view.
 
 ## Installation (from source)
 

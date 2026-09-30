@@ -18,12 +18,12 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 3, 2026-09-30; last release v0.0.2)
+## 1. Start here (state at the end of session 3, 2026-09-30; last release v0.0.3)
 
 | item | state |
 |------|-------|
-| version | **`0.0.2`** (tag `v0.0.2`, local; not published to PyPI, no GitHub release yet). `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (`main` and `dev` fast-forwarded to it = `v0.0.2`); **`feat/acbf-dashboard`** = session 3 (fast-acbf dashboard), from `dev`, **not merged**; **`feat/acbf-dashboard-feedback`** = the user's feedback on it (from `feat/acbf-dashboard`, not merged). Nothing since session 1 is pushed |
+| version | **`0.0.3`** (tag `v0.0.3`, GitHub release → PyPI). `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
 | tests | 380 pass in ~40–80 s (63 ptydy + 317 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
@@ -325,7 +325,8 @@ scale bar, draggable round handles); one display range per stack by default with
 per-pane *Range* opt-out. Start-up latency noted as §3 #0. Second round: Mode label
 width, Gray 2π default for χ, χ / ∇χ / shifts per slice (the worker's stack returns
 them) with one arrow scale, *B/C Range* with pooled stack percentiles (the median
-clipped contrasty slices), ortho view for |ψ|² and ψ. Offscreen screenshots on the
+clipped contrasty slices), ortho view for |ψ|² and ψ. Released as **0.0.3** (tag `v0.0.3`, GitHub release, PyPI);
+`main`, `dev` and `feat/acbf-dashboard` fast-forwarded to it. Offscreen screenshots on the
 demo dataset (flipud, 15° rotation, astigmatism).
 
 ---
