@@ -495,3 +495,21 @@ def test_gray_2pi_and_complex_stack_levels(pane):
     pane.set_level_stack(None)
     pane.set_image(stack[0])
     assert dim < 0.5 < pane.image_item.image.max()  # one magnitude range for the stack
+
+
+def test_window_build_does_not_import_matplotlib():
+    """pyqtgraph's histogram menu imported matplotlib.pyplot (seconds at start-up); the
+    "Others" maps are still listed when that submenu opens."""
+    import subprocess
+    import sys
+
+    code = ("import sys; from PySide6 import QtWidgets; app = QtWidgets.QApplication([]);"
+            "from ptydy.gui.main_window import MainWindow; MainWindow(load_plugins_=False);"
+            "assert 'matplotlib.pyplot' not in sys.modules, 'pyplot imported';"
+            "from pyqtgraph.widgets.ColorMapMenu import find_mpl_leftovers as f;"
+            "import importlib.util as u;"
+            "names = list(f());"
+            "assert not u.find_spec('matplotlib') or (names and all(isinstance(n, str) for n in names))")
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
+    run = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr[-2000:]
