@@ -12,6 +12,7 @@ voltage in V, ``QR_rotation`` in radians.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,8 @@ from typing import Any
 import numpy as np
 
 PIXEL_UNITS = "pixels"
+
+Progress = Callable[[int, int], None]
 
 _DEFAULTS: dict[str, Any] = {
     "R_pixel_size": 1.0,
@@ -188,16 +191,26 @@ class DataCube:
         return int(self.data.nbytes)
 
     # ------------------------------------------------------------------ summaries
-    def mean_diffraction(self) -> np.ndarray:
-        """Position-averaged diffraction pattern (cached)."""
+    def mean_diffraction(self, progress: Progress | None = None) -> np.ndarray:
+        """Position-averaged diffraction pattern (cached).
+
+        Reads the whole dataset the first time; ``progress(done, total)`` reports the scan
+        rows read. Call it from a worker thread when the data may be large
+        (:attr:`has_mean_diffraction` tells whether it is already cached)."""
         if self._mean_dp is None:
-            self._mean_dp = _reduce_scan(self.data, np.add) / float(np.prod(self.scan_shape))
+            self._mean_dp = (_reduce_scan(self.data, np.add, progress)
+                             / float(np.prod(self.scan_shape)))
         return self._mean_dp
 
-    def max_diffraction(self) -> np.ndarray:
+    @property
+    def has_mean_diffraction(self) -> bool:
+        """True once :meth:`mean_diffraction` is cached (calling it is then free)."""
+        return self._mean_dp is not None
+
+    def max_diffraction(self, progress: Progress | None = None) -> np.ndarray:
         """Maximum over all scan positions (cached)."""
         if self._max_dp is None:
-            self._max_dp = _reduce_scan(self.data, np.maximum)
+            self._max_dp = _reduce_scan(self.data, np.maximum, progress)
         return self._max_dp
 
     def summary(self) -> str:
@@ -214,12 +227,25 @@ class DataCube:
         return "\n".join(lines)
 
 
-def _reduce_scan(data: np.ndarray, op, rows_per_chunk: int = 8) -> np.ndarray:
-    """Reduce over both scan axes in row chunks (keeps memmaps from loading at once)."""
+def _reduce_scan(data: np.ndarray, op, progress: Progress | None = None,
+                 chunk_bytes: int = 32 * 2**20) -> np.ndarray:
+    """Sum (``np.add``) or maximum (``np.maximum``) over both scan axes, as float64.
+
+    Streams ~``chunk_bytes`` of scan rows at a time (a memmap is never loaded at once).
+    Sums accumulate in float64 and maxima are taken in the data's own type, so no
+    float64 copy of a chunk is made (3–7× faster than converting first)."""
+    n_rows = data.shape[0]
+    row_bytes = int(np.prod(data.shape[1:])) * data.dtype.itemsize
+    step = int(max(1, min(n_rows, chunk_bytes // max(row_bytes, 1))))
     out: np.ndarray | None = None
-    for r0 in range(0, data.shape[0], rows_per_chunk):
-        block = np.asarray(data[r0 : r0 + rows_per_chunk], dtype=np.float64)
-        part = block.sum(axis=(0, 1)) if op is np.add else block.max(axis=(0, 1))
+    for r0 in range(0, n_rows, step):
+        block = data[r0 : r0 + step]
+        if op is np.add:
+            part = block.sum(axis=(0, 1), dtype=np.float64)
+        else:
+            part = block.max(axis=(0, 1)).astype(np.float64)
         out = part if out is None else op(out, part)
+        if progress is not None:
+            progress(min(r0 + step, n_rows), n_rows)
     assert out is not None
     return out

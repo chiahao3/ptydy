@@ -190,9 +190,11 @@ def virtual_image(data: np.ndarray, info: DetectorInfo, progress: Progress | Non
 
     if info["shape"] is DetectorShape.RECTANGLE and not mode.is_com:
         rs, cs = clip_rectangle(g, det_shape)
-        reduce = np.sum if mode is DetectorMode.INTEGRATING else np.max
-        return _map_rows(data, lambda b: reduce(np.asarray(b[:, :, rs, cs], np.float64),
-                                                 axis=(2, 3)), progress)
+        if mode is DetectorMode.INTEGRATING:
+            return _map_rows(data, lambda b: b[:, :, rs, cs].sum(axis=(2, 3), dtype=np.float64),
+                             progress)
+        return _map_rows(data, lambda b: b[:, :, rs, cs].max(axis=(2, 3)).astype(np.float64),
+                         progress)
 
     mask = detector_mask(info, det_shape)
     if not mask.any():
@@ -205,8 +207,10 @@ def virtual_image(data: np.ndarray, info: DetectorInfo, progress: Progress | Non
         sub = mask[rs, cs]
 
         def block_max(b):
-            v = np.asarray(b[:, :, rs, cs], np.float64)
-            return np.where(sub, v, -np.inf).max(axis=(2, 3))
+            v = np.asarray(b[:, :, rs, cs])
+            if v.dtype.kind != "f":  # integers cannot hold -inf
+                v = v.astype(np.float64)
+            return np.where(sub, v, -np.inf).max(axis=(2, 3)).astype(np.float64)
 
         return _map_rows(data, block_max, progress)
 
@@ -311,8 +315,8 @@ def virtual_diffraction(data: np.ndarray, info: DetectorInfo) -> np.ndarray:
         return np.asarray(data[r, c], dtype=np.float64)
     if info["shape"] is DetectorShape.RECTANGLE:
         rs, cs = clip_rectangle(g, scan_shape)
-        block = np.asarray(data[rs, cs], dtype=np.float64)
+        block = data[rs, cs]  # no float64 copy: a whole-scan rectangle would double the data
         if info["mode"] is DetectorMode.MAXIMUM:
-            return block.max(axis=(0, 1))
-        return block.sum(axis=(0, 1))
+            return np.asarray(block.max(axis=(0, 1)), dtype=np.float64)
+        return block.sum(axis=(0, 1), dtype=np.float64)
     raise ValueError(f"Scan-plane selections are points or rectangles, not {info['shape']}")
