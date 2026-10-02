@@ -160,3 +160,53 @@ def test_optics_diagnostics_pixel_sizes_and_chi_mask():
     assert d["probe_pixel_size"] == 1.0  # 1 / (2 px * 0.5 1/A)
     assert np.isnan(d["chi"][0, 0]) and d["chi"][1, 1] == 3.0  # NaN outside the BF disk
     assert list(zip(d["bf_rows"], d["bf_cols"], strict=True)) == [(0, 1), (1, 0), (1, 1)]
+
+
+class _PreparableSolver:
+    """Records what the runner does to a cached solver."""
+
+    def __init__(self):
+        self.prepared = []
+        self.ab_state = _EmptyAberrationState()
+
+    def set_flips(self, *flags):
+        pass
+
+    def set_rotation_deg(self, value):
+        pass
+
+    def clear_basis_cache(self):
+        pass
+
+    def prepare_vbf(self, **kwargs):
+        self.prepared.append(kwargs)
+
+
+def test_upscale_change_reuses_the_cached_solver(monkeypatch):
+    """Upscale, its method and the padding re-grid the cached solver (prepare_vbf); only
+    settings in the signature rebuild it, and only a build converts the data."""
+    from ptydy.plugins.fast_acbf import worker as worker_module
+
+    built = []
+
+    def build(cfg, data, device):
+        built.append(data.dtype)
+        return _PreparableSolver()
+
+    monkeypatch.setattr(worker_module, "build_solver", build)
+    state = FastAcbfJobState()
+    calibrated = dict(max_alpha_mrad=20.0, scan_step_angstrom=1.0, dk_inv_angstrom=0.01,
+                      wavelength_angstrom=0.025, device="cpu")
+    data = np.zeros((2, 2, 4, 4), dtype=np.uint16)
+
+    def solver_for(**settings):
+        runner = FastAcbfRunner(job=AutoTuneJob(), data=data, state=state,
+                                config=FastAcbfConfig(**calibrated, **settings))
+        return runner._get_solver()
+
+    first = solver_for(upscale=1.0)
+    again = solver_for(upscale=2.0, upscale_method="zero_insert", pad_width=3)
+    assert again is first and built == [np.float32]
+    assert first.prepared[-1] == {"upscale": 2.0, "upscale_method": "zero_insert",
+                                  "pad_width": 3}
+    assert solver_for(upscale=2.0, max_order=3) is not first and len(built) == 2

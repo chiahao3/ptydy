@@ -260,6 +260,9 @@ def test_fast_acbf_060_preparation_signature_and_pad_normalization():
     assert changed.normalized_pad_width() == 3
     assert changed.output_pixel_size_angstrom() == 0.5
     assert base.solver_signature(data) != changed.solver_signature(data)
+    # the offline worker re-grids a cached solver instead (prepare_vbf)
+    assert base.solver_signature(data, preparation=False) == \
+        changed.solver_signature(data, preparation=False)
 
 
 def test_zero_insert_requires_integer_upscale():

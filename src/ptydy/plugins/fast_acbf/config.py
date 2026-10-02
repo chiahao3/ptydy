@@ -238,8 +238,13 @@ class FastAcbfConfig:
             "rotation_deg": float(self.rotation_deg),
         }
 
-    def solver_signature(self, datacube_data) -> tuple:
-        return (
+    def solver_signature(self, datacube_data, *, preparation: bool = True) -> tuple:
+        """Settings that need a new ``BFSolver`` when they change.
+
+        ``preparation=False`` leaves out upscale, its method and the padding: the offline
+        worker switches those on a cached solver with ``BFSolver.prepare_vbf``, which keeps
+        the dataset and its bright-field pixels (Live View still rebuilds)."""
+        signature = (
             tuple(getattr(datacube_data, "shape", ())),
             str(getattr(datacube_data, "dtype", "")),
             round(float(self.max_alpha_mrad), 9),
@@ -251,10 +256,11 @@ class FastAcbfConfig:
             str(self.pipeline),
             str(self.basis_mode),
             round(float(self.eps), 12),
-            self.normalized_pad_width(),
-            round(float(self.upscale), 12),
-            str(self.upscale_method),
         )
+        if not preparation:
+            return signature
+        return signature + (self.normalized_pad_width(), round(float(self.upscale), 12),
+                            str(self.upscale_method))
 
     def normalized_pad_width(self) -> int | None:
         if self.pad_width is None:

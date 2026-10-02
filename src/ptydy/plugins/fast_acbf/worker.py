@@ -118,18 +118,24 @@ class FastAcbfRunner(QThread):
         runtime_device = choose_device(cfg.device)
         signature_cfg = cfg.copy()
         signature_cfg.device = runtime_device
-        data = np.ascontiguousarray(np.asarray(self.data, dtype=np.float32))
-        signature = signature_cfg.solver_signature(self.data)
+        signature = signature_cfg.solver_signature(self.data, preparation=False)
 
         solver = self.state.solver
         if solver is None or self.state.signature != signature:
             self.message.emit(f"Building fast-acbf solver on {runtime_device}...")
+            # a full float32 copy unless the data already are one in RAM (a memmap or
+            # integer data are read in full here), so only when building
+            data = np.ascontiguousarray(np.asarray(self.data, dtype=np.float32))
             solver = build_solver(cfg, data, runtime_device)
             self.state.solver = solver
             self.state.signature = signature
         else:
             self.message.emit("Reusing cached fast-acbf solver...")
             apply_config_to_solver(solver, cfg)
+            prepare = getattr(solver, "prepare_vbf", None)
+            if prepare is not None:  # upscale / padding: re-grid the vBF images, no rebuild
+                prepare(upscale=float(cfg.upscale), upscale_method=str(cfg.upscale_method),
+                        pad_width=cfg.normalized_pad_width())
         return solver
 
     def _reconstruct(self, solver, mode: str) -> np.ndarray:
