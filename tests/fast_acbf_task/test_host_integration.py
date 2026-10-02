@@ -75,15 +75,16 @@ def test_open_and_close_dataset_reset_the_task(shell, qtbot):
 
 def test_opening_a_dataset_does_not_import_torch(shell, monkeypatch):
     """The reset on a new dataset runs on the GUI thread; a first `import torch` there froze
-    the window for seconds."""
+    the window for seconds (the warm-up imports it in a background thread instead)."""
     import builtins
+    import threading
 
     from ptydy.testing import disk_datacube
 
     imported, real_import = [], builtins.__import__
 
     def spy(name, *args, **kwargs):  # an `import torch` statement, even if already loaded
-        if name.split(".")[0] == "torch":
+        if name.split(".")[0] == "torch" and threading.current_thread() is threading.main_thread():
             imported.append(name)
         return real_import(name, *args, **kwargs)
 
@@ -170,3 +171,61 @@ def test_history_outlives_the_dashboard_and_restores(shell):
     assert plugin.config.aberrations == {"C10": -42.0} and plugin.config.rotation_deg == 7.0
     assert isinstance(runs[-1], PreviewJob) and plugin._pending_label == "Restored #1"
     assert plugin.ribbon.c10_spin.value() == -42.0
+
+
+def test_mean_pattern_is_computed_off_the_gui_thread(shell, qtbot, monkeypatch):
+    """Without a circle detector the BF disk comes from the mean pattern: a worker thread
+    computes it, and the dashboard is built when it is ready."""
+    import threading
+
+    from ptydy.testing import disk_datacube
+
+    plugin = _plugin(shell)
+    dc = disk_datacube()[0]
+    shell.viewer.set_datacube(dc)
+    threads, mean = [], dc.mean_diffraction
+
+    def recording(*args, **kwargs):
+        if not dc.has_mean_diffraction:  # computed here, not read from the cache
+            threads.append(threading.current_thread())
+        return mean(*args, **kwargs)
+
+    monkeypatch.setattr(dc, "mean_diffraction", recording)
+    assert plugin.ensure_dashboard() is None
+    assert "Averaging" in plugin.app.placeholder.text()
+    assert not plugin.ribbon.tcbf_button.isEnabled()  # no run before the average
+    qtbot.waitUntil(lambda: plugin.dashboard is not None, timeout=10000)
+    assert len(threads) == 1 and threads[0] is not threading.main_thread()
+    assert plugin.ribbon.tcbf_button.isEnabled()
+    assert plugin.ensure_dashboard() is plugin.dashboard  # cached from now on
+
+
+def test_controls_come_back_after_a_dataset_change_during_a_run(shell):
+    from ptydy.testing import disk_datacube
+
+    plugin = _plugin(shell)
+    generation = plugin._dataset_generation
+    plugin._set_actions_enabled(False)  # as while a run is going on
+    shell.viewer.set_datacube(disk_datacube()[0])
+    plugin._job_runner_finished(generation)  # the old run ends after the change
+    assert plugin.ribbon.tcbf_button.isEnabled()
+
+
+def test_torch_and_fast_acbf_warm_up_in_the_background(shell, qtbot, monkeypatch):
+    import threading
+
+    from ptydy.plugins.fast_acbf import plugin as plugin_module
+    from ptydy.testing import disk_datacube
+
+    calls = []
+    monkeypatch.delenv("PTYDY_NO_PRELOAD")
+    monkeypatch.setattr(plugin_module, "warm_up",
+                        lambda cuda: calls.append((cuda, threading.current_thread())))
+    plugin = _plugin(shell)
+    qtbot.waitUntil(lambda: len(calls) == 1, timeout=plugin_module.WARM_UP_DELAY_MS + 5000)
+    shell.viewer.set_datacube(disk_datacube()[0])  # a run is likely: the CUDA context too
+    qtbot.waitUntil(lambda: len(calls) == 2, timeout=5000)
+    shell.viewer.set_datacube(disk_datacube()[0])
+    qtbot.wait(50)
+    assert [cuda for cuda, _ in calls] == [False, plugin.config.device in ("auto", "cuda")]
+    assert all(t is not threading.main_thread() for _, t in calls)

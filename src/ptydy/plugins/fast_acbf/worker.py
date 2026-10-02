@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import traceback
 from typing import Any
 
@@ -18,6 +19,20 @@ from .utils import (
     tensor_to_complex,
     tensor_to_numpy,
 )
+
+
+def warm_up(cuda: bool = False) -> None:
+    """Import torch and fast-acbf, and with ``cuda`` create the CUDA context, so the first
+    run does not wait for them (seconds on a slow machine). Safe in any thread; a run
+    that starts meanwhile waits for the imports instead of repeating them."""
+    import fast_acbf.optimization.refinement  # noqa: F401  (scipy.optimize)
+    import fast_acbf.solver  # noqa: F401  (torchvision, ptyrad)
+    import skimage.filters  # noqa: F401  (the BF-disk detection, on the GUI thread)
+    import skimage.measure  # noqa: F401
+    import torch
+
+    if cuda and torch.cuda.is_available():
+        torch.zeros(1, device="cuda")
 
 
 def optics_diagnostics(solver, frame: str, upscale: float) -> dict:
@@ -115,6 +130,8 @@ class FastAcbfRunner(QThread):
 
     def _get_solver(self):
         cfg = self.config
+        if "fast_acbf.solver" not in sys.modules:
+            self.message.emit("Loading PyTorch and fast-acbf (first run)...")
         runtime_device = choose_device(cfg.device)
         signature_cfg = cfg.copy()
         signature_cfg.device = runtime_device

@@ -1,8 +1,11 @@
+import os
 from pathlib import Path
 
 import pytest
 
 from ptydy.testing import disk_datacube
+
+os.environ.setdefault("PTYDY_NO_PRELOAD", "1")  # no background torch / CUDA warm-up in tests
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 """The folder holding ptydy and its sibling projects (real test data lives there)."""

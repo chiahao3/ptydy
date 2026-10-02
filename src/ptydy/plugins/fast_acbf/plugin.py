@@ -16,8 +16,11 @@ is available only when the host can stream datacube updates
 from __future__ import annotations
 
 import gc
+import os
 import sys
+import threading
 import traceback
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -25,7 +28,10 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
 
+from ptydy.gui.workers import run_async
+
 from .calibration import (
+    infer_alpha_px_from_detector,
     is_calibration_unset,
     is_voltage_unset,
     resolved_wavelength_angstrom,
@@ -51,12 +57,16 @@ from .solver_job import (
     RefineDefocusJob,
     SimpleMenuReconstructJob,
 )
-from .worker import FastAcbfJobState, FastAcbfRunner
+from .worker import FastAcbfJobState, FastAcbfRunner, warm_up
 
 if TYPE_CHECKING:
     from ptydy.gui.viewer import DataViewer
 
     from .app import FastAcbfApp
+
+WARM_UP_DELAY_MS = 1500
+"""After start-up, import torch and fast-acbf in the background (``PTYDY_NO_PRELOAD=1``
+turns it off); the CUDA context follows once a dataset is open."""
 
 
 class FastAcbfPlugin(QWidget):
@@ -89,6 +99,9 @@ class FastAcbfPlugin(QWidget):
         """Refinement history of this dataset (label, config, metric), kept here so it
         outlives the dashboard and includes runs started from the viewer's ribbon."""
         self._pending_label: str | None = None
+        self._mean_dp_pending: tuple[object, list[Callable[[], None]]] | None = None
+        """(datacube, calls waiting for its mean pattern) while it is computed."""
+        self._warmed_up = 0  # 1: torch and fast-acbf imported, 2: and the CUDA context
 
         # Live View needs a host that streams datacube updates; the action is offered by
         # such a host (ptydy does not stream yet)
@@ -108,6 +121,23 @@ class FastAcbfPlugin(QWidget):
 
             self.app = FastAcbfApp(self)
             host.add_app(self.app)
+        QTimer.singleShot(WARM_UP_DELAY_MS, self, lambda: self._warm_up(cuda=False))
+
+    def _warm_up(self, cuda: bool) -> None:
+        """Start :func:`.worker.warm_up` in a background thread (once per level)."""
+        level = 2 if cuda else 1
+        if self._warmed_up >= level or os.environ.get("PTYDY_NO_PRELOAD"):
+            return
+        self._warmed_up = level
+        cuda = cuda and self.config.device in ("auto", "cuda")
+
+        def run() -> None:
+            try:
+                warm_up(cuda=cuda)
+            except Exception:  # the first run reports any problem
+                pass
+
+        threading.Thread(target=run, name="fast-acbf warm-up", daemon=True).start()
 
     def _connect_ribbon(self, ribbon: AcbfRibbonGroup) -> None:
         ribbon.tcbf_requested.connect(lambda: self._run_simple_menu("tcBF"))
@@ -144,8 +174,13 @@ class FastAcbfPlugin(QWidget):
         self._last_result = None
         self.history = []
         self._pending_label = None
+        if self._mean_dp_pending is not None:  # the old dataset's average is not needed
+            self._mean_dp_pending = None
+            self._set_actions_enabled(not self._runner_busy())
         self._reset_offline_ui()
         opened = getattr(self.host, "datacube", None) is not None
+        if opened:
+            self._warm_up(cuda=True)  # a run is likely now
         self._status("New datacube loaded; fast-acbf state reset." if opened
                      else "Dataset closed; fast-acbf state reset.")
 
@@ -310,7 +345,57 @@ class FastAcbfPlugin(QWidget):
             cfg.wavelength_angstrom = resolved_wavelength_angstrom(None)
         return cfg
 
+    def _wait_for_mean_diffraction(self, then: Callable[[], None]) -> bool:
+        """True if ``then`` has to wait for the dataset's mean diffraction pattern, which
+        is then computed in a worker thread (once per dataset) before ``then`` runs.
+
+        Without a circle detector, resolving the configuration finds the BF disk in the
+        mean pattern; computed on the GUI thread, that froze the window for a full read of
+        the dataset (seconds for a large or memory-mapped file)."""
+        dc = getattr(self.host, "datacube", None)
+        if (dc is None or getattr(dc, "has_mean_diffraction", True)
+                or getattr(dc, "_fast_acbf_auto_alpha_px", None) is not None
+                or infer_alpha_px_from_detector(self.host) is not None):
+            return False
+        if self._mean_dp_pending is not None and self._mean_dp_pending[0] is dc:
+            self._mean_dp_pending[1].append(then)
+            return True
+        self._mean_dp_pending = (dc, [then])
+        self._status("Averaging the diffraction patterns (once per dataset)...", 0)
+        self._set_actions_enabled(False)
+        self._host_busy(True)
+        run_async(dc.mean_diffraction,
+                  on_done=lambda _mean: self._mean_diffraction_done(dc),
+                  on_error=lambda trace: self._mean_diffraction_done(dc, trace),
+                  on_progress=getattr(self.host, "set_progress", None))
+        return True
+
+    def _mean_diffraction_done(self, dc, trace: str | None = None) -> None:
+        self._host_busy(False)
+        pending = self._mean_dp_pending
+        if pending is None or pending[0] is not dc:
+            return  # another dataset by now
+        self._mean_dp_pending = None
+        self._set_actions_enabled(not self._runner_busy())
+        if trace is not None:
+            self._status("Could not average the diffraction patterns.")
+            QMessageBox.critical(self.host, "fast-acbf", trace)
+            return
+        for then in pending[1]:
+            then()
+
+    def _host_busy(self, busy: bool) -> None:
+        """The host's busy bar (the status bar's progress), if it has one."""
+        method = getattr(self.host, "start_progress" if busy else "stop_progress", None)
+        if method is not None:
+            method()
+
+    def _runner_busy(self) -> bool:
+        return self.runner is not None and self.runner.isRunning()
+
     def _refresh_calibration_display(self) -> None:
+        if self._wait_for_mean_diffraction(self._refresh_calibration_display):
+            return
         refreshed = self._resolved_config()
         self.config.voltage_kv = refreshed.voltage_kv
         self.config.wavelength_angstrom = refreshed.wavelength_angstrom
@@ -341,8 +426,15 @@ class FastAcbfPlugin(QWidget):
         if datacube is not None:
             sync_config_to_datacube_calibration(datacube, config)
 
-    def ensure_dashboard(self) -> FastAcbfDashboard:
-        """Create the dashboard on first use (the fast-acbf app's page), or refresh it."""
+    def ensure_dashboard(self) -> FastAcbfDashboard | None:
+        """Create the dashboard on first use (the fast-acbf app's page), or refresh it.
+
+        ``None`` while the dataset's mean pattern is being computed; the dashboard is
+        built when it is ready (the app shows a message meanwhile)."""
+        if self._wait_for_mean_diffraction(self.ensure_dashboard):
+            if self.dashboard is None and self.app is not None:
+                self.app.show_waiting("Averaging the diffraction patterns of the dataset…")
+            return self.dashboard
         cfg = self._resolved_config()
         if self.dashboard is None:
             self.dashboard = FastAcbfDashboard(cfg)
@@ -364,12 +456,14 @@ class FastAcbfPlugin(QWidget):
 
     def launch_dashboard(self) -> None:
         """Switch to the fast-acbf app (or, without an app host, show the dashboard)."""
-        self.ensure_dashboard()
         if self.app is not None:
+            self.ensure_dashboard()
             self.host.show_app(self.app.app_id)
-        else:
+        elif self.ensure_dashboard() is not None:
             self.dashboard.show()
             self.dashboard.raise_()
+        else:
+            self._mean_dp_pending[1].append(self.launch_dashboard)
 
     def _dashboard_config_changed(self, config: FastAcbfConfig) -> None:
         self.config = config.copy()
@@ -476,6 +570,8 @@ class FastAcbfPlugin(QWidget):
         self._run(job)
 
     def launch_config(self) -> None:
+        if self._wait_for_mean_diffraction(self.launch_config):
+            return
         if self.dashboard is not None:
             self.config = self.dashboard.config.copy()
         dialog = ConfigurationDialog(self._resolved_config(), parent=self.host)
@@ -497,6 +593,8 @@ class FastAcbfPlugin(QWidget):
             self._status("fast-acbf configuration updated.")
 
     def launch_simple_menu_orientation(self) -> None:
+        if self._wait_for_mean_diffraction(self.launch_simple_menu_orientation):
+            return
         cfg = self._resolved_config()
         if self.simple_menu_orientation_dialog is None:
             self.simple_menu_orientation_dialog = SimpleMenuOrientationDialog(cfg, parent=self.host)
@@ -550,8 +648,10 @@ class FastAcbfPlugin(QWidget):
             pass
 
     def _release_cached_solver(self) -> None:
+        had_solver = self.job_state.solver is not None
         self.job_state = FastAcbfJobState()
-        self._collect_device_memory()
+        if had_solver:  # gc.collect() takes ~0.2 s once torch is loaded
+            self._collect_device_memory()
 
     def _run(self, job, *, dataset_generation: int | None = None) -> None:
         generation = (
@@ -566,6 +666,9 @@ class FastAcbfPlugin(QWidget):
             return
         if self.runner is not None and self.runner.isRunning():
             QMessageBox.information(self.host, "fast-acbf", "A fast-acbf job is already running.")
+            return
+        if self._wait_for_mean_diffraction(
+                lambda: self._run(job, dataset_generation=generation)):
             return
 
         config = self._prepare_config_for_run(self._resolved_config())
@@ -591,6 +694,7 @@ class FastAcbfPlugin(QWidget):
         self.runner.failed.connect(lambda trace: self._job_failed(trace, generation))
         self.runner.finished.connect(lambda: self._job_runner_finished(generation))
         self._set_actions_enabled(False)
+        self._host_busy(True)
         self._status("Starting fast-acbf...")
         self.runner.start()
 
@@ -655,8 +759,9 @@ class FastAcbfPlugin(QWidget):
         # self._status(f"{title} complete on {result.get('device', 'device')}.")
 
     def _job_runner_finished(self, dataset_generation: int) -> None:
-        if dataset_generation == self._dataset_generation:
-            self._set_actions_enabled(True)
+        self._host_busy(False)
+        # also after a dataset change during the run (the controls were left disabled)
+        self._set_actions_enabled(self._mean_dp_pending is None)
 
     def _job_failed(
         self,

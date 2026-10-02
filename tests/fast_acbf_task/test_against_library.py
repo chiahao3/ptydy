@@ -124,7 +124,9 @@ def test_depth_stack_and_detector_frame_on_real_data(qtbot, tmp_path):
     cal["voltage"] = 80e3
     win.viewer.set_calibration_changed()
     plugin = next(p for p in win.loaded_plugins if p.plugin_id == "ptydy.fast_acbf")
-    dash = plugin.ensure_dashboard()
+    plugin.ensure_dashboard()  # built once the mean pattern (BF disk) is computed
+    qtbot.waitUntil(lambda: plugin.dashboard is not None, timeout=60000)
+    dash = plugin.dashboard
     results = []
     plugin.runner_results = results
     original = plugin._job_finished

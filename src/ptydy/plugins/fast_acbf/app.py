@@ -42,6 +42,11 @@ class FastAcbfApp(PipelineApp):
             tip="Back to the data viewer (the results are shown there too)")
         self.panel_button = self.controls_button = None
 
+    def show_waiting(self, message: str) -> None:
+        """Text in place of the page until :meth:`set_page` (the dashboard is built on
+        first use, after the dataset's mean pattern)."""
+        self.placeholder.setText(message)
+
     def set_page(self, widget: QtWidgets.QWidget) -> None:
         """Show ``widget`` (the dashboard) as the page; its *Pipeline* (show / hide the
         left panel) and *Controls* (the views' footers) actions get chips under *View*."""
