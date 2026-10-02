@@ -2,7 +2,7 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development (0.0.3).** The data viewer and fast-acbf apps work; the other
+> **Status: early development (0.0.4).** The data viewer and fast-acbf apps work; the other
 > planned apps do not exist yet. Expect the interface to change between releases;
 > installing from source is recommended while it does.
 

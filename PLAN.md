@@ -18,17 +18,26 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 4, 2026-10-02; last release v0.0.3)
+## 1. Start here (state at the end of session 4, 2026-10-02; last release v0.0.4)
 
 | item | state |
 |------|-------|
-| version | **`0.0.3`** (tag `v0.0.3`, GitHub release → PyPI). `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`, not merged yet |
+| version | **`0.0.4`** (tag `v0.0.4`, local; not pushed or released on GitHub / PyPI yet). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only) |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
 | tests | 390 pass in ~40–80 s (67 ptydy + 323 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
+
+**Release routine (the user's standing preference).** When the user asks to "bump the
+version" (patch unless told otherwise), in one commit `Release X.Y.Z`: bump `__version__`
+in `src/ptydy/__init__.py` (with the date comment), move `CHANGELOG.md` `[Unreleased]` to
+`[X.Y.Z] - date`, update the version in `README.md`'s status line and in this PLAN (§1
+table, §8 session log); then tag the commit `vX.Y.Z` (annotated) and **fast-forward
+`main` and `dev`** to it (`git branch -f` / `git merge --ff-only`; never a merge commit;
+stop and ask if a fast-forward is impossible). Push branches and tags, and publish the
+GitHub release (→ PyPI, see RELEASING.md), only when the user asks.
 
 Commands:
 
@@ -384,6 +393,8 @@ controls re-enabled after a dataset change during a run, unreferenced helpers re
 Live View (`live_view/`, ~1 100 lines plus ~1 000 lines of tests and ~300 lines in
 `plugin.py`) is still unreachable in ptydy (§5); left in place. Engine-side suggestions
 went to §3 #0. Smoke test on the demo dataset gives the same C10 as before the branch.
+Released as **0.0.4** (tag `v0.0.4`, local); `main` and `dev` fast-forwarded to it. The
+user's release routine is now written down in §1.
 
 ---
 
