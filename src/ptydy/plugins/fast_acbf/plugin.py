@@ -16,6 +16,7 @@ is available only when the host can stream datacube updates
 from __future__ import annotations
 
 import gc
+import sys
 import traceback
 from typing import TYPE_CHECKING
 
@@ -536,10 +537,13 @@ class FastAcbfPlugin(QWidget):
             self.app.set_enabled(enabled)
 
     def _collect_device_memory(self) -> None:
+        # never the first `import torch`: this runs on the GUI thread whenever a dataset
+        # opens or closes, and importing torch takes seconds on a slow machine
+        torch = sys.modules.get("torch")
+        if torch is None:
+            return
         gc.collect()
         try:
-            import torch
-
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
         except Exception:

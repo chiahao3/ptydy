@@ -73,6 +73,27 @@ def test_open_and_close_dataset_reset_the_task(shell, qtbot):
     assert "closed" in shell.statusBar().currentMessage().lower()
 
 
+def test_opening_a_dataset_does_not_import_torch(shell, monkeypatch):
+    """The reset on a new dataset runs on the GUI thread; a first `import torch` there froze
+    the window for seconds."""
+    import builtins
+
+    from ptydy.testing import disk_datacube
+
+    imported, real_import = [], builtins.__import__
+
+    def spy(name, *args, **kwargs):  # an `import torch` statement, even if already loaded
+        if name.split(".")[0] == "torch":
+            imported.append(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", spy)
+    shell.viewer.set_datacube(disk_datacube()[0])
+    shell.viewer.close_datacube()
+    monkeypatch.undo()
+    assert imported == []
+
+
 def test_dashboard_opened_after_a_run_shows_that_result(shell):
     import numpy as np
 
