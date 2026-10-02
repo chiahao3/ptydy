@@ -201,6 +201,38 @@ def test_open_file_async_and_needs_selection(win, qtbot, tmp_path, monkeypatch):
     assert opened == [str(amb)]
 
 
+def test_opening_shows_progress_and_the_newest_open_wins(win, qtbot, tmp_path):
+    from PySide6 import QtWidgets
+
+    first, second = tmp_path / "first.npy", tmp_path / "second.npy"
+    np.save(first, np.zeros((4, 5, 8, 6), np.float32))
+    np.save(second, np.ones((3, 3, 8, 6), np.float32))
+    win.open_path(str(first))
+    win.open_path(str(second))  # before the first one is shown
+    # the start page says what is being opened; the cursor shows the window is busy
+    assert win.empty.loading.isVisibleTo(win.empty)
+    assert "second.npy" in win.empty.loading_label.text()
+    assert not win.empty.open_button.isEnabled()
+    assert QtWidgets.QApplication.overrideCursor() is not None
+    qtbot.waitUntil(lambda: win.datacube is not None, timeout=10000)
+    settle(qtbot, win)
+    wait_all(10000)
+    qtbot.wait(20)
+    assert win.datacube.name == "second.npy"  # the older request was dropped
+    assert QtWidgets.QApplication.overrideCursor() is None
+    assert not win.empty.loading.isVisibleTo(win.empty) and win.empty.open_button.isEnabled()
+    assert win.progress.isHidden() and win._busy == 0
+
+
+def test_progress_bar_stays_while_another_job_runs(win):
+    win.start_progress()  # e.g. a task
+    win.start_progress()  # e.g. a virtual image
+    win.stop_progress()
+    assert not win.progress.isHidden()
+    win.stop_progress()
+    assert win.progress.isHidden()
+
+
 def test_flexloader_dialog_maps_flattened_scan(qtbot, tmp_path):
     import h5py
 

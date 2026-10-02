@@ -114,6 +114,22 @@ class EmptyState(QtWidgets.QWidget):
         buttons.addStretch(1)
         col.addSpacing(6)
         col.addLayout(buttons)
+        # shown while a file is being opened: what, and how far (the status bar's
+        # progress is easy to miss on an empty window)
+        self.loading = QtWidgets.QWidget()
+        loading = QtWidgets.QVBoxLayout(self.loading)
+        loading.setContentsMargins(0, 8, 0, 0)
+        self.loading_label = QtWidgets.QLabel()
+        self.loading_label.setObjectName("emptyHint")
+        self.loading_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.loading_bar = QtWidgets.QProgressBar()
+        self.loading_bar.setMinimumWidth(360)
+        self.loading_bar.setFormat("%p %")
+        loading.addWidget(self.loading_label)
+        loading.addWidget(self.loading_bar)
+        self.loading.hide()
+        col.addWidget(self.loading)
+        self._flex_button = flex
         self.recent_title = QtWidgets.QLabel("Recent")
         self.recent_title.setObjectName("emptyHint")
         self.recent_title.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -144,6 +160,19 @@ class EmptyState(QtWidgets.QWidget):
             self.recent_box.addWidget(b, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
         self.recent_title.setVisible(bool(recent))
 
+    def set_loading(self, text: str | None) -> None:
+        """Show ``text`` with a busy bar while a file opens (``None`` hides them)."""
+        loading = text is not None
+        self.loading_label.setText(text or "")
+        self.loading_bar.setRange(0, 0)
+        self.loading.setVisible(loading)
+        for b in (self.open_button, self._flex_button):
+            b.setEnabled(not loading)
+
+    def set_loading_progress(self, done: int, total: int) -> None:
+        self.loading_bar.setRange(0, total)
+        self.loading_bar.setValue(done)
+
 
 class DataViewer(PipelineApp):
     app_id = "viewer"
@@ -168,6 +197,8 @@ class DataViewer(PipelineApp):
         self._vi_busy = False
         self._vi_pending: bool | None = None  # None: nothing queued; else the queued reset
         self._dp_token = 0
+        self._load_token = 0
+        self._busy = 0  # jobs showing the progress bar (see start_progress)
         self._progress_fallback = QtWidgets.QProgressBar()
 
         self._build_panes()
@@ -423,21 +454,44 @@ class DataViewer(PipelineApp):
         self.settings.setValue("last_dir", str(Path(path).parent))
         options.setdefault("in_memory", self._memory_option())
         options.setdefault("bin_detector", int(self.settings.value("load/bin", 1)))
-        self.statusBar().showMessage(f"Opening {Path(path).name}…")
-        self._start_progress()
-        run_async(open_datacube, path,
-                  on_done=lambda dc: self._loaded(dc, path),
-                  on_error=lambda tb: self._load_failed(tb, path, options),
-                  on_progress=self._set_progress, **options)
+        name = Path(path).name
+        size = _file_size_text(path)
+        self.statusBar().showMessage(f"Opening {name}{size}…")
+        self._load_token += 1
+        token = self._load_token
+        self.start_progress()
+        self.empty.set_loading(f"Opening {name}{size}…")
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.BusyCursor)
 
-    def _loaded(self, dc: DataCube, path: str) -> None:
-        self._stop_progress()
+        def progress(done: int, total: int) -> None:
+            if token == self._load_token:
+                self.set_progress(done, total)
+                self.empty.set_loading_progress(done, total)
+
+        run_async(open_datacube, path,
+                  on_done=lambda dc: self._loaded(dc, path, token),
+                  on_error=lambda tb: self._load_failed(tb, path, options, token),
+                  on_progress=progress, **options)
+
+    def _load_finished(self, token: int) -> bool:
+        """Undo :meth:`open_path`'s busy state; False if a newer open superseded this one."""
+        self.stop_progress()
+        QtWidgets.QApplication.restoreOverrideCursor()
+        current = token == self._load_token
+        if current:
+            self.empty.set_loading(None)
+        return current
+
+    def _loaded(self, dc: DataCube, path: str, token: int) -> None:
+        if not self._load_finished(token):
+            return
         self._add_recent(path)
         self.set_datacube(dc)
         self.statusBar().showMessage(f"Opened {dc.name}", 5000)
 
-    def _load_failed(self, tb: str, path: str, options: dict) -> None:
-        self._stop_progress()
+    def _load_failed(self, tb: str, path: str, options: dict, token: int) -> None:
+        if not self._load_finished(token):
+            return
         last = tb.strip().splitlines()[-1]
         if NeedsSelection.__name__ in last:
             self.statusBar().showMessage(last.split(":", 1)[-1].strip(), 8000)
@@ -466,16 +520,25 @@ class DataViewer(PipelineApp):
     def progress(self) -> QtWidgets.QProgressBar:
         return self.shell.progress if self.shell is not None else self._progress_fallback
 
-    def _start_progress(self) -> None:
+    def start_progress(self) -> None:
+        """Show the status bar's busy bar (indeterminate until :meth:`set_progress`).
+
+        Loading, virtual images and tasks share the bar: pair every call with one
+        :meth:`stop_progress`; the bar hides when the last job stops."""
+        self._busy += 1
         self.progress.setRange(0, 0)
         self.progress.show()
 
-    def _set_progress(self, i: int, n: int) -> None:
-        self.progress.setRange(0, n)
-        self.progress.setValue(i)
+    def set_progress(self, done: int, total: int) -> None:
+        self.progress.setRange(0, total)
+        self.progress.setValue(done)
 
-    def _stop_progress(self) -> None:
-        self.progress.hide()
+    def stop_progress(self) -> None:
+        self._busy = max(0, self._busy - 1)
+        if self._busy:
+            self.progress.setRange(0, 0)  # another job is still running
+        else:
+            self.progress.hide()
 
     # ---- recent files
     def _recent(self) -> list[str]:
@@ -605,16 +668,21 @@ class DataViewer(PipelineApp):
         self._vi_token += 1
         token = self._vi_token
         self._vi_busy = True
-        if info["shape"] is not DetectorShape.POINT:
-            self._start_progress()
+        shows_progress = info["shape"] is not DetectorShape.POINT  # a point is instant
+        if shows_progress:
+            self.start_progress()
         run_async(det.virtual_image, dc.data, info, qr_rotation=cal.get_QR_rotation(),
                   qr_flip=cal.get_QR_flip(),
-                  on_done=lambda img: self._virtual_done(img, token, reset, dc),
-                  on_error=self._virtual_failed, on_progress=self._set_progress)
+                  on_done=lambda img: self._virtual_done(img, token, reset, dc,
+                                                         shows_progress),
+                  on_error=lambda tb: self._virtual_failed(tb, shows_progress),
+                  on_progress=self.set_progress if shows_progress else None)
 
-    def _virtual_done(self, img: np.ndarray, token: int, reset: bool, dc: DataCube) -> None:
+    def _virtual_done(self, img: np.ndarray, token: int, reset: bool, dc: DataCube,
+                      shows_progress: bool) -> None:
         self._vi_busy = False
-        self._stop_progress()
+        if shows_progress:
+            self.stop_progress()
         if dc is self.datacube and token == self._vi_token:
             cal = dc.calibration
             self.virtual_pane.set_image(img, reset=reset, pixel_size=cal.get_R_pixel_size(),
@@ -625,10 +693,11 @@ class DataViewer(PipelineApp):
             pending, self._vi_pending = self._vi_pending, None
             self.update_virtual_image(reset=pending)
 
-    def _virtual_failed(self, tb: str) -> None:
+    def _virtual_failed(self, tb: str, shows_progress: bool) -> None:
         self._vi_busy = False
         self._vi_pending = None
-        self._stop_progress()
+        if shows_progress:
+            self.stop_progress()
         self.statusBar().showMessage("Virtual image failed: " + tb.strip().splitlines()[-1],
                                      8000)
         print(tb)
@@ -776,6 +845,15 @@ class DataViewer(PipelineApp):
         for pane in self.panes.values():
             pane.restyle()
         self.detector.set_color(theme.current().accent)
+
+
+def _file_size_text(path: str) -> str:
+    """`` (1.1 GB)`` for the status line, or ``""`` if the size is unknown."""
+    try:
+        size = Path(path).stat().st_size
+    except OSError:
+        return ""
+    return f" ({size / 1e9:.1f} GB)" if size >= 1e8 else ""
 
 
 def _inverse(units: str) -> str:
