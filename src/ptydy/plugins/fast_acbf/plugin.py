@@ -389,6 +389,11 @@ class FastAcbfPlugin(QWidget):
     def _runner_busy(self) -> bool:
         return self.runner is not None and self.runner.isRunning()
 
+    @property
+    def busy(self) -> bool:
+        """A job is running, or waiting for the dataset's mean pattern."""
+        return self._mean_dp_pending is not None or self._runner_busy()
+
     def _refresh_calibration_display(self) -> None:
         if self._wait_for_mean_diffraction(self._refresh_calibration_display):
             return

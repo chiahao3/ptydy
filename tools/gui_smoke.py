@@ -61,7 +61,7 @@ def run_acbf(app, win, out, i, calibration: str) -> int:
         plugin._job_failed = lambda trace, gen=None, errs=errors: errs.append(trace)
         t0 = time.time()
         plugin._run_simple_menu(mode)
-        while plugin.runner is not None and plugin.runner.isRunning() and time.time() - t0 < 900:
+        while plugin.busy and time.time() - t0 < 900:
             app.processEvents()
             time.sleep(0.05)
         for _ in range(20):
@@ -79,6 +79,10 @@ def run_acbf(app, win, out, i, calibration: str) -> int:
             print(errors[0][-1500:])
         win.grab().save(str(out / f"{i}_{mode}.png"))
     plugin.launch_dashboard()
+    t0 = time.time()
+    while plugin.dashboard is None and time.time() - t0 < 60:
+        app.processEvents()
+        time.sleep(0.02)
     for _ in range(20):
         app.processEvents()
     win.grab().save(str(out / f"{i}_acbf_app.png"))
