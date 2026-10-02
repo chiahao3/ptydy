@@ -229,3 +229,26 @@ def test_torch_and_fast_acbf_warm_up_in_the_background(shell, qtbot, monkeypatch
     qtbot.wait(50)
     assert [cuda for cuda, _ in calls] == [False, plugin.config.device in ("auto", "cuda")]
     assert all(t is not threading.main_thread() for _, t in calls)
+
+
+def test_results_are_kept_without_the_solver(shell):
+    """Only job_state holds the solver; a solver kept in a stored result would keep its
+    dataset in GPU memory after the next rebuild."""
+    import numpy as np
+
+    from ptydy.testing import disk_datacube
+
+    plugin = _plugin(shell)
+    shell.viewer.set_datacube(disk_datacube()[0])
+    shell.viewer.set_detector_shape("Circle")  # the BF disk: no mean pattern to wait for
+    dash = plugin.ensure_dashboard()
+    solver = type("Solver", (), {"ab_state": type("S", (), {
+        "get_physical": staticmethod(lambda key: -12.0)})()})()
+    plugin._job_finished({"image": np.ones((4, 4)), "probe": np.ones((2, 2)),
+                          "command": "manual", "config": plugin.config, "solver": solver,
+                          "signature": ("s",), "mode": "tcBF", "device": "cpu"},
+                         plugin._dataset_generation)
+    assert plugin.job_state.solver is solver
+    assert "solver" not in plugin._last_result
+    assert dash.result is not None and "solver" not in dash.result
+    assert plugin.ribbon.c10_spin.value() == -12.0

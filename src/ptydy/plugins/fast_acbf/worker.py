@@ -15,6 +15,7 @@ from .utils import (
     apply_config_to_solver,
     build_solver,
     choose_device,
+    free_device_memory,
     sync_config_from_solver,
     tensor_to_complex,
     tensor_to_numpy,
@@ -139,6 +140,9 @@ class FastAcbfRunner(QThread):
 
         solver = self.state.solver
         if solver is None or self.state.signature != signature:
+            if solver is not None:  # free its memory first: never two datasets on the GPU
+                self.state.solver = solver = None
+                free_device_memory()
             self.message.emit(f"Building fast-acbf solver on {runtime_device}...")
             # a full float32 copy unless the data already are one in RAM (a memmap or
             # integer data are read in full here), so only when building

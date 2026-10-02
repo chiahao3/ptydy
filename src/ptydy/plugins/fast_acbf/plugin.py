@@ -15,9 +15,7 @@ is available only when the host can stream datacube updates
 
 from __future__ import annotations
 
-import gc
 import os
-import sys
 import threading
 import traceback
 from collections.abc import Callable
@@ -57,6 +55,7 @@ from .solver_job import (
     RefineDefocusJob,
     SimpleMenuReconstructJob,
 )
+from .utils import free_device_memory
 from .worker import FastAcbfJobState, FastAcbfRunner, warm_up
 
 if TYPE_CHECKING:
@@ -313,11 +312,9 @@ class FastAcbfPlugin(QWidget):
         except ValueError as exc:
             QMessageBox.warning(self.host, "Invalid fast-acbf settings", str(exc))
             return None
-        if messages:
+        if messages:  # the upscale method: the cached solver re-grids (prepare_vbf)
             QMessageBox.warning(self.host, "fast-acbf settings adjusted", "\n".join(messages))
-            if self.live_view_session is None:
-                self._release_cached_solver()
-            else:
+            if self.live_view_session is not None:
                 self.job_state = FastAcbfJobState()
         if cfg.max_alpha_mrad is None:
             QMessageBox.warning(
@@ -580,9 +577,8 @@ class FastAcbfPlugin(QWidget):
             self._sync_dataset_calibration_from_config(self.config)
             if self.config.use_calibration:
                 self.config = self._resolved_config()
-            if self.live_view_session is None:
-                self._release_cached_solver()
-            else:
+            # the next run rebuilds the solver only if a setting in its signature changed
+            if self.live_view_session is not None:
                 self.job_state = FastAcbfJobState()
             if self.dashboard is not None:
                 self.dashboard.set_config(self.config)
@@ -634,17 +630,7 @@ class FastAcbfPlugin(QWidget):
             self.app.set_enabled(enabled)
 
     def _collect_device_memory(self) -> None:
-        # never the first `import torch`: this runs on the GUI thread whenever a dataset
-        # opens or closes, and importing torch takes seconds on a slow machine
-        torch = sys.modules.get("torch")
-        if torch is None:
-            return
-        gc.collect()
-        try:
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        except Exception:
-            pass
+        free_device_memory()  # on the GUI thread: never imports torch
 
     def _release_cached_solver(self) -> None:
         had_solver = self.job_state.solver is not None
@@ -707,7 +693,10 @@ class FastAcbfPlugin(QWidget):
             and dataset_generation != self._dataset_generation
         ):
             return
-        self.job_state.solver = result.get("solver")
+        # keep the solver in job_state only: results are stored (here, in the dashboard),
+        # and a solver left in one would keep its dataset in GPU memory after a rebuild
+        solver = result.pop("solver", None)
+        self.job_state.solver = solver
         self.job_state.signature = result.get("signature")
         self.config = result.get("config", self.config).copy()
         self._sync_dataset_calibration_from_config(self.config)
@@ -751,7 +740,6 @@ class FastAcbfPlugin(QWidget):
             self.dashboard.set_result(result)
         if self.simple_menu_orientation_dialog is not None:
             self.simple_menu_orientation_dialog.set_config(self.config)
-        solver = result.get("solver")
         c10 = solver.ab_state.get_physical("C_1_0") if solver is not None else None
         self.ribbon.set_result(result.get("mode", self.config.mode), c10,
                                result.get("device"))

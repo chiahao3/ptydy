@@ -188,13 +188,14 @@ def test_upscale_change_reuses_the_cached_solver(monkeypatch):
     from ptydy.plugins.fast_acbf import worker as worker_module
 
     built = []
+    state = FastAcbfJobState()
 
     def build(cfg, data, device):
+        assert state.solver is None  # the previous solver is let go before a rebuild
         built.append(data.dtype)
         return _PreparableSolver()
 
     monkeypatch.setattr(worker_module, "build_solver", build)
-    state = FastAcbfJobState()
     calibrated = dict(max_alpha_mrad=20.0, scan_step_angstrom=1.0, dk_inv_angstrom=0.01,
                       wavelength_angstrom=0.025, device="cpu")
     data = np.zeros((2, 2, 4, 4), dtype=np.uint16)

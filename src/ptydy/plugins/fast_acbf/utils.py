@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gc
+import sys
 from typing import Any
 
 import numpy as np
@@ -20,6 +22,20 @@ def choose_device(device: str) -> str:
     if mps is not None and mps():
         return "mps"
     return "cpu"
+
+
+def free_device_memory() -> None:
+    """Collect unreferenced solvers and return their GPU memory to the driver. Never the
+    first ``import torch`` (seconds on a slow machine; nothing to free then anyway)."""
+    torch = sys.modules.get("torch")
+    if torch is None:
+        return
+    gc.collect()
+    try:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
 
 
 def tensor_to_numpy(value: Any) -> np.ndarray:
