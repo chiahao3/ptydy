@@ -27,6 +27,9 @@
 - **Open ▸ Load into memory**: *Automatic* copies the data into RAM when they use less than
   half of the free memory, and memory-maps them otherwise; *Always* / *Never* force it.
   **Open ▸ Bin detector on load** sums 2 × 2 or 4 × 4 detector pixels.
+- While a file opens, the start page shows its name, size and how much has been read,
+  and the cursor is busy. Memory-mapped files open at once; loading into memory reads
+  the whole file (on a network drive that is the slow part).
 - **Close dataset** (Ctrl+W) frees the data and returns to the start page.
 - **Info** shows the shape, memory use, calibration and what the reader assumed ("Reader
   notes"); the right end of the ribbon summarises the dataset.
@@ -88,6 +91,15 @@ In the **data viewer's ribbon** (FAST-ACBF group):
   Point for this reason.
 - Results appear in the virtual-image pane, titled with the method (or in the result pane,
   per the configuration's output target).
+- **Speed.** PyTorch and fast-acbf load in the background after ptydy starts (and the GPU
+  is prepared once a dataset is open), so the first run starts quickly; set the
+  environment variable `PTYDY_NO_PRELOAD=1` to skip this (e.g. to browse data on a
+  machine with little memory). Without a Circle detector, the first run (or the fast-acbf
+  app) first averages the diffraction patterns of the dataset to find the BF disk, once
+  per dataset (*Averaging the diffraction patterns…* with a progress bar). Later runs
+  reuse the solver; changing the upscale factor does too, while a new detector circle,
+  calibration or maximum order rebuilds it. The progress bar in the status bar runs while
+  a job is going.
 
 **Advanced ›** (or the fast-acbf icon on the rail) opens the **fast-acbf app**.
 

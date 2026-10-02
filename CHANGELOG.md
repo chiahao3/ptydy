@@ -6,6 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Opening a file shows its name, size and a percentage bar on the start page, and the
+  busy cursor, until the dataset appears
+- fast-acbf: PyTorch and fast-acbf are imported in the background after start-up (and
+  the CUDA context created once a dataset is open), so the first tcBF / acBF does not
+  wait for them; `PTYDY_NO_PRELOAD=1` turns this off
+- fast-acbf: the status bar's busy bar runs during every job
+### Changed
+- Start-up no longer imports matplotlib (pyqtgraph's histogram menu did): the window
+  builds in ~0.15 s instead of ~0.55 s
+- fast-acbf: changing the upscale factor, its method or the padding re-grids the cached
+  solver instead of rebuilding it; accepting the configuration rebuilds the solver only
+  when a setting it depends on changed
+- Mean / maximum diffraction patterns and rectangle detectors are 3–7× faster and no
+  longer make float64 copies of the data
+- HDF5 / Zarr files are read into memory in whole chunks (up to ~2× faster for files
+  chunked over several scan rows)
+### Fixed
+- Opening or closing a dataset froze the window for about a second (seconds on a slow
+  machine) while PyTorch was imported, even when fast-acbf was never used
+- fast-acbf: the BF-disk detection averaged the whole dataset on the GUI thread on the
+  first run (a long freeze for large memory-mapped files); it now runs in the background
+- fast-acbf: every run of a memory-mapped or integer dataset copied the whole dataset,
+  even when the cached solver was reused
+- fast-acbf: an old solver (and its copy of the dataset, on the GPU) stayed in memory
+  after it was replaced, so two could coexist during a rebuild
+- fast-acbf: after a dataset change during a run, the fast-acbf controls stayed disabled
+- A rectangle over the whole scan made a float64 copy of the entire dataset
+- Of two files opened in quick succession, whichever finished loading last was shown;
+  now the newer one is
 
 ## [0.0.3] - 2026-09-30
 ### Added

@@ -18,16 +18,17 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 3, 2026-09-30; last release v0.0.3)
+## 1. Start here (state at the end of session 4, 2026-10-02; last release v0.0.3)
 
 | item | state |
 |------|-------|
 | version | **`0.0.3`** (tag `v0.0.3`, GitHub release → PyPI). `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`, not merged yet |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 380 pass in ~40–80 s (63 ptydy + 317 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 390 pass in ~40–80 s (67 ptydy + 323 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
+| performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
 Commands:
 
@@ -87,19 +88,35 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       *Axes* toggle's wording clear, and is "Output frame" the right default? Footers now
       share one height (the tallest view's), which leaves some empty space in 2D.
 - [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
+- [ ] **Speed on the old Windows machine (session 4).** Start-up, opening a ~1 GB file
+      (start-page progress, busy cursor), and the first tcBF after waiting ~5 s on the
+      start page (the warm-up imports torch meanwhile) and right away. Does the warm-up's
+      CPU / memory use at start-up bother anyone browsing only (`PTYDY_NO_PRELOAD=1`)?
 - [ ] **Calibration dialog.** "Set pixel from circle" with the BF disk and the known
       convergence angle gives the expected mrad/px.
 
 ## 3. Next actions (prioritized; each has "done when")
 
-0. **P1 Start-up and first-use latency — revisit right after the fast-acbf dashboard work**
-   (user, 2026-09-30). Opening a ~1 GB dataset takes a couple of seconds, and the first
-   fast-acbf action (e.g. *Advanced* in the viewer ribbon) takes a few seconds before the
-   GUI switches (likely the torch / fast-acbf import and the dashboard build on first
-   use). Profile imports (`python -X importtime`), loading and the first dashboard build;
-   consider importing torch in the background after start-up and building the dashboard
-   lazily with a busy cursor. *Done when* each step is timed and the slow ones are either
-   faster or show progress.
+0. **P2 fast-acbf engine performance (upstream, `../fast-acbf`).** Measured in session 4
+   (1 GB demo dataset, 681 of 16 384 detector pixels in the BF disk):
+   - `torchvision` costs 0.72 s of the 1.6 s `import fast_acbf` (as much as torch; it
+     pulls in sympy, triton, torchvision.models) for `rotate` (solver.py) and
+     `gaussian_blur` (metrics.py). Torch-only versions (`affine_grid` + `grid_sample`, a
+     separable Gaussian `conv2d`) or a lazy import would remove it.
+   - `Dataset4D` keeps a full normalised float32 copy of the 4D data for the solver's
+     lifetime, made by `self._array / factor` (0.28 s/GB, peak 2× the data), and needs a
+     contiguous float32 array in RAM, so ptydy converts memory maps and integer data
+     first (another full copy). Only the BF pixels are used after extraction (~4 %
+     here). Suggest: extract the BF pixels straight from any array-like (memmap,
+     uint16; chunked over scan rows), normalise the extracted stack, drop the 4D array,
+     and re-prepare upscale / padding from the stack (`rebuild_prepared_pipeline`
+     re-extracts from the full data today). Also accept a precomputed `norm_factor`
+     (ptydy has the mean pattern).
+   - The device-mask extractor uploads the whole dataset to the GPU at once (peak VRAM =
+     the dataset); chunks over scan rows would cap it.
+   - `print` of "Extracted N vBF images" / line-search progress → `logging`.
+   *Done when* agreed with the fast-acbf side and the plugin passes data without
+   converting it.
 1. **P1 Shared project file.** The core idea of Part II: one YAML holding the dataset path,
    calibration (incl. what fast-acbf finds: C10, rotation, flips) and later PtyRAD settings.
    *Done when* opening a dataset, calibrating, running tcBF and saving writes a file that
@@ -274,6 +291,22 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   `dataset /= mean_dp.max()` also normalises `raw`.
 - **pyqtgraph ImageView with row-major data:** `invertY(True)` on the view box so row 0 is at
   the top; pixel `(row, col)` covers `x ∈ [col, col+1]`.
+- **Timing the GUI (session 4).** A `QTimer` ticking every 10 ms plus a watchdog thread
+  that samples `sys._current_frames()[main]` when a tick is late finds what blocks the
+  GUI thread (`prof_gui*.py` in the session scratchpad; easy to recreate). Imports in a
+  worker thread hold the GIL in short slices and barely stall the GUI; long C calls on
+  the GUI thread (numpy over a dataset, `import torch`) do.
+- **pyqtgraph imports `matplotlib.pyplot`** when a `HistogramLUTWidget` is built (its
+  colour-map menu checks `find_mpl_leftovers()`); `ptydy.gui` replaces that check with
+  a lazy one. Re-check after pyqtgraph upgrades.
+- **Results must not hold the solver.** Result dicts are stored by the plugin and the
+  dashboard; a solver in one keeps its dataset (on the GPU) alive. `_job_finished`
+  pops it into `job_state`.
+- **Solver reuse:** `solver_signature(preparation=False)` + `BFSolver.prepare_vbf` for
+  upscale / method / padding (bit-identical to a fresh build; checked on the demo
+  dataset). Live View still uses the full signature.
+- **QTimer.singleShot with a context object** (`singleShot(ms, self, fn)`): a bare lambda
+  outlives a deleted plugin and fired in later tests.
 - **Shell:** `set -o pipefail` with `pytest | tail`; `git log | head` then exits 141
   (harmless).
 
@@ -328,6 +361,29 @@ them) with one arrow scale, *B/C Range* with pooled stack percentiles (the media
 clipped contrasty slices), ortho view for |ψ|² and ψ. Released as **0.0.3** (tag `v0.0.3`, GitHub release, PyPI);
 `main`, `dev` and `feat/acbf-dashboard` fast-forwarded to it. Offscreen screenshots on the
 demo dataset (flipud, 15° rotation, astigmatism).
+
+**Session 4 (2026-10-02): performance.** Branch `perf/load-and-bfsolver` (from
+`feat/acbf-dashboard-feedback`). The user's §3 #0: loading should be fast with visible
+progress, and anything that builds a `BFSolver` felt slow (seconds on an old Windows
+machine). Timed every step on the 1 GB demo dataset (local NVMe copy, RTX 5000 Ada) and
+sampled the GUI thread during freezes:
+
+| step | before | after |
+|------|--------|-------|
+| start-up (imports + window) | ~0.78 s (window 0.42 s: matplotlib) | ~0.52 s (window 0.15 s) |
+| open 1 GB into RAM; longest GUI freeze | 1.43 s; 1.1 s (`import torch` in the plugin's reset) | 0.36–0.45 s; < 0.1 s |
+| first tcBF after start-up | 2.9–3.4 s; freeze 0.83 s (torch import, mean pattern on the GUI thread) | 0.94 s after the warm-up (3.4 s without); freeze 0.07 s |
+| C10 step, memory-mapped data | 0.24 s (full dataset copy per run) | 0.02 s |
+| upscale change + preview | 0.48–0.66 s (rebuild) | 0.17 s (`prepare_vbf`) |
+| mean / max diffraction | 0.53 / 0.52 s | 0.15 / 0.07 s |
+| gzip HDF5 chunked 32 rows deep (0.5 GB) | 3.2 s | 1.7 s |
+
+Also: start-page loading panel and busy cursor, a counted busy bar shared by loading,
+virtual images and fast-acbf jobs, newest open wins, one solver in memory at a time,
+controls re-enabled after a dataset change during a run, unreferenced helpers removed.
+Live View (`live_view/`, ~1 100 lines plus ~1 000 lines of tests and ~300 lines in
+`plugin.py`) is still unreachable in ptydy (§5); left in place. Engine-side suggestions
+went to §3 #0. Smoke test on the demo dataset gives the same C10 as before the branch.
 
 ---
 
