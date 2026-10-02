@@ -49,11 +49,14 @@ def image_fft(image: np.ndarray, complex_output: bool = False) -> np.ndarray:
     """Windowed (Hann) FFT of a real-space image, zero frequency in the centre.
 
     Returns ``sqrt(|F|)`` for display, or the complex transform with
-    ``complex_output=True``. Complex input images use their magnitude.
+    ``complex_output=True``. Complex input images use their magnitude; pixels without
+    data (NaN, e.g. outside a stitched image's support) count as the mean.
     """
     img = np.asarray(image)
     img = np.abs(img) if np.iscomplexobj(img) else img.astype(np.float64)
-    windowed = (img - img.mean()) * hann2d(img.shape)
+    finite = np.isfinite(img)
+    mean = img[finite].mean() if finite.any() else 0.0
+    windowed = (np.where(finite, img, mean) - mean) * hann2d(img.shape)
     if complex_output:
         return np.fft.fftshift(np.fft.fft2(np.fft.ifftshift(windowed)))
     return np.sqrt(np.abs(np.fft.fftshift(np.fft.fft2(windowed))))

@@ -414,6 +414,78 @@ def test_positions_are_labelled_y_x(loaded, qtbot):
     assert pane.readout.text().startswith("[y, x] = [3, 5]")
 
 
+def test_placed_task_image_keeps_the_scan_grid(loaded, qtbot):
+    """A task's image with another pixel size, placed over the scan grid: selections,
+    scale bar and cursor stay in scan pixels; calibration changes keep it; the next
+    virtual image replaces it."""
+    win, dc, _ = loaded
+    rows, cols = dc.scan_shape
+    cal = dc.calibration
+    cal.set_R_pixel_size(0.5)
+    cal.set_R_pixel_units("A")
+    win.set_calibration_changed()
+    pane = win.virtual_pane
+    img = np.random.default_rng(0).random((4 * rows + 6, 4 * cols + 6))
+    rect = (-0.75, -0.75, (4 * cols + 6) / 4, (4 * rows + 6) / 4)  # 0.125 Å pixels
+    win.set_virtual_image(img, reset=True, pixel_size=0.125, pixel_units="A",
+                          title="task", rect=rect)
+    br = pane.image_item.mapRectToView(pane.image_item.boundingRect())
+    assert (br.x(), br.y(), br.width(), br.height()) == pytest.approx(rect)
+    assert pane.view_pixel_size() == pytest.approx(0.5)  # Å per scan pixel
+    assert pane.scale_bar.pixel_size == pytest.approx(0.5)
+    # the cursor gives the scan position and the image value there
+    pane._mouse_moved(pane.vb.mapViewToScene(QtCore.QPointF(5.5, 3.5)))
+    r, c = int((3.5 + 0.75) * 4), int((5.5 + 0.75) * 4)
+    assert pane.readout.text() == f"scan [y, x] = [3, 5]   {img[r, c]:.5g}"
+    # the scan selector still picks scan positions
+    win.scan_selector.set_geometry(det.point(3, 5))
+    np.testing.assert_array_equal(win.diffraction_pane.raw, dc.data[3, 5])
+    # a calibration change keeps the task's image and its pixel size
+    cal.set_R_pixel_size(0.4)
+    win.set_calibration_changed()
+    assert pane.raw is img and pane.pixel_size == pytest.approx(0.125)
+    assert pane.transform is not None
+    # the FFT in the result pane uses the image's own pixels
+    win.set_result_visible(True)
+    n = img.shape[1]
+    assert win.result_pane.pixel_size == pytest.approx(1 / (0.125 * n))
+    # the next virtual image is on the scan grid again
+    win.set_detector_shape(DetectorShape.CIRCLE)
+    settle(qtbot, win)
+    assert pane.transform is None and pane.raw.shape == dc.scan_shape
+    br = pane.image_item.mapRectToView(pane.image_item.boundingRect())
+    assert (br.x(), br.y(), br.width(), br.height()) == pytest.approx((0, 0, cols, rows))
+    assert pane.pixel_size == pytest.approx(0.4)
+
+
+def test_affine_placement_maps_cursor_and_scale(loaded):
+    """A sheared, rotated placement (a position-corrected image in the scan frame)."""
+    win, dc, _ = loaded
+    pane = win.virtual_pane
+    img = np.arange(40 * 50, dtype=float).reshape(40, 50)
+    ang = np.radians(3.0)
+    m = 0.25 * np.array([[np.cos(ang), -np.sin(ang) + 0.05], [np.sin(ang), np.cos(ang)]])
+    transform = np.c_[m, [2.0, 1.0]]
+    win.set_virtual_image(img, reset=True, pixel_size=0.1, pixel_units="A", transform=transform)
+    assert pane.view_pixel_size() == pytest.approx(0.1 / np.sqrt(np.linalg.det(m)))
+    row, col = 17, 23
+    x, y = transform @ [col + 0.5, row + 0.5, 1]
+    pane._mouse_moved(pane.vb.mapViewToScene(QtCore.QPointF(x, y)))
+    assert pane.readout.text() == f"scan [y, x] = [{int(y)}, {int(x)}]   {img[row, col]:.5g}"
+    corner = pane.image_item.mapToView(QtCore.QPointF(50, 40))
+    assert (corner.x(), corner.y()) == pytest.approx(tuple(transform @ [50, 40, 1]))
+
+
+def test_fft_ignores_missing_pixels():
+    from ptydy.core.imaging import image_fft
+
+    img = np.random.default_rng(0).random((32, 32))
+    holed = img.copy()
+    holed[:3] = np.nan
+    out = image_fft(holed)
+    assert np.isfinite(out).all()
+
+
 def test_footer_rows_need_no_dropdowns(win):
     """Detector, response, scan, patterns, result source and scaling are button rows."""
     from ptydy.gui.widgets.image_pane import Segmented

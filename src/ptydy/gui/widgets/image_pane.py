@@ -20,6 +20,15 @@ or cyclic, draw the value modulo 2π over a fixed 0 – 2π range.
 
 The footer keeps its height when the histogram is hidden (complex images), and the
 cursor readout has a fixed width, so neither makes the pane jump.
+
+An image can be *placed*: drawn through an affine map from its pixels to view
+coordinates instead of one view unit per pixel (``set_image(..., transform=M)`` with
+``M`` 2 × 3, ``(x, y)_view = M @ (col, row, 1)``, or ``rect=(x, y, w, h)`` for a plain
+rectangle). The data viewer uses it to draw a task's image (another pixel size, e.g.
+0.1 Å instead of the scan step, possibly with the scan distortion its positions were
+corrected for) over the scan grid, so the selections drawn in scan pixels stay where they
+belong; the scale bar follows the image's own pixel size and the cursor readout gives the
+view position (``placed_label``, e.g. "scan") and the image value there.
 """
 
 from __future__ import annotations
@@ -156,6 +165,11 @@ class ImagePane(QtWidgets.QWidget):
         self._stack_levels: dict = {}
         self.pixel_size = 1.0
         self.units = "pixels"
+        self.transform: np.ndarray | None = None
+        """2 × 3 map from image pixels ``(col, row, 1)`` to view ``(x, y)`` of a placed
+        image; None: one view unit per pixel from (0, 0)."""
+        self.placed_label = "scan"
+        """Name of the view coordinates in the cursor readout of a placed image."""
         self._setting_levels = False
 
         lay = QtWidgets.QVBoxLayout(self)
@@ -334,7 +348,12 @@ class ImagePane(QtWidgets.QWidget):
     # ------------------------------------------------------------------ image
     def set_image(self, raw: np.ndarray | None, reset: bool = False,
                   pixel_size: float | None = None, units: str | None = None,
-                  title: str | None = None) -> None:
+                  title: str | None = None,
+                  rect: tuple[float, float, float, float] | None = None,
+                  transform: np.ndarray | None = None) -> None:
+        """Show ``raw``; ``pixel_size`` / ``units`` are those of its pixels. ``transform``
+        (2 × 3) or ``rect`` place it in view coordinates (see the module docstring;
+        neither = the pixel grid)."""
         if title is not None:
             self.title.setText(title)
         if pixel_size is not None:
@@ -342,6 +361,13 @@ class ImagePane(QtWidgets.QWidget):
         if units is not None:
             self.units = str(units)
         self.raw = None if raw is None else np.asarray(raw)
+        self.transform = None
+        if transform is not None:
+            self.transform = np.asarray(transform, dtype=np.float64).reshape(2, 3)
+        elif rect is not None and self.raw is not None:
+            x, y, w, h = (float(v) for v in rect)
+            rows, cols = self.raw.shape[:2]
+            self.transform = np.array([[w / cols, 0.0, x], [0.0, h / rows, y]])
         self.valid = (fill_mask(self.raw) if self.ignore_fill and self.raw is not None
                       and self.raw.ndim == 2 else None)
         self.render(reset=reset)
@@ -349,6 +375,7 @@ class ImagePane(QtWidgets.QWidget):
     def clear(self) -> None:
         self.raw = None
         self.valid = None
+        self.transform = None
         self.image_item.clear()
         self.scale_bar.hide()
         self.info.setText("")
@@ -362,17 +389,22 @@ class ImagePane(QtWidgets.QWidget):
         is_complex = np.iscomplexobj(raw)
         self._setting_levels = True
         try:
+            kwargs = {}
             if is_complex:
                 self.image_item.setImage(self._complex_rgb(raw), autoLevels=False,
-                                         levels=(0, 1))
+                                         levels=(0, 1), **kwargs)
             else:
                 shown = self._shown(raw)
-                kwargs = {}
                 if reset or self.autoscale:
                     kwargs["levels"] = self._levels(shown)
                 self.image_item.setImage(shown, autoLevels=False, **kwargs)
         finally:
             self._setting_levels = False
+        m = self.transform if self.transform is not None else np.array([[1.0, 0, 0],
+                                                                         [0, 1.0, 0]])
+        # QTransform(m11, m12, m21, m22, dx, dy): x' = m11 x + m21 y + dx, y' = m12 x + ...
+        self.image_item.setTransform(QtGui.QTransform(m[0, 0], m[1, 0], m[0, 1], m[1, 1],
+                                                      m[0, 2], m[1, 2]))
         if reset:
             self.fit()
         self.hist.setVisible(not is_complex)
@@ -380,6 +412,20 @@ class ImagePane(QtWidgets.QWidget):
         self.cmap_combo.setEnabled(not is_complex)
         self._update_stats()
         self._update_scale_bar()
+
+    def view_pixel_size(self) -> float:
+        """Calibrated length of one view unit (the image's pixel size unless placed)."""
+        if self.transform is None:
+            return self.pixel_size
+        return self.pixel_size / np.sqrt(abs(np.linalg.det(self.transform[:, :2])))
+
+    def view_to_pixel(self, x: float, y: float) -> tuple[float, float]:
+        """Image ``(row, col)`` (continuous) under view point ``(x, y)``."""
+        if self.transform is None:
+            return y, x
+        col, row = np.linalg.solve(self.transform[:, :2], [x - self.transform[0, 2],
+                                                           y - self.transform[1, 2]])
+        return float(row), float(col)
 
     def fit(self) -> None:
         if self.raw is not None:
@@ -526,7 +572,7 @@ class ImagePane(QtWidgets.QWidget):
         if self.raw is None:
             self.scale_bar.hide()
             return
-        self.scale_bar.pixel_size = self.pixel_size
+        self.scale_bar.pixel_size = self.view_pixel_size()
         self.scale_bar.units = self.units
         self.scale_bar.updateBar()
 
@@ -536,12 +582,17 @@ class ImagePane(QtWidgets.QWidget):
             self.readout.setText("")
             return
         p = self.vb.mapSceneToView(pos)
-        col, row = int(np.floor(p.x())), int(np.floor(p.y()))
-        if 0 <= row < self.raw.shape[0] and 0 <= col < self.raw.shape[1]:
+        rows, cols = self.raw.shape[:2]
+        row, col = (int(np.floor(v)) for v in self.view_to_pixel(p.x(), p.y()))
+        if 0 <= row < rows and 0 <= col < cols:
             v = self.raw[row, col]
             text = (f"{abs(v):.4g}∠{np.degrees(np.angle(v)):.0f}°" if np.iscomplexobj(v)
                     else f"{float(v):.5g}")
-            self.readout.setText(f"[y, x] = [{row}, {col}]   {text}")
+            if self.transform is None:
+                self.readout.setText(f"[y, x] = [{row}, {col}]   {text}")
+            else:  # a placed image: where the cursor is on the view's grid (e.g. the scan)
+                self.readout.setText(f"{self.placed_label} [y, x] = "
+                                     f"[{int(np.floor(p.y()))}, {int(np.floor(p.x()))}]   {text}")
         else:
             self.readout.setText("")
 

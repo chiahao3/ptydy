@@ -199,6 +199,8 @@ class DataViewer(PipelineApp):
         self._dp_token = 0
         self._load_token = 0
         self._busy = 0  # jobs showing the progress bar (see start_progress)
+        self._virtual_from_plugin = False
+        """The virtual-image pane shows a task's image (``set_virtual_image``)."""
         self._progress_fallback = QtWidgets.QProgressBar()
 
         self._build_panes()
@@ -582,6 +584,7 @@ class DataViewer(PipelineApp):
         self._vi_token += 1  # results still on their way are dropped
         self._dp_token += 1
         self._vi_pending = None
+        self._virtual_from_plugin = False
         for pane in self.panes.values():
             pane.clear()
         if self.result_source == "Plugin":
@@ -603,11 +606,11 @@ class DataViewer(PipelineApp):
         self.diffraction_pane.set_image(self.diffraction_pane.raw,
                                         pixel_size=cal.get_Q_pixel_size(),
                                         units=cal.get_Q_pixel_units())
-        if self.result_source != "Plugin":
+        if not self._virtual_from_plugin:  # a task's image keeps its own pixel size
             self.virtual_pane.set_image(self.virtual_pane.raw,
                                         pixel_size=cal.get_R_pixel_size(),
                                         units=cal.get_R_pixel_units())
-            self.update_result()
+        self.update_result()
         self.dataset_info.refresh()
         self.calibration_changed.emit()
 
@@ -685,6 +688,7 @@ class DataViewer(PipelineApp):
             self.stop_progress()
         if dc is self.datacube and token == self._vi_token:
             cal = dc.calibration
+            self._virtual_from_plugin = False
             self.virtual_pane.set_image(img, reset=reset, pixel_size=cal.get_R_pixel_size(),
                                         units=cal.get_R_pixel_units(), title="Virtual image")
             self.virtual_image_changed.emit()
@@ -750,10 +754,11 @@ class DataViewer(PipelineApp):
         if vi is None:
             return
         complex_out = self.result_source.endswith("(complex)")
+        pane = self.virtual_pane  # its own calibration (a task's image may differ from R)
         self.result_pane.set_image(image_fft(vi, complex_output=complex_out), reset=reset,
                                    title=self.result_source,
-                                   pixel_size=1.0 / (cal.get_R_pixel_size() * vi.shape[1]),
-                                   units=_inverse(cal.get_R_pixel_units()))
+                                   pixel_size=1.0 / (pane.pixel_size * vi.shape[1]),
+                                   units=_inverse(pane.units))
 
     # ================================================================== plugin host API
     def get_diffraction_detector(self) -> det.DetectorInfo:
@@ -765,9 +770,22 @@ class DataViewer(PipelineApp):
         return self.scan_selector.info()
 
     def set_virtual_image(self, image, reset: bool = False, pixel_size=None, pixel_units=None,
-                          title: str | None = None) -> None:
+                          title: str | None = None,
+                          rect: tuple[float, float, float, float] | None = None,
+                          transform=None) -> None:
+        """Show a task's image in the virtual-image pane (until the next virtual image).
+
+        ``pixel_size`` / ``pixel_units`` calibrate the image's own pixels. An image whose
+        pixels are not the scan positions is placed over the scan grid, in scan pixels
+        (scan pixel ``(row, col)`` spans ``x ∈ [col, col+1]``, ``y ∈ [row, row+1]``):
+        ``rect`` = ``(x, y, w, h)``, or ``transform``, a 2 × 3 affine map
+        ``(x, y) = M @ (col, row, 1)`` from image pixels to scan pixels. The scan
+        selector then still picks the patterns under it and the scale bar follows the
+        image's pixel size. Neither: one image pixel per scan position."""
+        self._virtual_from_plugin = True
         self.virtual_pane.set_image(image, reset=reset, pixel_size=pixel_size,
-                                    units=pixel_units, title=title or "Virtual image")
+                                    units=pixel_units, title=title or "Virtual image",
+                                    rect=rect, transform=transform)
         self.virtual_pane.info.setText("")
         self.virtual_image_changed.emit()
         self.update_result(reset=reset)  # FFT of the new image (unless a plugin owns it)
