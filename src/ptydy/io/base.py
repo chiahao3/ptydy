@@ -221,6 +221,10 @@ def finish_array(array: Any, options: ReadOptions, progress: Progress | None = N
     out = np.empty(out_shape, dtype=out_dtype)
     row_bytes = int(np.prod(shape[1:])) * itemsize
     step = max(1, min(shape[0], (64 * 2**20) // max(row_bytes, 1)))
+    chunks = None if isinstance(array, np.ndarray) else getattr(array, "chunks", None)
+    if chunks:  # HDF5 / Zarr: whole chunks per read, so each is decompressed once
+        rows = int(chunks[0])
+        step = max(rows, step // rows * rows)
     for r0 in range(0, shape[0], step):
         block = np.asarray(array[r0 : r0 + step])
         out[r0 : r0 + step] = bin_frames(block, factor)

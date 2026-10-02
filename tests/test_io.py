@@ -203,3 +203,24 @@ def test_real_mat_flattened(data_file):
         open_datacube(p)
     dc = open_datacube(p, dataset="/dp", scan_shape=(64, 64))
     assert dc.shape == (64, 64, 256, 256)
+
+
+def test_chunked_sources_are_read_in_whole_chunks():
+    """Each HDF5 / Zarr chunk is decompressed once: slabs start on chunk boundaries."""
+    from ptydy.io.base import ReadOptions, finish_array
+
+    data = np.zeros((12, 1, 2048, 2048), np.float16)  # 8 MB rows: 8-row slabs by default
+    data[:, 0, 0, 0] = np.arange(12)
+
+    class Chunked:  # a sliceable source like h5py.Dataset
+        shape, dtype, chunks = data.shape, data.dtype, (5, 1, 256, 256)
+        starts: list[int] = []
+
+        def __getitem__(self, rows):
+            self.starts.append(rows.start)
+            return data[rows]
+
+    source = Chunked()
+    out = finish_array(source, ReadOptions(in_memory=True))
+    np.testing.assert_array_equal(out, data)
+    assert all(start % 5 == 0 for start in source.starts)
