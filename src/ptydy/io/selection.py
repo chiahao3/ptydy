@@ -273,20 +273,3 @@ def _read_mapped_slice(
     if permutation != list(range(len(output_roles))):
         subset = np.transpose(subset, permutation)
     return np.asarray(subset)
-
-
-def selection_from_mapping(
-    ndim: int,
-    role_by_axis: Mapping[int, str],
-    fixed_by_axis: Mapping[int, int],
-    scan_shape_by_axis: Mapping[int, tuple[int, int]] | None = None,
-) -> DimensionSelection:
-    roles = []
-    fixed_indices = []
-    scan_shapes = []
-    scan_shape_by_axis = scan_shape_by_axis or {}
-    for axis in range(ndim):
-        roles.append(role_by_axis.get(axis, ROLE_FIXED))
-        fixed_indices.append(int(fixed_by_axis.get(axis, 0)))
-        scan_shapes.append(scan_shape_by_axis.get(axis))
-    return DimensionSelection(tuple(roles), tuple(fixed_indices), tuple(scan_shapes))

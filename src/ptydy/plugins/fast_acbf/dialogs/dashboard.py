@@ -152,11 +152,6 @@ def finite_box(image: np.ndarray, margin: int = 2) -> tuple[slice, slice]:
     return slice(r0, r1), slice(c0, c1)
 
 
-def crop_to_finite(image: np.ndarray, margin: int = 2) -> np.ndarray:
-    """``image`` cut to :func:`finite_box`."""
-    return image[finite_box(image, margin)]
-
-
 def nan_gradient(image: np.ndarray, spacing: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     """``(d/drow, d/dcol)`` of ``image`` with NaN outside the data: central differences
     where both neighbours are finite, one-sided at the rim, NaN where neither is."""

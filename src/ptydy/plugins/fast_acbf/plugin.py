@@ -91,7 +91,6 @@ class FastAcbfPlugin(QWidget):
         self._stopping_live_view = False
         self._live_view_display_keys: dict[str, tuple[str, tuple[int, ...]]] = {}
         self._live_view_last_display: dict[str, tuple[str, np.ndarray, FastAcbfConfig]] = {}
-        self._calibration_dialog = None
         self._dataset_generation = 0
         self._last_result: dict | None = None
         """The latest reconstruction, shown when the dashboard is first opened."""

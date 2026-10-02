@@ -394,37 +394,3 @@ def sync_config_to_datacube_calibration(datacube, config) -> None:
         calibration.set_QR_flip(qr_flip)
     except Exception:
         pass
-
-
-def infer_qr_rotation(datacube, default: float) -> float:
-    """Infer scan rotation from datacube calibration key QR_rotation.
-
-    QR_rotation is stored in radians; the config field rotation_deg expects
-    degrees, so a conversion is applied.
-    """
-    calibration = getattr(datacube, "calibration", None)
-    if calibration is None:
-        return default
-    try:
-        value = calibration.get_QR_rotation()
-        if value is None:
-            return default
-        return math.degrees(float(value))
-    except Exception:
-        pass
-    return default
-
-
-def infer_qr_flip(datacube, default: bool) -> bool:
-    """Infer diffraction pattern transpose from datacube calibration key QR_flip."""
-    calibration = getattr(datacube, "calibration", None)
-    if calibration is None:
-        return default
-    try:
-        value = calibration.get_QR_flip()
-        if value is None:
-            return default
-        return bool(value)
-    except Exception:
-        pass
-    return default

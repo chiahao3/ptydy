@@ -45,7 +45,6 @@ LABEL_TO_STATE_KEY = {
     "C45b": "C_4_5_b",
 }
 
-VALID_FOCUS_SIGNS = ("none", "overfocus", "underfocus")
 VALID_UPSCALE_METHODS = ("zero_insert", "nearest", "bilinear")
 VALID_LIVE_OUTPUTS = ("None", "tcBF", "acBF", "probe", "chi")
 UPSCALE_METHOD_DEFAULTS_BY_MODE = {
