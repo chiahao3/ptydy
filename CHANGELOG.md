@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Plugins can place an image in the virtual-image pane over the scan grid
+  (`set_virtual_image(..., transform=, rect=)`) when its pixels are not the scan
+  positions; the scan selector, cursor readout and scale bar follow
+- External plugins (their own packages, registered under the `ptydy.plugins` entry
+  points) can add their rail icon with `theme.register_icon`
+### Fixed
+- A calibration change replaced a task's image in the virtual-image pane with the scan
+  pixel size, and the result pane's FFT of a task's image used the scan pixel size
 
 ## [0.0.4] - 2026-10-02
 ### Added

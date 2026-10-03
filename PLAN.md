@@ -18,15 +18,15 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 4, 2026-10-02; last release v0.0.4)
+## 1. Start here (state at the end of session 5, 2026-10-02; last release v0.0.4)
 
 | item | state |
 |------|-------|
 | version | **`0.0.4`** (tag `v0.0.4`, local; not pushed or released on GitHub / PyPI yet). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); not merged yet |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 390 pass in ~40–80 s (67 ptydy + 323 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 395 pass in ~40–80 s (72 ptydy + 323 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -126,6 +126,12 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    - `print` of "Extracted N vBF images" / line-search progress → `logging`.
    *Done when* agreed with the fast-acbf side and the plugin passes data without
    converting it.
+0b. **P2 fast-acbf upscaled images on the scan grid.** tcBF with upscale > 1 goes to the
+   virtual-image pane one pixel per view unit, so the scan selector is in the wrong
+   units (the pane's coordinates are the upscaled pixels). Pass
+   `transform` / `rect` (the API from session 5); needs fast-acbf's sub-pixel registration
+   of the upscaled grid (zero-insert vs Fourier: is sample *i* at upscaled pixel *u·i*?).
+   *Done when* a scan point on an upscaled tcBF shows the pattern under it.
 1. **P1 Shared project file.** The core idea of Part II: one YAML holding the dataset path,
    calibration (incl. what fast-acbf finds: C10, rotation, flips) and later PtyRAD settings.
    *Done when* opening a dataset, calibrating, running tcBF and saving writes a file that
@@ -227,6 +233,8 @@ tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 | Live View not offered | needs a streaming datacube source (py4DGUI's dataset-streamer); menu entry hidden until then |
 | Licence LGPL-3.0 | same as PtyRAD and fast-acbf; the author holds the rights to the ported plugin code (see Part II) |
 | From-scratch rewrite: reference py4DGUI / the old plugins for behaviour, never copy code; no need to reproduce their layouts | user, session 2 |
+| Task images in the virtual-image pane are *placed* over the scan grid (2 × 3 affine from image pixels to scan pixels) | the scan selector and cursor live in scan pixels; an image with finer pixels (a stitched 0.1 Å image, an upscaled tcBF) drawn one pixel per unit broke them. Placement keeps the selector, diffraction sync and scale bar right without touching the selector code |
+| Plugins may live in other packages (entry points `ptydy.plugins`), with their own icons (`theme.register_icon`) | plugins that are not ready to publish, or that depend on unpublished code, are developed and installed separately; ptydy tests must pass with or without them installed |
 
 ## 6. Working patterns
 
@@ -318,6 +326,10 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   outlives a deleted plugin and fired in later tests.
 - **Shell:** `set -o pipefail` with `pytest | tail`; `git log | head` then exits 141
   (harmless).
+- **QSettings in an .ini returns strings** (`"true"`, `"0.43"`): a plugin reading its
+  settings back converts by the field's default type.
+- **Tests that list the rail or the ribbon** must allow for external plugins installed in
+  the environment (compare the first entries, not the whole list).
 
 ## 8. Session log
 
@@ -395,6 +407,15 @@ Live View (`live_view/`, ~1 100 lines plus ~1 000 lines of tests and ~300 lines 
 went to §3 #0. Smoke test on the demo dataset gives the same C10 as before the branch.
 Released as **0.0.4** (tag `v0.0.4`, local); `main` and `dev` fast-forwarded to it. The
 user's release routine is now written down in §1.
+
+**Session 5 (2026-10-02): task images over the scan grid; external plugins.** Branch
+`feat/scan-placement` (from `dev` = v0.0.4).
+- *Viewer.* `set_virtual_image(..., transform=, rect=)` places an image over the scan
+  grid (selector, cursor readout "scan [y, x]", scale bar); a calibration change no
+  longer overwrites a task's image; the FFT uses the image's own pixel size and ignores
+  NaN.
+- *Plugins.* `theme.register_icon` for plugins in other packages; the fast-acbf
+  host-integration test tolerates other installed plugins; `tests/test_plugins.py`.
 
 ---
 
