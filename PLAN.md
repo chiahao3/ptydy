@@ -18,12 +18,12 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 5, 2026-10-02; last release v0.0.4)
+## 1. Start here (state at the end of session 5, 2026-10-03; last release v0.1.0)
 
 | item | state |
 |------|-------|
-| version | **`0.0.4`** (tag `v0.0.4`, local; not pushed or released on GitHub / PyPI yet). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); not merged yet |
+| version | **`0.1.0`** (tag `v0.1.0`; `main`, `dev` and the tag pushed; not released on GitHub / PyPI yet). `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
 | tests | 395 pass in ~40–80 s (72 ptydy + 323 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
@@ -416,6 +416,11 @@ user's release routine is now written down in §1.
   NaN.
 - *Plugins.* `theme.register_icon` for plugins in other packages; the fast-acbf
   host-integration test tolerates other installed plugins; `tests/test_plugins.py`.
+
+Released as **0.1.0** (tag `v0.1.0`, 2026-10-03); `main` and `dev` fast-forwarded to it and
+pushed with the tag (`v0.0.4` stays local). Checked before release: 395 tests with the GPU,
+the real datasets and fast-acbf 0.9.0; 390 in a clean PyPI environment (fast-acbf 0.8.0)
+and 380 with fast-acbf 0.9.0 without PtyRAD (its probe-frame tests skip); ruff clean.
 
 ---
 
