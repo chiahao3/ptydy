@@ -24,7 +24,7 @@ class PipelineApp(QtWidgets.QWidget):
     app_id: str = ""
     title: str = ""
     icon: str = "dataset"
-    """Name of a ``theme.icon_path`` icon for the rail."""
+    """Name of a ``theme.icon_path`` icon for the rail (``theme.register_icon`` adds one)."""
     tip: str = ""
 
     def __init__(self, parent=None):

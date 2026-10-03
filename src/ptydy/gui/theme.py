@@ -153,6 +153,14 @@ _SVG = {
 }
 
 
+def register_icon(name: str, svg: str) -> None:
+    """Add an icon for :func:`icon_path` (e.g. an external plugin's rail icon).
+
+    ``svg`` is the inside of a 16 x 16 ``<svg>``, with ``{c}`` where the colour goes.
+    """
+    _SVG[name] = svg
+
+
 def icon_path(name: str, color: str) -> str:
     """File path of a small themed SVG icon (for ``url()`` in style sheets)."""
     global _icon_dir

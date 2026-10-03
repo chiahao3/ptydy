@@ -32,7 +32,7 @@ def _plugin(shell):
 
 def test_controls_in_viewer_ribbon_and_advanced_app_on_rail(shell):
     plugin = _plugin(shell)
-    assert list(shell.rail.actions_by_id) == ["viewer", "fast_acbf"]
+    assert list(shell.rail.actions_by_id)[:2] == ["viewer", "fast_acbf"]  # + any installed plugins
     assert shell.viewer.ribbon.groups["fast_acbf"] is plugin.ribbon
     assert [a.text().replace("&", "") for a in shell.menuBar().actions()] == \
         ["File", "View", "Help"]  # nothing added to the main menu
