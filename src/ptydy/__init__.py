@@ -5,4 +5,4 @@ experiment planning, dataset inspection, reconstruction setup, simulation,
 and output inspection. The data viewer and fast-acbf apps work; the other apps are planned.
 """
 
-__version__ = "0.1.0" # 2026.10.03
+__version__ = "0.1.1" # 2026.10.04
