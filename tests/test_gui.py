@@ -569,6 +569,21 @@ def test_gray_2pi_and_complex_stack_levels(pane):
     assert dim < 0.5 < pane.image_item.image.max()  # one magnitude range for the stack
 
 
+def test_real_image_ignores_a_complex_level_stack(pane):
+    """A complex level stack set while a real image is still shown (the caller swaps the
+    image next) must not be cast to real for that image's levels."""
+    from ptydy.core.imaging import percentile_levels, stack_levels
+
+    real = np.arange(64, dtype=float).reshape(8, 8)
+    pane.set_image(real, reset=True)
+    stack = np.exp(1j * np.linspace(0, 3, 3 * 64)).reshape(3, 8, 8) * 100
+    pane.set_level_stack(stack)  # would raise ComplexWarning (an error in the suite)
+    assert pane.image_item.getLevels() == pytest.approx(
+        percentile_levels(real, *pane.percentiles))
+    with pytest.raises(TypeError):
+        stack_levels(stack)
+
+
 def test_window_build_does_not_import_matplotlib():
     """pyqtgraph's histogram menu imported matplotlib.pyplot (seconds at start-up); the
     "Others" maps are still listed when that submenu opens."""

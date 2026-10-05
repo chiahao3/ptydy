@@ -82,6 +82,10 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+  # a complex array silently cast to real drops its imaginary part: always a bug here
+  "error::numpy.exceptions.ComplexWarning",
+]
 markers = [
   "data: needs real datasets on disk (skipped when absent)",
   "gpu: needs a CUDA or MPS device",
