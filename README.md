@@ -36,7 +36,7 @@ appear in the ribbon under the main menu.
   dashboard: per-aberration values, automated refinement with a restorable history, the
   reconstruction next to the probe (|ψ|, |ψ|², complex), the aberration surface χ, ∇χ and
   the vBF image shifts as arrows, and 3D depth stacks over defocus with an orthogonal
-  view.
+  view, exported as multi-page TIFF stacks.
 
 ## Installation (from source)
 

@@ -26,7 +26,7 @@ Related notes:
 | branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 395 pass in ~40–80 s (72 ptydy + 323 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 397 pass in ~40–80 s (73 ptydy + 324 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -96,6 +96,9 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       0.5–99.5 % of all slices: does it look right on a long defocus series? Is the
       *Axes* toggle's wording clear, and is "Output frame" the right default? Footers now
       share one height (the tallest view's), which leaves some empty space in 2D.
+- [ ] **3D stack export (session 6).** In fast-acbf 3D, *Export → TIFF stack* of the
+      reconstruction, a probe view and χ: does the file open as a z-stack in Fiji (ψ as
+      `(Z, 2, Y, X)`), and are the default names (`tcbf_stack`, `probe_cplx_stack`, …) right?
 - [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
 - [ ] **Speed on the old Windows machine (session 4).** Start-up, opening a ~1 GB file
       (start-page progress, busy cursor), and the first tcBF after waiting ~5 s on the
@@ -191,7 +194,7 @@ src/ptydy/
                        background virtual images, close dataset, plugin host API, export
     dataset_info.py    dataset details (ribbon Info popup) and the ribbon summary line
     plugins.py         entry-point discovery (ptydy.plugins), requires / install_hint
-    export.py          TIFF / PNG / clipboard
+    export.py          TIFF (image or stack) / PNG / clipboard
     theme.py, workers.py                           shared with veelsi
     widgets/rail.py    AppRail (one exclusive icon per app)
     widgets/ribbon.py  Ribbon, RibbonGroup, split buttons, widgets in menus
@@ -421,6 +424,21 @@ Released as **0.1.0** (tag `v0.1.0`, 2026-10-03); `main` and `dev` fast-forwarde
 pushed with the tag (`v0.0.4` stays local). Checked before release: 395 tests with the GPU,
 the real datasets and fast-acbf 0.9.0; 390 in a clean PyPI environment (fast-acbf 0.8.0)
 and 380 with fast-acbf 0.9.0 without PtyRAD (its probe-frame tests skip); ruff clean.
+
+**Session 6 (2026-10-04): 3D stack export; complex level stacks.** On `dev` (from
+v0.1.0), at the user's request.
+- *fast-acbf export.* In Depth 3D each image pane's *Export* menu offers *TIFF stack*
+  (`ImagePane.stack_export_action`, hidden by default so the data viewer is unchanged;
+  greyed out in 2D): every slice of the reconstruction, |ψ|, |ψ|², ψ (`(Z, 2, Y, X)`,
+  real and imaginary) or χ (cropped to the disk), one float32 page per slice, with the
+  pixel size, slice step and C10 per slice in the metadata
+  (`gui.export.save_tiff_stack`, `FastAcbfDashboard.export_stack`). Default file names
+  say what was saved: `tcbf` / `acbf` (the mode the image was computed with),
+  `probe_amp`, `probe_int`, `probe_cplx`, `chi`, plus `_stack`.
+- *Fix.* `set_level_stack` re-renders with the image still shown, so switching to ψ in
+  3D (stack B/C range) took the old real image's levels from the complex stack cast to
+  real. A real image now ignores a complex level stack, `stack_levels` raises on a
+  complex stack, and pytest turns `ComplexWarning` into an error.
 
 ---
 
