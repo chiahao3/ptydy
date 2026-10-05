@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- fast-acbf: in Depth 3D, each image pane's *Export* menu offers *TIFF stack* to save
+  every slice of the reconstruction, probe or χ as one multi-page float32 TIFF. The
+  pixel size, slice step and the C10 of each slice go in the metadata. The entry is
+  greyed out in 2D
+- fast-acbf: export file names say what was saved (`tcbf`, `acbf`, `probe_amp`,
+  `probe_int`, `probe_cplx`, `chi`, plus `_stack` for a TIFF stack)
 
 ## [0.1.0] - 2026-10-03
 ### Added
