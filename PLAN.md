@@ -26,7 +26,7 @@ Related notes:
 | branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1; not merged, not pushed) |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 497 pass, 2 skip in ~60 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 510 pass, 2 skip in ~60 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -382,6 +382,9 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   height (the aberration-fit summary was clipped by the table).
 - **PtyRAD figures from saved arrays:** pass histories as lists (v2's
   `plot_aberration_trajectories` tests `not d.get("niter")`, an error for an array).
+- **Unicode media symbols (⏮ ⏭ ▶) render as emoji on Windows:** draw icons (SVG via
+  `theme.icon_path`) instead. `tool_button()` makes *text-only* buttons: set
+  `ToolButtonIconOnly` / `TextBesideIcon` or the icon is not drawn.
 - **PtyRAD's log "in N sec" is compute time,** not the time between iterations; ETAs use
   the line time stamps.
 
@@ -510,6 +513,10 @@ to its first save and end. Smoke runs found and fixed: positions / crop of
 `INDICES_MODE` runs, compute-time ETAs, the empty dashboard before the first save,
 ghost thumbnails, tiny aberration maps. Benchmarks, matrix and open questions:
 [notes/result_inspector.md](notes/result_inspector.md). Tests 395 → 497. Not merged.
+First feedback round (same branch): the whole log with line numbers (`CodeView`, find),
+a Params tab, the device from the log, Phase on *Σ all* (it was greyed), Fourier views
+zoomed to the aperture, drawn transport icons (Unicode symbols showed as emoji on
+Windows). Tests 510.
 
 ---
 

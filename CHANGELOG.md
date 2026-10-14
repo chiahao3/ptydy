@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   aberration probes next to PtyRAD's own)
 - Iteration bar: step / play through the saved iterations (models cached in memory,
   `PTYDY_CACHE_MB`), *Follow latest* while a job runs (the folder is polled)
+- Inspector Params tab (the params file, or the params saved in the model), the whole log
+  with line numbers and find, and the compute device (from the log) in the run facts
 - `ptydy.recon` (no Qt): `open_model`, `ReconFolder`, `find_runs`, probe propagation,
   `fit_aberrations`, PtyRAD figures; `MainWindow.inspect(path)` for a job monitor
 - `tools/inspector_smoke.py` (offscreen screenshots, playback, `--watch` a live job) and

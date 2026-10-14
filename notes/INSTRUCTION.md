@@ -185,9 +185,11 @@ Tabs:
   beam sees) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
   handles); *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
   **Δ previous save** (what changed since the iteration saved before).
-- **Probe:** *Space* real / Fourier; *Show* amplitude / intensity / phase / complex (the
-  Fourier phase is shown as PtyRAD shows it, −arg ψ(k), which reads as χ; blank outside
-  the aperture); pick a mode (or *Σ all*, the incoherent sum) in the strip below.
+- **Probe:** *Space* real / Fourier (Fourier views open zoomed to the aperture; *Fit*
+  shows the whole window); *Show* amplitude / intensity / phase / complex (the Fourier
+  phase is shown as PtyRAD shows it, −arg ψ(k), which reads as χ; blank outside the
+  aperture); pick a mode (or *Σ all*, the incoherent sum) in the strip below. The sum has
+  no phase: Phase or Complex on *Σ all* shows the strongest mode.
   *View ▸ Propagate (3D)* (or **Propagate probe** in the ribbon) shows the probe through z
   as orthogonal sections; *Auto* picks a range covering the sample (dashed: entrance and
   exit) and the focus (solid), found by the L4 sharpness; the entrance-plane C10 = −z of
@@ -210,8 +212,13 @@ Tabs:
   or model attributes (v1), histories, provenance, and the raw HDF5 listing (read when
   expanded). Type in the filter (e.g. `kv`, `niter`, `lr`); right-click to copy a value,
   its path, or a section as JSON.
-- **Log:** the end of PtyRAD's log, following the job; an error after the last iteration
-  is shown in red.
+- **Params:** the params file PtyRAD copied into the folder, as written (comments kept),
+  or *Saved in the model*: the validated params in the model file (defaults filled in).
+  Line numbers; find with the field on the right (Enter: next, Shift+Enter: previous).
+- **Log:** the whole PtyRAD log with line numbers, following the job (it stays at the end
+  if you are there); find as in Params; an error after the last iteration is shown in red.
+  The device the job ran on (GPU name, CPU, region mode) is read from the log and shown
+  in the Overview's run facts.
 
 **Ribbon ▸ View ▸ Controls** hides the controls under the images; **Runs** shows or hides
 the runs panel. Images export as in the data viewer (Export in each pane's header).
