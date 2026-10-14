@@ -68,8 +68,14 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    minimises `|sqrt(w) (exp(i(theta + chi - phi0)) - 1)|^2` with a free global phase and
    tilt. Checked against PtyRAD 1.0.0: chi equals `make_aberration_surface_krivanek_*`,
    our probe equals `make_stem_probe`, the fit recovers `make_stem_probe` coefficients
-   (table below). Fit and propagation agree on real runs: C10 ≈ −z_focus (v1 tBL: fit
-   51.3 Å, focus −48.6 Å; started from C10 = 50 Å).
+   (table below). Against PtyRAD **v2's own** probe model: a v2 aberration-probe run
+   (PSO `ab_kriv`, iteration 200) stores the coefficients PtyRAD optimised; the fit of
+   its saved mode 0 gives them back (C10 236.46 vs 236.52 Å, C12a/b 8.103 / 2.759 vs
+   8.103 / 2.760, C21a 1493 vs 1494, C23 to 0.02 Å, C30 −1.232e5 vs −1.231e5; phase RMS
+   0.002 rad). Mode 1 does not (fidelity 0.88): the saved modes are orthogonalised after
+   they are built from the coefficients, so a weaker mode's phase is not its own χ (the
+   fit is meant for the dominant mode). Fit and propagation agree on real runs: C10 ≈
+   −z_focus (v1 tBL: fit 51.3 Å, focus −48.6 Å; started from C10 = 50 Å).
 7. **Conventions shown as PtyRAD shows them:** Fourier phase = −arg ψ(k) (reads as χ);
    C10 = −defocus; propagation `exp(i z (k_z − k))`, positive z down the beam.
 8. **The inspector is a built-in app, not a plugin:** it is a pipeline step that other
@@ -152,6 +158,9 @@ peak amplitude:
   results server would need a remote `ReconFolder` (same interface, other transport).
 - **Warp:** show the object with the learned warp applied (needs the v2 warp model's
   interpolation; the fields are in the file), or keep the unwarped object?
+- **Aberration fit of weaker modes:** for v2 aberration probes the fit of mode 0 equals
+  PtyRAD's coefficients, mode 1 does not (orthogonalised modes, see decision 6). Should
+  the inspector warn when a weaker mode is fitted, or show PtyRAD's coefficients only?
 - **Aberration fit defaults:** order 3 and the aperture threshold 0.25 (as v2's
   `fit.threshold`). The fit takes the strongest mode; is a fit of the incoherent mode
   sum (or each mode) more useful for mixed-state probes?
