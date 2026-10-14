@@ -95,11 +95,17 @@ class PositionsView(View):
             self.image.show()
         else:
             self.image.hide()
-        self.dots.setData(pos[:, 1], pos[:, 0], brush=pg.mkBrush(t.accent))
+        n = len(pos)
+        size = 5 if n < 2000 else 3 if n < 12000 else 2  # the object must show through
+        accent = pg.mkColor(t.accent)
+        accent.setAlpha(170)
+        self.dots.setData(pos[:, 1], pos[:, 0], brush=pg.mkBrush(accent), size=size)
         d = r["displacement"]
         if d is not None and self.show_ref.isChecked():
             ref = r["reference_positions"] + 0.5
-            self.ref.setData(ref[:, 1], ref[:, 0], brush=pg.mkBrush(t.muted))
+            muted = pg.mkColor(t.muted)
+            muted.setAlpha(150)
+            self.ref.setData(ref[:, 1], ref[:, 0], brush=pg.mkBrush(muted), size=size)
             self.ref.show()
             tips = ref + self.scale.value() * d
             seg = np.empty((2 * len(ref), 2))
@@ -112,11 +118,11 @@ class PositionsView(View):
         dx = m.dx or 1.0
         unit = "Å" if m.dx else "px"
         if d is None:
-            text = (f"{len(pos)} positions · no reference to compare with (v1 keeps no initial "
+            text = (f"{len(pos)} reconstructed positions · no reference to compare with (v1 keeps no initial "
                     "positions; open the run's folder to compare with its first saved model)")
         else:
             mean = r["mean"]
-            text = (f"{len(pos)} positions · displacement from {r['reference']}: RMS "
+            text = (f"{len(pos)} reconstructed positions · displacement from {r['reference']}: RMS "
                     f"{r['rms'] * dx:.3g} {unit}, largest {r['max'] * dx:.3g} {unit}, mean "
                     f"[y, x] = [{mean[0] * dx:.3g}, {mean[1] * dx:.3g}] {unit} · arrows "
                     f"× {self.scale.value():g}")

@@ -134,6 +134,40 @@ class OverviewView(View):
     def set_current(self, iteration: int | None) -> None:
         self.loss.set_current(iteration)
 
+    def show_pending(self, ctx: Context, iteration: int | None) -> None:
+        """A running job with no saved model yet: when the first one is due, the loss so
+        far, and the settings from the params file."""
+        from ...recon.model import param, params_version
+
+        folder = ctx.folder
+        nxt = folder.next_save(iteration) if folder is not None else None
+        every = folder.save_every() if folder is not None else None
+        text = "no model saved yet" + (f" · the first at iteration {nxt}" if nxt else "") + (
+            f" (saved every {every})" if every else "")
+        self.object_tile.info.setText(text)
+        self.probe_tile.info.setText(text)
+        self.update_loss(ctx, None)
+        params = folder.params() if folder is not None else {}
+        fmt = params_version(params)
+        rows = [("Params file", folder.params_path.name if folder and folder.params_path else None),
+                ("Format", {"ptyrad-v1": "PtyRAD v1 params", "ptyrad-v2": "PtyRAD v2 params"}.get(fmt))]
+        for label_text, key, unit in (("Planned iterations", "niter", ""),
+                                      ("Saved every", "save_iters", " iterations"),
+                                      ("Beam", "kv", " kV"), ("Convergence", "conv_angle", " mrad"),
+                                      ("Slices", "n_slices", ""), ("Slice thickness", "slice_thickness", " Å"),
+                                      ("Probe modes", "pmodes", ""), ("Object type", "object_type", ""),
+                                      ("Probe type", "probe_type", ""), ("Batch", "batch_size", ""),
+                                      ("Data", "data_path", "")):
+            v = param(params, key, fmt)
+            rows.append((label_text, None if v is None else f"{v}{unit}"))
+        if folder is not None and folder.log.path is not None:
+            rows.append(("Log", folder.log.path.name))
+        self.facts.clear()
+        for k, v in rows:
+            if v is not None:
+                self.facts.addTopLevelItem(QtWidgets.QTreeWidgetItem([k, str(v)]))
+        self.facts.resizeColumnToContents(0)
+
     def _facts(self, m: ReconModel, ctx: Context) -> None:
         rows = [("Format", f"{m.format_label} (schema {m.schema})"),
                 ("Iteration", f"{m.niter}" + (f" of {m.param('niter')}" if m.param("niter") else "")),

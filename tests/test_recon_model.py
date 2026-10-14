@@ -171,3 +171,17 @@ def test_real_files_match_direct_reads(pattern, version):
     assert m.kv and m.conv_angle and m.param("niter")
     assert m.history["loss_iters"].shape[1] == 2
     assert len(m.summary()) > 8
+
+
+def test_scan_bbox_uses_the_reconstructed_indices(tmp_path):
+    """INDICES_MODE center / sub: only crop_pos[indices] were reconstructed; PtyRAD's *_crop
+    outputs take the box of those (save_results: crop_pos[indices] + probe // 2)."""
+    used = np.array([7, 8, 13, 14])  # a 2 x 2 block in the 6 x 6 scan
+    m = open_model(write_v2_model(tmp_path / "m.hdf5", indices=used))
+    np.testing.assert_array_equal(m.used_indices(), used)
+    c = m.crop_pos[used] + 16
+    assert m.scan_bbox() == (c[:, 0].min(), c[:, 0].max(), c[:, 1].min(), c[:, 1].max())
+    assert m.probe_positions(used_only=True).shape == (4, 2)
+    assert m.probe_positions().shape == (36, 2)
+    m1 = open_model(write_v1_model(tmp_path / "m1.hdf5", indices=used))
+    assert m1.scan_bbox() == m.scan_bbox()

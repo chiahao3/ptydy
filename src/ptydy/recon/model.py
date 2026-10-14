@@ -256,8 +256,26 @@ class ReconModel:
         return occ / occ.sum()
 
     # ------------------------------------------------------------------ positions
-    def probe_positions(self, include_shifts: bool = True) -> np.ndarray | None:
-        """Probe centres ``(N, 2)`` ``[y, x]`` in object pixels (PtyRAD's convention)."""
+    def used_indices(self) -> np.ndarray | None:
+        """The positions PtyRAD reconstructed (``indices``: all of them, or the subset of
+        ``INDICES_MODE`` ``center`` / ``sub``); ``None`` if not saved or invalid."""
+        if self.indices is None or self.crop_pos is None:
+            return None
+        idx = np.asarray(self.indices).ravel()
+        if idx.dtype.kind not in "iu" or not len(idx) or idx.min() < 0 \
+                or idx.max() >= len(self.crop_pos):
+            return None
+        return idx
+
+    def _select(self, a: np.ndarray, used_only: bool) -> np.ndarray:
+        idx = self.used_indices() if used_only else None
+        return a if idx is None or len(idx) == len(a) and np.array_equal(idx, np.arange(len(a))) \
+            else a[idx]
+
+    def probe_positions(self, include_shifts: bool = True,
+                        used_only: bool = False) -> np.ndarray | None:
+        """Probe centres ``(N, 2)`` ``[y, x]`` in object pixels (PtyRAD's convention);
+        ``used_only``: only the reconstructed positions (:meth:`used_indices`)."""
         if self.crop_pos is None:
             return None
         ny, nx = self.probe_shape
@@ -265,9 +283,9 @@ class ReconModel:
         if include_shifts and self.pos_shifts is not None \
                 and self.pos_shifts.shape == pos.shape:
             pos = pos + self.pos_shifts.astype(np.float32)
-        return pos
+        return self._select(pos, used_only)
 
-    def initial_positions(self) -> np.ndarray | None:
+    def initial_positions(self, used_only: bool = False) -> np.ndarray | None:
         """Probe centres before refinement: v2 stores the initial shifts; v1 does not
         (``None``)."""
         if self.crop_pos is None or self.init_pos_shifts is None:
@@ -276,14 +294,15 @@ class ReconModel:
         pos = self.crop_pos.astype(np.float32) + np.array([ny // 2, nx // 2], np.float32)
         if self.init_pos_shifts.shape == pos.shape:
             pos = pos + self.init_pos_shifts.astype(np.float32)
-        return pos
+        return self._select(pos, used_only)
 
     def scan_bbox(self) -> tuple[int, int, int, int] | None:
-        """Inclusive ``(y_min, y_max, x_min, x_max)`` of the integer probe centres: the
-        crop of PtyRAD's ``*_crop`` outputs."""
+        """Inclusive ``(y_min, y_max, x_min, x_max)`` of the integer centres of the
+        reconstructed positions: the crop of PtyRAD's ``*_crop`` outputs
+        (``save_results``: ``crop_pos[indices] + probe_shape // 2``)."""
         if self.crop_pos is None:
             return None
-        c = self.probe_positions(include_shifts=False).astype(np.int64)
+        c = self.probe_positions(include_shifts=False, used_only=True).astype(np.int64)
         return int(c[:, 0].min()), int(c[:, 0].max()), int(c[:, 1].min()), int(c[:, 1].max())
 
     # ------------------------------------------------------------------ summary

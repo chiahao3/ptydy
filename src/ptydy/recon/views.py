@@ -68,12 +68,12 @@ def object_image(m: ReconModel, quantity: str = "phase", mode: int | None = None
 
 
 def position_stats(m: ReconModel, first: ReconModel | None = None) -> dict:
-    """How far the refined positions moved: from the initial positions (v2 stores them),
-    else from the first saved model's (``first``), else nothing to compare with."""
-    pos = m.probe_positions()
-    ref, label = m.initial_positions(), "initial positions"
+    """How far the reconstructed positions moved: from the initial positions (v2 stores
+    them), else from the first saved model's (``first``), else nothing to compare with."""
+    pos = m.probe_positions(used_only=True)
+    ref, label = m.initial_positions(used_only=True), "initial positions"
     if ref is None and first is not None:
-        ref = first.probe_positions()
+        ref = first.probe_positions(used_only=True)
         label = f"iteration {first.niter}"
     out = {"positions": pos, "reference_positions": None, "reference": "none",
            "displacement": None, "rms": None, "max": None, "mean": None}

@@ -358,6 +358,7 @@ class ResultInspector(PipelineApp):
             target = iteration if iteration in self.iterations else self.iterations[-1]
             self.show_iteration(target)
         else:
+            self.views["overview"].show_pending(self.context(), self.status.iteration)
             self.statusBar().showMessage("No model saved yet; waiting for the first one…", 5000)
         if self.settle_s > 0:  # files written just now: look again once they have settled
             QtCore.QTimer.singleShot(int(1000 * self.settle_s) + 200, self, self.refresh)
@@ -546,6 +547,8 @@ class ResultInspector(PipelineApp):
         self.header.set_status(self.status, shown=self.wanted)
         if ch.log or ch.new_models:
             self._update_side_views()
+            if self.model is None and not self.iterations:
+                self.views["overview"].show_pending(self.context(), self.status.iteration)
         if ch.figures:
             self.views["figures"].refresh_list(self.context())
         self._refresh_count += 1

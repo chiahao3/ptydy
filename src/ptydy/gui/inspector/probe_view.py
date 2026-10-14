@@ -37,6 +37,20 @@ QUANTITIES = (("Amplitude", "amplitude"), ("Intensity", "intensity"), ("Phase", 
 TRACKED = ("C10", "C12", "C21", "C23", "C30")
 
 
+def aperture_box(support: np.ndarray, margin: float = 0.2) -> tuple[slice, slice]:
+    """Slices of the k grid around the aperture (with ``margin`` of its size each side):
+    the aperture is a small disk in the middle of the Fourier window."""
+    rows, cols = np.nonzero(support)
+    if not len(rows):
+        return slice(None), slice(None)
+    out = []
+    for idx, n in ((rows, support.shape[0]), (cols, support.shape[1])):
+        lo, hi = int(idx.min()), int(idx.max()) + 1
+        pad = max(2, int(margin * (hi - lo)))
+        out.append(slice(max(lo - pad, 0), min(hi + pad, n)))
+    return tuple(out)
+
+
 class PropagationControls(QtWidgets.QWidget):
     changed = QtCore.Signal()
 
@@ -120,6 +134,10 @@ class AberrationPanel(QtWidgets.QFrame):
                            label("Aperture >"), self.threshold, self.fit_button))
         self.summary = label("", "paneStats")
         self.summary.setWordWrap(True)
+        # a wrapped label in a layout gets one line's height unless told otherwise
+        self.summary.setMinimumHeight(3 * self.summary.fontMetrics().lineSpacing() + 4)
+        self.summary.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop
+                                  | QtCore.Qt.AlignmentFlag.AlignLeft)
         lay.addWidget(self.summary)
         self.table = QtWidgets.QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Term", "Value (Å)", "|C| (Å)", "φ (°)"])
@@ -227,9 +245,10 @@ class AberrationPanel(QtWidgets.QFrame):
             f"[{oy:.3g}, {ox:.3g}] Å" + ("".join(f"\n⚠ {n}" for n in fit.notes)))
         x0, x1 = fit.k_extent_mrad[:2]
         mrad = (x1 - x0) / fit.chi.shape[1]  # one k pixel
-        chi = np.where(fit.support, fit.chi, np.nan)
+        crop = aperture_box(fit.support)
+        chi = np.where(fit.support, fit.chi, np.nan)[crop]
         self.chi_pane.set_image(chi, reset=True, pixel_size=mrad, units="mrad")
-        self.res_pane.set_image(fit.residual, reset=True, pixel_size=mrad, units="mrad")
+        self.res_pane.set_image(fit.residual[crop], reset=True, pixel_size=mrad, units="mrad")
         self.res_pane.set_fixed_levels(-np.pi / 2, np.pi / 2)
         self.fitted.emit(fit)
 

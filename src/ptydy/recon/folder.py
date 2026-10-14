@@ -37,6 +37,7 @@ FIGURE_SUFFIXES = (".png", ".jpg", ".jpeg")
 TIFF_SUFFIXES = (".tif", ".tiff")
 LOG_GLOB = "*ptyrad_log*.txt"
 
+LOG_STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:[,.](\d+))?")
 LOG_ITER = re.compile(r"Iter:\s*(\d+),\s*Total Loss:\s*([-+0-9.eEinfa]+)(.*?)in\s+([0-9.]+)\s*sec")
 LOG_TERM = re.compile(r"(\w+):\s*([-+0-9.eE]+)")
 LOG_FINISHED = re.compile(r"### (The PtyRADSolver is finished|Finished \d+ iterations)")
@@ -69,6 +70,9 @@ class LogState:
     iterations: list[int] = field(default_factory=list)
     losses: list[float] = field(default_factory=list)
     seconds: list[float] = field(default_factory=list)
+    """Compute time of each iteration (the log's "in N sec")."""
+    stamps: list[float | None] = field(default_factory=list)
+    """Wall-clock time of each iteration line (epoch seconds; None without a time stamp)."""
     terms: dict[str, list[float]] = field(default_factory=dict)
     finished: bool = False
     error: str = ""
@@ -102,6 +106,7 @@ class LogState:
                 self.iterations.append(int(m.group(1)))
                 self.losses.append(float(m.group(2)))
                 self.seconds.append(float(m.group(4)))
+                self.stamps.append(_stamp(line))
                 for name, value in LOG_TERM.findall(m.group(3)):
                     self.terms.setdefault(name, []).append(float(value))
                 self.error = ""
@@ -119,10 +124,38 @@ class LogState:
     def last_iteration(self) -> int | None:
         return self.iterations[-1] if self.iterations else None
 
-    def seconds_per_iter(self, last: int = 20) -> float | None:
+    def compute_seconds_per_iter(self, last: int = 20) -> float | None:
+        """Median compute time per iteration (the log's "in N sec")."""
         if not self.seconds:
             return None
         return float(np.median(self.seconds[-last:]))
+
+    def seconds_per_iter(self, last: int = 20) -> float | None:
+        """Median *wall-clock* time between consecutive iterations (includes saving,
+        figures, waiting for a shared GPU): what an ETA needs. Falls back to the compute
+        time when the lines have no usable time stamps."""
+        gaps = []
+        for i in range(len(self.iterations) - 1, 0, -1):
+            a, b = self.stamps[i - 1], self.stamps[i]
+            if a is not None and b is not None and self.iterations[i] - self.iterations[i - 1] == 1 \
+                    and b > a:
+                gaps.append(b - a)
+            if len(gaps) >= last:
+                break
+        if gaps:
+            return float(np.median(gaps))
+        return self.compute_seconds_per_iter(last)
+
+
+def _stamp(line: str) -> float | None:
+    m = LOG_STAMP.match(line)
+    if not m:
+        return None
+    try:
+        t = time.mktime(time.strptime(m.group(1), "%Y-%m-%d %H:%M:%S"))
+    except (ValueError, OverflowError):
+        return None
+    return t + (float("0." + m.group(2)) if m.group(2) else 0.0)
 
 
 @dataclass
@@ -144,6 +177,8 @@ class RunStatus:
     planned: int | None = None
     loss: float | None = None
     seconds_per_iter: float | None = None
+    """Wall-clock seconds per iteration (see :meth:`LogState.seconds_per_iter`)."""
+    compute_seconds_per_iter: float | None = None
     eta_s: float | None = None
     message: str = ""
     updated: float | None = None
@@ -174,6 +209,7 @@ class ReconFolder:
         self._pending: dict[Path, tuple[int, float]] = {}
         self._planned: int | None = None
         self._planned_from: Path | None = None
+        self._params: tuple[tuple, dict] | None = None
         self.refresh()
 
     # ------------------------------------------------------------------ index
@@ -281,6 +317,20 @@ class ReconFolder:
         return False
 
     # ------------------------------------------------------------------ status
+    def params(self) -> dict:
+        """The params YAML in the folder (needs PyYAML, PtyRAD's dependency); ``{}`` if
+        there is none or it cannot be read."""
+        p = self.params_path
+        if p is None:
+            return {}
+        try:
+            key = (str(p), p.stat().st_mtime)
+        except OSError:
+            return {}
+        if self._params is None or self._params[0] != key:
+            self._params = (key, read_params(p))
+        return self._params[1]
+
     def planned_iterations(self) -> int | None:
         """The run's total iterations: from the params file in the folder (or the newest
         model's params)."""
@@ -296,6 +346,25 @@ class ReconFolder:
             except Exception:
                 self._planned = None
         return self._planned
+
+    def save_every(self) -> int | None:
+        """``SAVE_ITERS`` / ``save_iters`` from the params file."""
+        from .model import param
+
+        v = param(self.params(), "save_iters")
+        try:
+            return int(v) if v else None
+        except (TypeError, ValueError):
+            return None
+
+    def next_save(self, iteration: int | None) -> int | None:
+        """The iteration of the next saved model after ``iteration``."""
+        every = self.save_every()
+        if not every:
+            return None
+        nxt = ((iteration or 0) // every + 1) * every
+        planned = self.planned_iterations()
+        return min(nxt, planned) if planned else nxt
 
     def newest_mtime(self) -> float | None:
         times = [p.stat().st_mtime for p in self.models.values() if p.exists()]
@@ -334,8 +403,9 @@ class ReconFolder:
             elif spi is not None and state == RUNNING:
                 eta = max(planned - it, 0) * spi
         return RunStatus(state=state, iteration=it, saved_iteration=saved, planned=planned,
-                         loss=loss, seconds_per_iter=spi, eta_s=eta, message=msg,
-                         updated=updated)
+                         loss=loss, seconds_per_iter=spi,
+                         compute_seconds_per_iter=self.log.compute_seconds_per_iter(),
+                         eta_s=eta, message=msg, updated=updated)
 
     def _model_loss(self, iteration: int) -> float | None:
         try:
@@ -344,6 +414,16 @@ class ReconFolder:
             return open_model(self.models[iteration], arrays=False).loss
         except Exception:
             return None
+
+
+def read_params(params_path: Path) -> dict:
+    try:
+        import yaml
+
+        d = yaml.safe_load(params_path.read_text(errors="replace"))
+    except Exception:
+        return {}
+    return d if isinstance(d, dict) else {}
 
 
 def read_planned_iterations(params_path: Path) -> int | None:

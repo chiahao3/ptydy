@@ -137,8 +137,9 @@ def _rectangular(value) -> bool:
     return a.dtype.kind in "biuf"
 
 
-def write_v1_model(path: str | os.PathLike, iteration: int = 10, **kw) -> Path:
-    """A PtyRAD 1.x ``model_iter*.hdf5``."""
+def write_v1_model(path: str | os.PathLike, iteration: int = 10, indices=None, **kw) -> Path:
+    """A PtyRAD 1.x ``model_iter*.hdf5``; ``indices``: the positions reconstructed
+    (``INDICES_MODE``; default all)."""
     d = _demo_arrays(iteration, **kw)
     n = len(d["loss"])
     path = Path(path)
@@ -151,7 +152,8 @@ def write_v1_model(path: str | os.PathLike, iteration: int = 10, **kw) -> Path:
         _write(f, "optim_state_dict", None)
         _write(f, "scheduler_state_dict", None)
         _write(f, "output_path", str(path.parent))
-        f.create_dataset("indices", data=np.arange(len(d["crop_pos"])))
+        f.create_dataset("indices", data=np.arange(len(d["crop_pos"])) if indices is None
+                         else np.asarray(indices, np.int64))
         f.create_dataset("loss_iters", data=np.stack([np.arange(1, n + 1), d["loss"]], 1))
         f.create_dataset("iter_times", data=np.full(n, 1.25))
         f.create_dataset("dz_iters", data=np.stack([np.arange(1, n + 1), np.full(n, 2.0)], 1))
@@ -181,7 +183,7 @@ def write_v1_model(path: str | os.PathLike, iteration: int = 10, **kw) -> Path:
 
 
 def write_v2_model(path: str | os.PathLike, iteration: int = 10,
-                   probe_type: str = "pixel", **kw) -> Path:
+                   probe_type: str = "pixel", indices=None, **kw) -> Path:
     """A PtyRAD v2 (schema 2) ``model_iter*.hdf5``; ``probe_type="aberration"`` adds
     the per-mode aberration coefficients and their history."""
     ab = {"C10": 50.0, "C12a": 8.0, "C12b": -5.0}
@@ -218,7 +220,8 @@ def write_v2_model(path: str | os.PathLike, iteration: int = 10,
         _write(f, "optim_state_dict", None)
         _write(f, "scheduler_state_dict", None)
         _write(f, "output_path", str(path.parent))
-        f.create_dataset("indices", data=np.arange(len(d["crop_pos"])))
+        f.create_dataset("indices", data=np.arange(len(d["crop_pos"])) if indices is None
+                         else np.asarray(indices, np.int64))
         _write(f, "avg_losses", {"loss_single": float(d["loss"][-1]), "loss_sparse": 0.001})
         _write(f, "batch_losses", {"loss_single": np.full(4, d["loss"][-1])})
         _write(f, "history", history)

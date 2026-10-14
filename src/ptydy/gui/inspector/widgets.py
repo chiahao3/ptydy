@@ -107,9 +107,11 @@ class RunHeader(QtWidgets.QWidget):
             self.progress.setRange(0, 1000)
             self.progress.setValue(int(1000 * p))
         self.loss.set("–" if st.loss is None else f"{st.loss:.5g}")
-        self.speed.set(fmt_duration(st.seconds_per_iter) if st.seconds_per_iter and
-                       st.seconds_per_iter >= 60 else
-                       ("–" if st.seconds_per_iter is None else f"{st.seconds_per_iter:.3g} s"))
+        spi = st.seconds_per_iter
+        self.speed.set("–" if spi is None else (fmt_duration(spi) if spi >= 60 else f"{spi:.3g} s"),
+                       "Wall-clock time between iterations (from the log's time stamps)"
+                       + (f"; compute {st.compute_seconds_per_iter:.3g} s"
+                          if st.compute_seconds_per_iter else ""))
         self.eta.set("done" if st.state == fo.FINISHED else fmt_duration(st.eta_s))
         self.updated.set(fmt_ago(st.updated))
 
@@ -205,8 +207,14 @@ class ModeStrip(QtWidgets.QWidget):
         self.lay.addStretch(1)
 
     def set_modes(self, modes: np.ndarray, current=0) -> None:
+        key = (modes.shape, float(np.abs(modes).sum()) if modes.size else 0.0)
+        if key == getattr(self, "_key", None):  # same probe: keep the thumbnails
+            self.set_current(current)
+            return
+        self._key = key
         for b in list(self.buttons.values()):
             self.group.removeButton(b)
+            b.hide()  # deleteLater alone leaves it drawn under the new one until deleted
             b.deleteLater()
         self.buttons = {}
         while self.lay.count():

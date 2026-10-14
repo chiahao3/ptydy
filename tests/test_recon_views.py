@@ -78,3 +78,10 @@ def test_saved_iteration_curve(tmp_path):
     m = open_model(rf.model_path(10))
     it2, loss2 = views.loss_curve(None, m)
     assert len(it2) == 10
+
+
+def test_position_stats_only_reconstructed_positions(tmp_path):
+    used = np.arange(10)
+    m = open_model(write_v2_model(tmp_path / "a.hdf5", indices=used))
+    s = views.position_stats(m)
+    assert len(s["positions"]) == 10 and len(s["displacement"]) == 10

@@ -130,3 +130,31 @@ def test_real_v2_folder_with_figures():
     assert rf.planned_iterations() == 200
     st = rf.status()
     assert st.state == fo.FINISHED and st.iteration == 200
+
+
+def test_wall_clock_time_per_iteration_from_log_stamps(tmp_path):
+    """The log's "in N sec" is the compute time; the ETA needs the wall-clock time between
+    iterations (saving, figures, a shared GPU), from the line time stamps."""
+    run = write_recon_folder(tmp_path / "run", iterations=(5,), log=False, finished=False)
+    lines = [log_line(i, 0.4, seconds=24.6, stamp=f"2026-10-13 22:{10 + 2 * i:02d}:00,000")
+             for i in range(1, 9)]  # 120 s apart
+    (run / "20261013_221000_ptyrad_log.txt").write_text("\n".join(lines) + "\n")
+    rf = fo.ReconFolder(run, settle_s=0)
+    assert rf.log.compute_seconds_per_iter() == pytest.approx(24.6)
+    assert rf.log.seconds_per_iter() == pytest.approx(120.0)
+    st = rf.status(now=rf.log.path.stat().st_mtime)
+    assert st.seconds_per_iter == pytest.approx(120.0)
+    assert st.eta_s == pytest.approx((20 - 8) * 120.0)
+
+
+def test_params_from_the_yaml_before_the_first_model(tmp_path):
+    pytest.importorskip("yaml")
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "p.yaml").write_text("experiment: {kv: 300, conv_angle: 21.4}\n"
+                                "recon: {niter: 100, save_iters: 10}\n")
+    (run / "20261013_ptyrad_log.txt").write_text(log_line(1, 0.5) + "\n")
+    rf = fo.ReconFolder(run, settle_s=0)
+    assert rf.params()["experiment"]["kv"] == 300
+    assert rf.planned_iterations() == 100 and rf.save_every() == 10
+    assert rf.next_save(3) == 10
