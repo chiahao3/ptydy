@@ -28,6 +28,12 @@ class Context:
     first: ReconModel | None = None
     """The first saved model (initial probe / positions where the file has none)."""
     iteration: int | None = None
+    previous: ReconModel | None = None
+    """The model saved before the one on screen, if it is in the cache."""
+    previous_iteration: int | None = None
+    """Its iteration (``None``: the model on screen is the first saved one)."""
+    request_previous: object = None
+    """Callable that reads the previous model (the view is updated when it arrives)."""
 
 
 class View(QtWidgets.QWidget):

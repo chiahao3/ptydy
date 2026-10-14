@@ -128,6 +128,25 @@ def test_object_tab_controls(ins, run, qtbot):
     assert ov.pane.raw.shape == m.obj_phase.shape[2:] and ov.pane.units == "A^-1"
 
 
+def test_object_change_since_the_previous_save(ins, run, qtbot):
+    from ptydy.recon.model import open_model
+
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_change(True)
+    settle(qtbot, ins)  # the previous model is read if it is not cached yet
+    now, prev = ins.model, open_model(ins.path_of(15))
+    y0, y1, x0, x1 = now.scan_bbox()
+    expect = (now.obj_phase - prev.obj_phase)[0, :, y0:y1 + 1, x0:x1 + 1].sum(0)
+    np.testing.assert_allclose(ov.pane.raw, expect, rtol=1e-4, atol=1e-6)
+    assert "since iter 15" in ov.pane.info.text()
+    ins.show_iteration(5)  # the first save has nothing before it
+    settle(qtbot, ins)
+    assert "first saved" in ov.pane.info.text()
+
+
 def test_probe_tab_spaces_modes_and_propagation(ins, run, qtbot):
     ins.open_path(run)
     settle(qtbot, ins)

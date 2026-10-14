@@ -449,13 +449,27 @@ class ResultInspector(PipelineApp):
         if self.wanted is not None and self.wanted in self.iterations \
                 and Path(path) == self.path_of(self.wanted):
             self._display(model, self.wanted)
+            return
+        ctx = self.context()
+        if ctx.previous_iteration is not None and Path(path) == self.path_of(ctx.previous_iteration) \
+                and self.model is not None and self.views["object"].change:
+            self._dirty.add("object")  # the change since the previous save can be drawn now
+            self._update_current()
 
     def _load_failed(self, path: str, message: str) -> None:
         self.statusBar().showMessage(f"Could not read {message}", 8000)
         self.ribbon.status.setText(self.header.path.text())
 
     def context(self) -> Context:
-        return Context(folder=self.folder, first=self.first, iteration=self.wanted)
+        prev_it = prev = None
+        its = self.iterations
+        if self.wanted in its and its.index(self.wanted) > 0:
+            prev_it = its[its.index(self.wanted) - 1]
+            prev = self.loader.cached(self.path_of(prev_it))
+        return Context(folder=self.folder, first=self.first, iteration=self.wanted,
+                       previous=prev, previous_iteration=prev_it,
+                       request_previous=lambda it=prev_it: it is not None
+                       and self.loader.request(self.path_of(it)))
 
     def _display(self, model: ReconModel, iteration: int) -> None:
         self.model = model

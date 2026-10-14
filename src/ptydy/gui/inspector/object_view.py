@@ -33,6 +33,8 @@ class ObjectView(View):
         self.slice = 0
         self.fov = "scan"
         self.fft = False
+        self.change = False
+        """Show the change since the previous saved iteration."""
         self.model: ReconModel | None = None
         self.ctx = Context()
 
@@ -51,6 +53,7 @@ class ObjectView(View):
         self.panes = (self.pane, self.ortho)
         self.quantity_buttons, self.mode_buttons, self.depth_buttons = [], [], []
         self.fov_buttons, self.fft_buttons, self.slice_spins = [], [], []
+        self.change_buttons = []
         for p in self.panes:
             q = Segmented([("Phase", "phase"), ("Amplitude", "amplitude"), ("Complex", "complex")],
                           tips={"complex": "Hue = phase, brightness = amplitude"})
@@ -80,11 +83,17 @@ class ObjectView(View):
             fft = Segmented([("Image", False), ("FFT", True)],
                             tips={True: "sqrt |F| of the image (Hann window)"})
             fft.picked.connect(self.set_fft)
-            p.add_control(hbox(f, fft, spacing=10), "Field")
+            ch = Segmented([("Value", False), ("Δ previous save", True)],
+                           tips={True: "What changed since the iteration saved before this one "
+                                       "(this image minus that one)"})
+            ch.picked.connect(self.set_change)
+            p.add_control(hbox(f, fft, ch, spacing=10), "Field")
             self.fov_buttons.append(f)
             self.fft_buttons.append(fft)
+            self.change_buttons.append(ch)
         self.ortho.set_control_visible(self.fft_buttons[1].parentWidget(), False)
         self._last_key = None
+        self._before = None
         self._sync()
 
     # ------------------------------------------------------------------ controls
@@ -118,6 +127,10 @@ class ObjectView(View):
         self.fft = bool(on)
         self._render(reset=True)
 
+    def set_change(self, on: bool) -> None:
+        self.change = bool(on)
+        self._render(reset=False)
+
     def _ortho_slice(self, z: int) -> None:
         self.slice = int(z)
         self._sync()
@@ -138,6 +151,7 @@ class ObjectView(View):
             spin.blockSignals(False)
             self.fov_buttons[i].set_current(self.fov)
             self.fft_buttons[i].set_current(self.fft)
+            self.change_buttons[i].set_current(self.change)
             p.set_control_visible(self.mode_buttons[i], nm > 1)
         self.stack.setCurrentWidget(self.ortho if self.depth == "ortho" else self.pane)
 
@@ -184,6 +198,27 @@ class ObjectView(View):
         stack = views.object_stack(m, q, self.mode, self.fov)
         what = {"phase": "phase (rad)", "amplitude": "amplitude",
                 "complex": "complex (hue = phase)"}[q]
+        change_note = ""
+        if self.change:
+            prev = self.ctx.previous
+            if self.ctx.previous_iteration is None:
+                change_note = "first saved iteration: nothing to compare"
+            elif prev is None:
+                change_note = f"reading iteration {self.ctx.previous_iteration}…"
+                if callable(self.ctx.request_previous):
+                    self.ctx.request_previous()
+            elif prev.object_shape != m.object_shape:
+                change_note = "the object size changed: no difference"
+            else:
+                before = views.object_stack(prev, q, self.mode, self.fov)
+                if self.depth == "sum":
+                    stack = stack - before  # projected below (sum: exact; product: see _image)
+                    self._before = before
+                else:
+                    stack = stack - before
+                    self._before = None
+                what = f"Δ {what}"
+                change_note = f"change since iter {self.ctx.previous_iteration}"
         mode = "Σ modes" if self.mode is None and m.n_omodes > 1 else (
             f"mode {self.mode}" if self.mode is not None else "")
         if self.depth == "ortho":
@@ -193,7 +228,12 @@ class ObjectView(View):
             self.ortho.title.setText(f"Object {what} · {mode}".rstrip(" ·"))
             return
         if self.depth == "sum":
-            img = views.project(stack, q)
+            if self.change and change_note.startswith("change") and q != "phase":
+                # a product does not split over a difference: project both, then subtract
+                before = self._before
+                img = views.project(stack + before, q) - views.project(before, q)
+            else:
+                img = views.project(stack, q)
             where = f"sum of {len(stack)} slices" if q == "phase" else (
                 f"product of {len(stack)} slices" if len(stack) > 1 else "")
         else:
@@ -208,7 +248,7 @@ class ObjectView(View):
         self.pane.set_image(img, reset=reset, pixel_size=dx, units=units, title=title)
         self.pane.info.setText(" · ".join(s for s in (f"iter {m.niter}", where, mode,
                                                       "scanned area" if self.fov == "scan"
-                                                      else "full canvas") if s))
+                                                      else "full canvas", change_note) if s))
 
     def clear(self) -> None:
         self.model = None
