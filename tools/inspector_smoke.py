@@ -174,8 +174,12 @@ def main(argv=None) -> int:
             t0 = time.perf_counter()
             step("play all iterations (overview)", play)
             n = len(ins.iterations)
+            import resource
+
+            rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
             print(f"       {n} iterations in {time.perf_counter() - t0:.2f} s, "
-                  f"{ins.loader.reads - reads0} file reads")
+                  f"{ins.loader.reads - reads0} file reads; cache {ins.loader.cache.nbytes / 2**20:.0f} MB "
+                  f"of {ins.loader.cache.budget / 2**20:.0f} MB, peak RSS {rss:.0f} MB")
             step("play again (cached)", play)
     if args.watch > 0:
         failures += watch(app, win, ins, out, args.watch)

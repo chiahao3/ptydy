@@ -18,15 +18,15 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 6, 2026-10-04; last release v0.1.1)
+## 1. Start here (state at the end of session 7, 2026-10-13; last release v0.1.1)
 
 | item | state |
 |------|-------|
 | version | **`0.1.1`** (tag `v0.1.1`; `main`, `dev` and the tag pushed; not released on GitHub / PyPI yet). `0.1.0` = tag `v0.1.0`, pushed, not released. `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1; not merged, not pushed) |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 397 pass in ~40–80 s (73 ptydy + 324 fast-acbf task, incl. host-integration, dashboard-view, PtyRAD probe-frame and real-data GPU tests; those skip without ptyrad, data or CUDA). Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 497 pass, 2 skip in ~60 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -48,11 +48,14 @@ set -o pipefail; QT_QPA_PLATFORM=offscreen pytest -q -p no:cacheprovider | tail 
 ruff check src tests tools
 QT_QPA_PLATFORM=offscreen python tools/gui_smoke.py ../phaser/sample_data/experimental_mos2/scan_x60_y60.raw \
     --out /tmp/ptydy_smoke                    # screenshots + error report (add --acbf for fast-acbf)
+QT_QPA_PLATFORM=offscreen python tools/inspector_smoke.py ~/scratch/ptyrad_plotting/tBL_WSe2/final/2026* \
+    --out ~/scratch/ptydy_inspector/smoke --play   # result inspector: every tab; --watch 1800 follows a live job
+python tools/bench_inspector.py               # reads vs load_ptyrad, folders, fit, propagation, start-up
 ptydy ../fast-acbf/data/Figure\ 4/scan_x128_y128.raw   # interactive (needs a display)
 ```
 
 What exists: a PySide6 shell that hosts **pipeline apps** (rail on the left, one ribbon
-per app under a ptydy-only main menu). Two apps so far:
+per app under a ptydy-only main menu). Three apps so far:
 
 - **Data viewer**: a 4D-STEM browser that replaces py4DGUI without py4DSTEM (blank start
   page; diffraction | virtual image, result pane on demand under the virtual image;
@@ -62,6 +65,10 @@ per app under a ptydy-only main menu). Two apps so far:
 - **fast-acbf**: tcBF/acBF with the everyday controls in the viewer's ribbon and the
   advanced dashboard as its own app (reconstruction logic from py4D-browser-fast-acbf,
   verified identical to a direct fast-acbf run).
+- **Result inspector** (session 7): PtyRAD v1 / v2 outputs, from one model file to a
+  live job; dashboard, object / probe / positions / figures / metadata / log tabs,
+  aberration fit, propagation, playback through the saved iterations. Notes, decisions,
+  compatibility matrix and benchmarks: [notes/result_inspector.md](notes/result_inspector.md).
 
 ## 2. Human checklist (for the user to verify)
 
@@ -106,6 +113,17 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       CPU / memory use at start-up bother anyone browsing only (`PTYDY_NO_PRELOAD=1`)?
 - [ ] **Calibration dialog.** "Set pixel from circle" with the BF disk and the known
       convergence angle gives the expected mrad/px.
+- [ ] **Result inspector (session 7), with a display.** Open a few of your v1 and v2 runs
+      (and a live one): is the dashboard the right first view, are the tiles the right
+      four, is anything crowded at 1080p / on a laptop? Playback speed and the Follow
+      latest behaviour on a real job; the runs panel on a big `output/` folder.
+- [ ] **Aberration fit (session 7).** On a probe whose aberrations you know (a simulated
+      dataset, or a corrector readout): C10 / C12 / C21 / C23 / C30 values and signs.
+      Checked against `make_stem_probe` only; fit and propagation agree on real runs
+      (C10 ≈ −z_focus). Is order 3 / threshold 0.25 / the strongest mode the right default?
+- [ ] **Inspector conventions.** Fourier phase as −arg ψ(k); object depth sum = summed
+      phase and multiplied amplitude; "scanned area" = PtyRAD's `*_crop` box; v1 position
+      refinement measured against the first saved model.
 
 ## 3. Next actions (prioritized; each has "done when")
 
@@ -135,6 +153,15 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    `transform` / `rect` (the API from session 5); needs fast-acbf's sub-pixel registration
    of the upscaled grid (zero-insert vs Fourier: is sample *i* at upscaled pixel *u·i*?).
    *Done when* a scan point on an upscaled tcBF shows the pattern under it.
+0c. **P1 Mission control → inspector.** The job monitor app should list submitted jobs
+   and open one with `MainWindow.inspect(folder)` (followed while it runs). Decide what a
+   job record holds (output folder, host, scheduler id) and whether remote folders (ssh /
+   cluster) need a `ReconFolder` over another transport. *Done when* clicking a running
+   job shows it in the inspector and it follows to the end.
+0d. **P2 Inspector follow-ups (session 7, [notes/result_inspector.md](notes/result_inspector.md)).**
+   Apply the learned warp to the object (v2 warp fields); fit modes together or the
+   incoherent sum; compare two runs side by side; rebuild v1 initial positions from the
+   params; time it on a network mount. *Done when* each is in or consciously dropped.
 1. **P1 Shared project file.** The core idea of Part II: one YAML holding the dataset path,
    calibration (incl. what fast-acbf finds: C10, rotation, flips) and later PtyRAD settings.
    *Done when* opening a dataset, calibrating, running tcBF and saving writes a file that
@@ -202,6 +229,14 @@ src/ptydy/
                        mini histogram (pg.HistogramLUTWidget, horizontal), colour maps
     widgets/selectors.py, scalebar.py
     dialogs/           flexloader (ported), raw frames, calibration
+  recon/               PtyRAD outputs, no Qt (session 7): model.py (v1 / v2 readers ->
+                       ReconModel), folder.py (ReconFolder, live status, find_runs), cache.py,
+                       views.py, probe.py (propagation), aberrations.py (fit), figures.py
+                       (PtyRAD's plotting), synthetic.py, h5.py
+  gui/inspector/       the result inspector app (session 7): app.py, loader.py, timeline.py,
+                       widgets.py, overview / object / probe / positions / figures /
+                       metadata / log views
+  gui/widgets/ortho.py OrthoView (shared by fast-acbf and the inspector)
   plugins/fast_acbf/   fast-acbf task: plugin.py (jobs, state), ribbon.py (viewer ribbon
                        group), app.py (fast-acbf app hosting the dashboard), dialogs/,
                        solver_job / worker / config / calibration, live_view/ (unused)
@@ -237,6 +272,9 @@ tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 | Licence LGPL-3.0 | same as PtyRAD and fast-acbf; the author holds the rights to the ported plugin code (see Part II) |
 | From-scratch rewrite: reference py4DGUI / the old plugins for behaviour, never copy code; no need to reproduce their layouts | user, session 2 |
 | Task images in the virtual-image pane are *placed* over the scan grid (2 × 3 affine from image pixels to scan pixels) | the scan selector and cursor live in scan pixels; an image with finer pixels (a stitched 0.1 Å image, an upscaled tcBF) drawn one pixel per unit broke them. Placement keeps the selector, diffraction sync and scale bar right without touching the selector code |
+| Result inspector reads PtyRAD files itself (h5py), detects v1 / v2 from the groups | v2 is still changing and cannot be installed next to v1; reads equal direct h5py reads and are as fast as `load_ptyrad` (2–4× faster once a run's params are shared). Details and the other session-7 decisions: notes/result_inspector.md |
+| The inspector is a built-in app, after the plugins' apps on the rail | it is a pipeline step other apps drive (`MainWindow.inspect`); its tabs are built on first use so start-up stays within a few ms |
+| PtyRAD outputs dropped on the window go to the inspector, datasets to the viewer | one drop target for the whole window; `classify()` decides (model file / run / folder of runs) |
 | Plugins may live in other packages (entry points `ptydy.plugins`), with their own icons (`theme.register_icon`) | plugins that are not ready to publish, or that depend on unpublished code, are developed and installed separately; ptydy tests must pass with or without them installed |
 
 ## 6. Working patterns
@@ -333,6 +371,19 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   settings back converts by the field's default type.
 - **Tests that list the rail or the ribbon** must allow for external plugins installed in
   the environment (compare the first entries, not the whole list).
+- **Time start-up from a checkout on local disk.** The workspace is on sshfs: the same
+  code imported from it was 75 ms slower than from `~/scratch` (session 7 first measured
+  that as a regression). Compare two `git worktree`s under `~/scratch`.
+- **`deleteLater` leaves a widget drawn** until the event loop deletes it: hide it first
+  when replacing widgets in place (the inspector's mode thumbnails were drawn twice).
+- **Qt setters reject numpy booleans** (`setVisible(np.bool_)`, pyqtgraph `setLogMode`):
+  wrap comparisons of numpy values in `bool()`.
+- **A word-wrapped `QLabel` in a layout** gets one line's height; give it a minimum
+  height (the aberration-fit summary was clipped by the table).
+- **PtyRAD figures from saved arrays:** pass histories as lists (v2's
+  `plot_aberration_trajectories` tests `not d.get("niter")`, an error for an array).
+- **PtyRAD's log "in N sec" is compute time,** not the time between iterations; ETAs use
+  the line time stamps.
 
 ## 8. Session log
 
@@ -443,6 +494,23 @@ v0.1.0), at the user's request.
 Released as **0.1.1** (tag `v0.1.1`, 2026-10-04); `main` and `dev` fast-forwarded to it and
 pushed with the tag. Checked before release: 397 tests, ruff clean.
 
+**Session 7 (2026-10-13): result inspector.** Branch `feat/result-inspector` (from `dev` =
+v0.1.1), at the user's request; the PtyRAD v2 development rules (branch first, commit as
+you go, test-driven, real benchmarks, compatibility matrix, artifact report) were
+followed. PtyRAD's source was read only: v1 from GitHub (= PyPI 1.0.0, cloned to
+`~/scratch/ptydy_inspector/src`), v2 from `../ptyrad` (branch `v2-probe-test`, not
+modified). New: `ptydy.recon` (v1 / v2 model reader, recon folders and live status,
+cache, probe propagation, aberration fit, PtyRAD figures, synthetic files) and the result
+inspector app; `OrthoView` moved to `gui/widgets`. A small v1 run (CPU, 24 iterations
+saved every 2) was made as a fixture (`~/scratch/ptydy_inspector/runs/v1_tBL_small`).
+Checked against PtyRAD itself (χ, `make_stem_probe`, propagation = C10 + z, fit recovery),
+on real v1 / v2 outputs (pixel, aberration, Gaussian probe, INR, k-planes, Gaussian
+objects, warp, region mode, hypertune), and on a live v2 job that the inspector followed
+to its first save and end. Smoke runs found and fixed: positions / crop of
+`INDICES_MODE` runs, compute-time ETAs, the empty dashboard before the first save,
+ghost thumbnails, tiny aberration maps. Benchmarks, matrix and open questions:
+[notes/result_inspector.md](notes/result_inspector.md). Tests 395 → 497. Not merged.
+
 ---
 
 # Part II: vision and roadmap
@@ -477,7 +545,7 @@ considered: PtyLoom, ptyra (too close to `ptyrad`), radon and radix (taken on Py
 | 2 | Dataset inspection | 4D-STEM viewer + fast-acbf | scan rotation, defocus/aberrations, diffraction center, calibrations | **session 1** |
 | 3 | PtyRAD plan helper / reconstruction | PtyRAD | a validated PtyRAD settings file; submitted jobs | – |
 | 4 | Dataset simulation | quanpty / abTEM | simulated data with known ground truth | – |
-| 5 | Output inspector | PtyRAD outputs | comparison with inputs, calibrations and simulation | – |
+| 5 | Output inspector | PtyRAD outputs | comparison with inputs, calibrations and simulation | **session 7** (v1 / v2 outputs, live jobs) |
 
 **The value comes from passing data along the chain, not from the side rail.**
 
@@ -519,7 +587,7 @@ considered: PtyLoom, ptyra (too close to `ptyrad`), radon and radix (taken on Py
 | 1 | `ptydy-core` split out of veelsi | veelsi tests pass | deferred |
 | 2 | 4D-STEM viewer: loading, virtual detectors, DPC | matches py4DGUI on sample data without py4DSTEM | **done (session 1)** |
 | 3 | fast-acbf as the first real plugin | calibrations flow into the project file | ported and verified; project file open |
-| 4 | PtyRAD plan helper + output inspector + remote jobs | raw dataset → reconstruction without editing YAML by hand | – |
+| 4 | PtyRAD plan helper + output inspector + remote jobs | raw dataset → reconstruction without editing YAML by hand | output inspector done (session 7); plan helper, jobs open |
 | 5 | Experiment planning + simulation | whole chain end to end | – |
 
 ## Risks

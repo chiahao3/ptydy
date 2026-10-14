@@ -2,8 +2,8 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development (0.1.1).** The data viewer and fast-acbf apps work; the other
-> planned apps do not exist yet. Expect the interface to change between releases;
+> **Status: early development (0.1.1).** The data viewer, fast-acbf and the result
+> inspector work; the other planned apps do not exist yet. Expect the interface to change between releases;
 > installing from source is recommended while it does.
 
 Ptydy is a desktop program that brings the [PtyRAD](https://github.com/chiahao3/ptyrad)
@@ -14,7 +14,7 @@ settings instead of being copied between tools by hand:
 2. **Dataset inspection**: a fast 4D-STEM browser with fast-acbf tcBF/acBF *(available)*
 3. **PtyRAD plan helper**: build and check reconstruction settings, submit jobs *(planned)*
 4. **Dataset simulation**: simulated datasets with known ground truth *(planned)*
-5. **Output inspector**: reconstruction results next to their inputs *(planned)*
+5. **Output inspector**: PtyRAD results (v1 and v2), live jobs *(available)*
 
 ## What works today
 
@@ -38,6 +38,17 @@ appear in the ribbon under the main menu.
   the vBF image shifts as arrows, and 3D depth stacks over defocus with an orthogonal
   view, exported as multi-page TIFF stacks.
 
+- **Result inspector:** PtyRAD model files of **v1 and v2** (read without PtyRAD), a run's
+  output folder or a folder of runs. A dashboard first (object, probe modes, the loss of
+  every iteration, the run's facts, state and time left), then tabs: object (phase /
+  amplitude / complex, modes, depth sum / slice / orthogonal sections, FFT, change since
+  the previous save), probe (real / Fourier, amplitude / phase, modes, propagation through
+  z with the focus, **aberration fit** with PtyRAD params to copy and the coefficients over
+  iterations), positions, PtyRAD's figures (saved, or redrawn by PtyRAD's plotting
+  functions), metadata (filterable) and the log. Play through the saved iterations; a
+  running job is followed as it saves. Drop a model file or folder on the window, or
+  `ptydy path/to/output_folder`.
+
 ## Installation (from source)
 
 ```sh
@@ -60,6 +71,7 @@ Medipix, ...), `dev` (tests, lint, build).
 ```sh
 ptydy                       # then drop a dataset on the window
 ptydy path/to/scan_x128_y128.raw
+ptydy path/to/ptyrad/output/run_folder    # or a model_iter*.hdf5: the result inspector
 ```
 
 See [notes/INSTRUCTION.md](notes/INSTRUCTION.md) for the controls, and use the `ptydy.io`

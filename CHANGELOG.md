@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **Result inspector** app for PtyRAD outputs (rail, after fast-acbf): model files of PtyRAD
+  v1 and v2 (schema 2), read without PtyRAD; a run's output folder; a folder of runs
+  (output folders, hypertune studies) with a runs panel. Drag and drop on the window or
+  `ptydy <path>` routes PtyRAD outputs to it (datasets still open in the data viewer)
+- Inspector dashboard: object phase, probe and its modes, the loss of every iteration
+  (from the log, live), the run's facts; header with format, state (running / finished
+  / no progress / failed), iteration / planned, loss, wall-clock time per iteration, time
+  left
+- Inspector tabs: object (phase / amplitude / complex, weighted or single mode, depth sum
+  / slice / orthogonal sections, scanned area / full canvas, FFT, change since the
+  previous save); probe (real / Fourier, amplitude / intensity / phase / complex, mode
+  strip, propagation through z in orthogonal sections with the sample and the focus
+  marked); positions (refinement arrows, RMS); figures (PtyRAD's saved PNGs following the
+  iteration, or redrawn with PtyRAD's plotting functions); metadata (filterable tree,
+  raw HDF5 listing, copy); log
+- Probe aberration fit (χ to a mode, Krivanek coefficients with magnitude / angle, fitted
+  χ and residual, copy as PtyRAD params, coefficients over all saved iterations; for v2
+  aberration probes next to PtyRAD's own)
+- Iteration bar: step / play through the saved iterations (models cached in memory,
+  `PTYDY_CACHE_MB`), *Follow latest* while a job runs (the folder is polled)
+- `ptydy.recon` (no Qt): `open_model`, `ReconFolder`, `find_runs`, probe propagation,
+  `fit_aberrations`, PtyRAD figures; `MainWindow.inspect(path)` for a job monitor
+- `tools/inspector_smoke.py` (offscreen screenshots, playback, `--watch` a live job) and
+  `tools/bench_inspector.py`
+### Changed
+- `OrthoView` moved to `ptydy.gui.widgets.ortho` (still importable from the fast-acbf
+  dialogs)
 
 ## [0.1.1] - 2026-10-04
 ### Added
