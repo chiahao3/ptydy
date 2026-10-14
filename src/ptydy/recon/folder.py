@@ -40,6 +40,13 @@ LOG_GLOB = "*ptyrad_log*.txt"
 LOG_STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:[,.](\d+))?")
 LOG_ITER = re.compile(r"Iter:\s*(\d+),\s*Total Loss:\s*([-+0-9.eEinfa]+)(.*?)in\s+([0-9.]+)\s*sec")
 LOG_TERM = re.compile(r"(\w+):\s*([-+0-9.eE]+)")
+LOG_GPUS = re.compile(r"Available CUDA GPUs:\s*(\[.*\])")
+LOG_SELECTED = re.compile(r"Selected GPU device:\s*(\S+)(?:\s*\((.*)\))?")
+LOG_CPU = re.compile(r"Specified to use CPU|no GPU found\. Using CPU instead")
+LOG_REGIONS = re.compile(r"Launching (\d+) region workers on GPUs\s*(\[[^\]]*\])")
+LOG_REGION_SYNC = re.compile(r"Region sync backend:\s*(\w+)")
+LOG_REGION_COUNT = re.compile(r"over (\d+) regions")
+LOG_TENSOR_DEVICE = re.compile(r"device[:\s]+'?(cpu|cuda:\d+|mps)'?")
 LOG_FINISHED = re.compile(r"### (The PtyRADSolver is finished|Finished \d+ iterations)")
 LOG_ERROR = re.compile(r"Traceback \(most recent call last\)|^\S*Error\b|\bError:", re.M)
 
@@ -77,11 +84,19 @@ class LogState:
     finished: bool = False
     error: str = ""
     """The last lines of a traceback after the last iteration, if any."""
-    tail: list[str] = field(default_factory=list)
-    """The last lines of the log (for a quick look)."""
+    lines: list[str] = field(default_factory=list)
+    """Every line read so far (up to ``MAX_LINES``)."""
+    device: str | None = None
+    """The device PtyRAD ran on, from the log (e.g. "NVIDIA RTX 5000 Ada Generation
+    (cuda:0)", "CPU"); see :func:`device_from_log`."""
     _partial: str = ""
+    _device_info: dict = field(default_factory=dict)
 
-    TAIL_LINES = 400
+    MAX_LINES = 1_000_000
+
+    @property
+    def tail(self) -> list[str]:
+        return self.lines[-400:]
 
     def read_more(self) -> bool:
         """Parse what was appended since the last call; True if anything was."""
@@ -117,7 +132,12 @@ class LogState:
                 error_lines.append(line)
         if error_lines:
             self.error = "\n".join(error_lines[-12:])
-        self.tail = (self.tail + lines)[-self.TAIL_LINES:]
+        self.lines.extend(lines)
+        if len(self.lines) > self.MAX_LINES:
+            del self.lines[: len(self.lines) - self.MAX_LINES]
+        if lines:
+            _scan_device(self._device_info, lines)
+            self.device = _device_text(self._device_info)
         return bool(lines)
 
     @property
@@ -145,6 +165,101 @@ class LogState:
         if gaps:
             return float(np.median(gaps))
         return self.compute_seconds_per_iter(last)
+
+
+def _scan_device(info: dict, lines: list[str]) -> None:
+    """Collect what the log says about the compute device (PtyRAD's
+    ``runtime.device.set_gpu_device`` lines, the region-mode launch, or the device of the
+    tensors / JIT test as a fallback)."""
+    for line in lines:
+        m = LOG_GPUS.search(line)
+        if m:
+            try:
+                import ast
+
+                info["gpus"] = [str(g) for g in ast.literal_eval(m.group(1))]
+            except (ValueError, SyntaxError):
+                pass
+            continue
+        m = LOG_SELECTED.search(line)
+        if m:
+            info["selected"] = (m.group(1), m.group(2))
+            continue
+        if LOG_CPU.search(line):
+            info["cpu"] = True
+            continue
+        m = LOG_REGIONS.search(line)
+        if m:
+            try:
+                import ast
+
+                info["regions"] = [int(i) for i in ast.literal_eval(m.group(2))]
+            except (ValueError, SyntaxError):
+                pass
+            continue
+        m = LOG_REGION_SYNC.search(line)
+        if m:
+            info["region_sync"] = m.group(1)
+            continue
+        if "region_sync" in info and "n_regions" not in info:
+            m = LOG_REGION_COUNT.search(line)
+            if m:
+                info["n_regions"] = int(m.group(1))
+                continue
+        if "fallback" not in info:
+            m = LOG_TENSOR_DEVICE.search(line)
+            if m:
+                info["fallback"] = m.group(1)
+
+
+def _gpu_name(info: dict, dev: str) -> str | None:
+    gpus = info.get("gpus") or []
+    if dev.startswith("cuda:"):
+        try:
+            i = int(dev.split(":")[1])
+        except ValueError:
+            return None
+        return gpus[i] if 0 <= i < len(gpus) else None
+    return None
+
+
+def _device_text(info: dict) -> str | None:
+    if info.get("region_sync") and not info.get("regions"):
+        n = info.get("n_regions")
+        if info["region_sync"] == "nccl":
+            gpus = set(info.get("gpus") or [])
+            name = f"× {gpus.pop()}" if len(gpus) == 1 else "GPUs"
+            return (f"{n} {name} (region mode, one region per GPU)" if n
+                    else "GPUs (region mode, one region per GPU)")
+        return f"{n or 'several'} regions on shared GPUs or CPU (region mode)"
+    if info.get("regions"):
+        ids = info["regions"]
+        devs = [f"cuda:{i}" for i in ids]
+        names = {_gpu_name(info, d) for d in devs} - {None}
+        name = names.pop() if len(names) == 1 else "GPUs"
+        return f"{len(ids)} × {name} ({', '.join(devs)}; region mode)"
+    if "selected" in info:
+        dev, name = info["selected"]
+        if dev.upper() == "MPS":
+            return f"MPS ({name})" if name else "MPS"
+        name = name or _gpu_name(info, dev)
+        return f"{name} ({dev})" if name else dev
+    if info.get("cpu"):
+        return "CPU"
+    fb = info.get("fallback")
+    if fb == "cpu":
+        return "CPU"
+    if fb:
+        name = _gpu_name(info, fb)
+        return f"{name} ({fb})" if name else fb
+    return None
+
+
+def device_from_log(lines: list[str]) -> str | None:
+    """The compute device a PtyRAD log reports."""
+    info: dict = {}
+    _scan_device(info, lines)
+    return _device_text(info)
 
 
 def _stamp(line: str) -> float | None:

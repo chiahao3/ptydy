@@ -171,3 +171,40 @@ def test_hypertune_folder_lists_its_trials_and_itself(tmp_path):
     assert fo.classify(study) == "runs"
     runs = fo.find_runs(study)
     assert {r.path for r in runs} == {study, study / "t0000_full", study / "t0001_full"}
+
+
+@pytest.mark.parametrize("lines,device", [
+    (["2026-10-13 01:18:27,090 - Available CUDA GPUs: ['NVIDIA RTX 5000 Ada Generation', "
+      "'NVIDIA RTX 5000 Ada Generation']",
+      "2026-10-13 01:18:27,140 - Selected GPU device: cuda:0 (NVIDIA RTX 5000 Ada Generation)"],
+     "NVIDIA RTX 5000 Ada Generation (cuda:0)"),
+    (["2026-10-13 01:18:27,140 - Specified to use CPU (gpuid='cpu')."], "CPU"),
+    (["x - GPU ID specifed as 0 but no GPU found. Using CPU instead."], "CPU"),
+    (["x - Selected GPU device: MPS (Apple Silicon)"], "MPS (Apple Silicon)"),
+    (["x - Available CUDA GPUs: ['A100', 'A100']", "x - Launching 2 region workers on GPUs [0, 1]",
+      "x - Region sync backend: nccl (one region per GPU)"], "2 × A100 (cuda:0, cuda:1; region mode)"),
+    (["2026-10-13 12:22:51,767 - Region sync backend: nccl (one region per GPU)",
+      "x - JIT auto-detection passed: torch.compile smoke test succeeded on device 'cuda:0' with",
+      "x - [regions] iter 1: loss 0.68671 (core-weighted mean over 2 regions), slowest region"],
+     "2 GPUs (region mode, one region per GPU)"),
+    (["x - Region sync backend: gloo (gloo: GPUs shared or CPU)",
+      "x - [regions] iter 1: loss 0.68671 (core-weighted mean over 4 regions), slowest"],
+     "4 regions on shared GPUs or CPU (region mode)"),
+    (["x - obja            : torch.Size([1, 4, 583, 583])    , torch.float32   , device:cpu, grad:True"],
+     "CPU"),
+    (["x - JIT auto-detection passed: torch.compile smoke test succeeded on device 'cuda:1' with",
+      "x - Available CUDA GPUs: ['RTX A', 'RTX B']"], "RTX B (cuda:1)"),
+])
+def test_device_from_the_log(tmp_path, lines, device):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "20261013_ptyrad_log.txt").write_text("\n".join(lines) + "\n" + log_line(1, 0.5) + "\n")
+    assert fo.ReconFolder(run, settle_s=0).log.device == device
+
+
+def test_whole_log_is_kept(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "20261013_ptyrad_log.txt").write_text("\n".join(log_line(i, 0.5) for i in range(1, 2001)) + "\n")
+    log = fo.ReconFolder(run, settle_s=0).log
+    assert len(log.lines) == 2000 and log.lines[0].endswith("in 1.250 sec")
