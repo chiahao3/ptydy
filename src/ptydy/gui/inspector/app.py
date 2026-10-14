@@ -1,0 +1,641 @@
+"""The result inspector: a pipeline app for PtyRAD outputs (v1 and v2 model files).
+
+Open a model file, a recon folder (the run's output folder) or a folder of runs: by drag
+and drop on the window, the ribbon's *Open*, the start page, ``ptydy <path>``, or from
+another app (:meth:`ResultInspector.open_path`; a job monitor opens the folder of the job
+the user clicked, and the inspector follows it while it runs).
+
+Page, top to bottom:
+
+- the run header: name, format (PtyRAD v1 / v2), state (running, finished, no progress,
+  failed), iteration / planned with a progress bar, loss, time per iteration, time left
+  and when the folder last changed
+- the tabs: *Overview* (the dashboard: object, probe, loss, facts; each tile opens its
+  tab), *Object*, *Probe* (with propagation and the aberration fit), *Positions*,
+  *Figures* (saved and redrawn PtyRAD figures), *Metadata*, *Log*; and, when a folder of
+  runs was opened, the runs panel on the left
+- the iteration bar: step through or play the saved iterations, *Follow latest* while the
+  job runs
+
+A running job is polled every couple of seconds (new models, figures and log lines; see
+:mod:`ptydy.recon.folder`); models are read in the background and kept in a memory-bounded
+cache (:mod:`ptydy.recon.cache`), so going back and forth reads each file once.
+
+Start-up cost: only the start page and the ribbon are built with the window; the tabs
+(and their modules) are built when the first run is opened.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PySide6 import QtCore, QtGui, QtWidgets
+
+from ...recon import folder as fo
+from ..apps import PipelineApp
+from ..widgets.ribbon import RibbonGroup
+from ..workers import run_async
+from .common import Context
+from .loader import ModelLoader
+
+if TYPE_CHECKING:
+    from ...recon.model import ReconModel
+
+REFRESH_LIVE_MS = 2000
+REFRESH_IDLE_MS = 15000
+RECENT_KEY = "inspector/recent"
+MAX_RECENT = 8
+TABS = ("overview", "object", "probe", "positions", "figures", "metadata", "log")
+
+
+class InspectorEmpty(QtWidgets.QWidget):
+    def __init__(self, app: ResultInspector):
+        super().__init__()
+        self.setObjectName("emptyState")
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.addStretch(2)
+        col = QtWidgets.QVBoxLayout()
+        col.setSpacing(10)
+        title = QtWidgets.QLabel("Drop a PtyRAD model file or output folder here")
+        title.setObjectName("emptyTitle")
+        title.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        col.addWidget(title)
+        sub = QtWidgets.QLabel("model_iter*.hdf5 of PtyRAD v1 or v2 · a run's folder (follows "
+                               "a running job) · a folder of runs")
+        sub.setObjectName("emptyHint")
+        sub.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        col.addWidget(sub)
+        row = QtWidgets.QHBoxLayout()
+        row.addStretch(1)
+        self.open_model = QtWidgets.QPushButton("Open model file…")
+        self.open_model.setProperty("primary", True)
+        self.open_model.clicked.connect(lambda *_: app.open_model_dialog())
+        self.open_folder = QtWidgets.QPushButton("Open folder…")
+        self.open_folder.clicked.connect(lambda *_: app.open_folder_dialog())
+        for b in (self.open_model, self.open_folder):
+            b.setMinimumWidth(150)
+            row.addWidget(b)
+        row.addStretch(1)
+        col.addSpacing(6)
+        col.addLayout(row)
+        self.message = QtWidgets.QLabel("")
+        self.message.setObjectName("emptyHint")
+        self.message.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.message.setWordWrap(True)
+        col.addWidget(self.message)
+        self.recent_title = QtWidgets.QLabel("Recent")
+        self.recent_title.setObjectName("emptyHint")
+        self.recent_title.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        col.addSpacing(14)
+        col.addWidget(self.recent_title)
+        self.recent_box = QtWidgets.QVBoxLayout()
+        self.recent_box.setSpacing(0)
+        col.addLayout(self.recent_box)
+        h = QtWidgets.QHBoxLayout()
+        h.addStretch(1)
+        h.addLayout(col)
+        h.addStretch(1)
+        outer.addLayout(h)
+        outer.addStretch(3)
+        self.app = app
+
+    def refresh(self, recent: list[str]) -> None:
+        while self.recent_box.count():
+            w = self.recent_box.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        for p in recent[:MAX_RECENT]:
+            b = QtWidgets.QToolButton()
+            b.setObjectName("recentLink")
+            b.setText(Path(p).name or p)
+            b.setToolTip(p)
+            b.setAutoRaise(True)
+            b.clicked.connect(lambda *_, p=p: self.app.open_path(p))
+            self.recent_box.addWidget(b, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
+        self.recent_title.setVisible(bool(recent))
+
+
+class ResultInspector(PipelineApp):
+    app_id = "inspector"
+    title = "Result inspector"
+    icon = "inspector"
+    tip = "Result inspector: PtyRAD model files and output folders (v1 and v2), live runs"
+
+    settle_s = 1.0
+    """A model file is used once it has not changed for this long (see ReconFolder)."""
+
+    run_opened = QtCore.Signal(str)
+    model_shown = QtCore.Signal(object)
+
+    def __init__(self, settings: QtCore.QSettings | None = None, parent=None):
+        super().__init__(parent)
+        self.settings = settings
+        self.loader = ModelLoader(parent=self)
+        self.loader.loaded.connect(self._loaded)
+        self.loader.failed.connect(self._load_failed)
+        self.folder: fo.ReconFolder | None = None
+        self.single: dict[int, Path] = {}
+        """Iteration -> file when a lone model file is open (no recon folder)."""
+        self.runs_root: Path | None = None
+        self.model: ReconModel | None = None
+        self.first: ReconModel | None = None
+        self.wanted: int | None = None
+        self.status: fo.RunStatus | None = None
+        self._dirty: set[str] = set()
+        self._refresh_count = 0
+
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.pages = QtWidgets.QStackedWidget()
+        lay.addWidget(self.pages)
+        self.empty = InspectorEmpty(self)
+        self.pages.addWidget(self.empty)
+
+        self.main: QtWidgets.QWidget | None = None
+        self.views: dict = {}
+        """The tabs by key (built with the main page, on the first open)."""
+        self.refresh_timer = QtCore.QTimer(self)
+        self.refresh_timer.timeout.connect(self.refresh)
+        self.play_timer = QtCore.QTimer(self)
+        self.play_timer.timeout.connect(self._tick)
+        self._build_ribbon()
+        self._build_shortcuts()
+        self.empty.refresh(self.recent())
+        self._set_enabled(False)
+
+
+    # ================================================================== main page
+    def _ensure_main(self) -> None:
+        """Build the run page (header, tabs, iteration bar) on first use."""
+        if self.main is not None:
+            return
+        from .figures_view import FiguresView
+        from .log_view import LogView, RunsPanel
+        from .metadata_view import MetadataView
+        from .object_view import ObjectView
+        from .overview import OverviewView
+        from .positions_view import PositionsView
+        from .probe_view import ProbeView
+        from .timeline import Timeline
+        from .widgets import RunHeader
+
+        self.main = QtWidgets.QWidget()
+        ml = QtWidgets.QVBoxLayout(self.main)
+        ml.setContentsMargins(0, 0, 0, 0)
+        ml.setSpacing(0)
+        self.header = RunHeader()
+        ml.addWidget(self.header)
+        self.split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
+        self.runs = RunsPanel()
+        self.runs.run_selected.connect(lambda p: self.open_run(p))
+        self.runs.hide()
+        self.split.addWidget(self.runs)
+        self.tabs = QtWidgets.QTabWidget()
+        self.tabs.setObjectName("analysisTabs")
+        self.tabs.setDocumentMode(True)
+        self.views = {"overview": OverviewView(), "object": ObjectView(),
+                      "probe": ProbeView(), "positions": PositionsView(),
+                      "figures": FiguresView(), "metadata": MetadataView(), "log": LogView()}
+        for key in TABS:
+            self.tabs.addTab(self.views[key], self.views[key].title)
+        self.tabs.currentChanged.connect(self._tab_changed)
+        self.views["overview"].open_tab.connect(self.show_tab)
+        self.views["overview"].iteration_clicked.connect(self.show_iteration)
+        self.split.addWidget(self.tabs)
+        self.split.setStretchFactor(1, 1)
+        self.split.setSizes([280, 1200])
+        ml.addWidget(self.split, 1)
+        self.timeline = Timeline()
+        self.timeline.index_requested.connect(self._index_requested)
+        self.timeline.play_toggled.connect(self._play_toggled)
+        self.timeline.follow_toggled.connect(self._follow_toggled)
+        ml.addWidget(self.timeline)
+        self.pages.addWidget(self.main)
+        self.runs_action.toggled.connect(self.runs.setVisible)
+        self._controls_toggled(self.controls_action.isChecked())
+
+    # ================================================================== ribbon
+    def _build_ribbon(self) -> None:
+        g: RibbonGroup = self.ribbon.add_group("open", "Open")
+        g.add_button("Model file…", self.open_model_dialog,
+                     tip="Open a PtyRAD model_iter*.hdf5 (v1 or v2) (Ctrl+O)")
+        g.add_button("Folder…", self.open_folder_dialog,
+                     tip="Open a run's output folder, or a folder of runs (Ctrl+Shift+O)")
+        self.recent_menu = QtWidgets.QMenu(self)
+        self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
+        g.add_button("Recent", menu=self.recent_menu, tip="Recently opened runs")
+        g = self.ribbon.add_group("run", "Run")
+        self.refresh_button = g.add_button("Refresh", self.refresh,
+                                           tip="Look for new models, figures and log lines (F5)")
+        self.close_button = g.add_button("Close", self.close_run, tip="Close the run")
+        g = self.ribbon.add_group("tools", "Tools")
+        self.fit_button = g.add_button("Fit aberrations", self.fit_aberrations,
+                                       tip="Fit χ to the probe on screen")
+        self.propagate_button = g.add_button("Propagate probe", self.propagate_probe,
+                                             tip="The probe through z, in an orthogonal view")
+        g = self.ribbon.add_group("view", "View")
+        self.controls_action = QtGui.QAction("Controls", self)
+        self.controls_action.setCheckable(True)
+        self.controls_action.setChecked(True)
+        self.controls_action.setToolTip("Show the controls under the images")
+        self.controls_action.toggled.connect(self._controls_toggled)
+        b = g.add_button("", action=self.controls_action)
+        b.setObjectName("chipButton")
+        self.runs_action = QtGui.QAction("Runs", self)
+        self.runs_action.setCheckable(True)
+        self.runs_action.setToolTip("The runs in the folder that was opened")
+        self.runs_button = g.add_button("", action=self.runs_action)
+        self.runs_button.setObjectName("chipButton")
+        self.runs_button.hide()
+
+    def _build_shortcuts(self) -> None:
+        def add(keys, slot):
+            a = QtGui.QAction(self)
+            a.setShortcut(QtGui.QKeySequence(keys))
+            a.setShortcutContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            a.triggered.connect(lambda *_: slot())
+            self.addAction(a)
+            return a
+
+        add("Ctrl+O", self.open_model_dialog)
+        add("Ctrl+Shift+O", self.open_folder_dialog)
+        add("F5", self.refresh)
+        add("Left", lambda: self.main is not None and self.timeline.step(-1))
+        add("Right", lambda: self.main is not None and self.timeline.step(1))
+        add("Home", lambda: self._index_requested(0))
+        add("End", lambda: self._index_requested(len(self.iterations) - 1))
+        add("Space", lambda: self.main is not None
+            and self.timeline.set_playing(not self.timeline.playing))
+
+    def _set_enabled(self, on: bool) -> None:
+        for b in (self.refresh_button, self.close_button, self.fit_button,
+                  self.propagate_button):
+            b.setEnabled(on)
+
+    # ================================================================== opening
+    def open_model_dialog(self) -> None:
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "Open a PtyRAD model file", self._last_dir(),
+            "PtyRAD model (*.hdf5 *.h5);;All files (*)")
+        if path:
+            self.open_path(path)
+
+    def open_folder_dialog(self) -> None:
+        path = QtWidgets.QFileDialog.getExistingDirectory(
+            self, "Open a PtyRAD output folder (one run, or a folder of runs)", self._last_dir())
+        if path:
+            self.open_path(path)
+
+    def open_path(self, path, iteration: int | None = None, follow: bool | None = None) -> bool:
+        """Open a model file, a recon folder or a folder of runs. ``iteration``: show that
+        saved iteration (default: the latest, or the file's); ``follow``: follow new
+        models (default: while the job is running)."""
+        p = Path(path).expanduser()
+        kind = fo.classify(p)
+        if kind is None:
+            self._message(f"{p} is not a PtyRAD model file or output folder")
+            return False
+        self._ensure_main()
+        if kind == "runs":
+            runs = fo.find_runs(p)
+            self.runs_root = p
+            self.runs.set_runs(p, runs)
+            self._show_runs_panel(True)
+            self._remember(p)
+            return self.open_run(runs[0].path, iteration, follow, remember=False)
+        self.runs_root = None
+        self._show_runs_panel(False)
+        if kind == "model":
+            parts = fo.split_iter(p)
+            if parts is not None and fo.is_recon_folder(p.parent):
+                rf = fo.ReconFolder(p.parent, settle_s=0)  # just to find the file's iteration
+                if p in rf.models.values():
+                    it = next(i for i, q in rf.models.items() if q == p)
+                    return self.open_run(p.parent, it if iteration is None else iteration,
+                                         follow)
+            return self._open_single(p)
+        return self.open_run(p, iteration, follow)
+
+    def _open_single(self, path: Path) -> bool:
+        self._ensure_main()
+        self._reset()
+        self.folder = None
+        self.single = {0: path}
+        self._remember(path)
+        self.header.set_run(path.name, str(path), "")
+        self.timeline.set_iterations([0])
+        self.timeline.set_live(False)
+        self.refresh_timer.stop()
+        self._enter()
+        self.show_iteration(0)
+        self.run_opened.emit(str(path))
+        return True
+
+    def open_run(self, path, iteration: int | None = None, follow: bool | None = None,
+                 remember: bool = True) -> bool:
+        p = Path(path)
+        self._ensure_main()
+        self._reset()
+        self.folder = fo.ReconFolder(p, settle_s=self.settle_s)
+        if remember:
+            self._remember(p)
+        self.status = self.folder.status()
+        live = self.status.state == fo.RUNNING
+        self.header.set_run(p.name, str(p), "")
+        self.timeline.set_iterations(self.iterations)
+        self.timeline.set_live(live)
+        self.timeline.set_following(live if follow is None else follow)
+        self.refresh_timer.start(REFRESH_LIVE_MS if live else REFRESH_IDLE_MS)
+        self._enter()
+        self.header.set_status(self.status)
+        self._update_side_views()
+        if self.iterations:
+            first = self.folder.model_path(self.iterations[0])
+            self.loader.prefetch([first])
+            target = iteration if iteration in self.iterations else self.iterations[-1]
+            self.show_iteration(target)
+        else:
+            self.statusBar().showMessage("No model saved yet; waiting for the first one…", 5000)
+        if self.settle_s > 0:  # files written just now: look again once they have settled
+            QtCore.QTimer.singleShot(int(1000 * self.settle_s) + 200, self, self.refresh)
+        if self.runs_root is not None:
+            self.runs.set_runs(self.runs_root, self.runs.runs, current=p)
+        self.run_opened.emit(str(p))
+        return True
+
+    def _enter(self) -> None:
+        self._ensure_main()
+        self.pages.setCurrentWidget(self.main)
+        self._set_enabled(True)
+        self.ribbon.status.setText(self.header.path.text())
+
+    def _reset(self) -> None:
+        self.play_timer.stop()
+        self.timeline.set_playing(False)
+        self.model = self.first = None
+        self.wanted = None
+        self.single = {}
+        self.status = None
+        for v in self.views.values():
+            v.clear()
+
+    def close_run(self) -> None:
+        if self.main is None:
+            return
+        self._reset()
+        self.folder = None
+        self.runs_root = None
+        self._show_runs_panel(False)
+        self.refresh_timer.stop()
+        self.loader.cache.clear()
+        self.timeline.set_iterations([])
+        self.header.set_status(None)
+        self.pages.setCurrentWidget(self.empty)
+        self.empty.refresh(self.recent())
+        self.ribbon.status.setText("")
+        self._set_enabled(False)
+
+    def _message(self, text: str) -> None:
+        self.empty.message.setText(text)
+        self.statusBar().showMessage(text, 8000)
+
+    def _show_runs_panel(self, on: bool) -> None:
+        self.runs_button.setVisible(on)
+        self.runs_action.setChecked(on)
+        if self.main is not None:
+            self.runs.setVisible(on)
+
+    # ================================================================== iterations
+    @property
+    def iterations(self) -> list[int]:
+        if self.folder is not None:
+            return self.folder.iterations
+        return sorted(self.single)
+
+    def path_of(self, iteration: int) -> Path:
+        if self.folder is not None:
+            return self.folder.model_path(iteration)
+        return self.single[iteration]
+
+    def show_iteration(self, iteration: int) -> None:
+        """Show the model saved at ``iteration`` (read in the background if needed)."""
+        if iteration not in self.iterations:
+            return
+        self.wanted = iteration
+        self.timeline.set_index(self.iterations.index(iteration))
+        m = self.loader.request(self.path_of(iteration))
+        if m is not None:
+            self._display(m, iteration)
+        else:
+            self.ribbon.status.setText(f"Reading iteration {iteration}…")
+
+    def _index_requested(self, index: int) -> None:
+        its = self.iterations
+        if 0 <= index < len(its):
+            self.show_iteration(its[index])
+
+    def _loaded(self, path: str, model: ReconModel) -> None:
+        if self.iterations and Path(path) == self.path_of(self.iterations[0]) \
+                and self.folder is not None:
+            had = self.first is not None
+            self.first = model
+            if not had and self.model is not None:
+                self._dirty.update({"positions", "figures"})
+                self._update_current()
+        if self.wanted is not None and self.wanted in self.iterations \
+                and Path(path) == self.path_of(self.wanted):
+            self._display(model, self.wanted)
+
+    def _load_failed(self, path: str, message: str) -> None:
+        self.statusBar().showMessage(f"Could not read {message}", 8000)
+        self.ribbon.status.setText(self.header.path.text())
+
+    def context(self) -> Context:
+        return Context(folder=self.folder, first=self.first, iteration=self.wanted)
+
+    def _display(self, model: ReconModel, iteration: int) -> None:
+        self.model = model
+        fmt = model.format_label
+        self.header.format_chip.setText(fmt)
+        self.header.format_chip.show()
+        if self.folder is None:
+            self.header.set_status(fo.RunStatus(fo.SAVED, iteration=model.niter,
+                                                saved_iteration=model.niter,
+                                                planned=model.param("niter"), loss=model.loss,
+                                                seconds_per_iter=model.avg_iter_t),
+                                   shown=model.niter)
+        else:
+            self.header.set_status(self.status, shown=iteration)
+        self.ribbon.status.setText(f"{self.path_of(iteration)}")
+        self._dirty = set(TABS)
+        self._update_current()
+        self.model_shown.emit(model)
+        self._prefetch_around(iteration)
+
+    def _prefetch_around(self, iteration: int) -> None:
+        its = self.iterations
+        i = its.index(iteration)
+        order = [i + 1, i + 2] if self.timeline.playing else [i + 1, i - 1]
+        self.loader.prefetch([self.path_of(its[j]) for j in order if 0 <= j < len(its)])
+
+    def _update_current(self) -> None:
+        key = TABS[self.tabs.currentIndex()]
+        if self.model is not None and key in self._dirty:
+            self._dirty.discard(key)
+            self.views[key].show_model(self.model, self.context())
+        if key != "overview":
+            self.views["overview"].set_current(self.wanted)
+
+    def _tab_changed(self, _index: int) -> None:
+        self._update_current()
+
+    def show_tab(self, key: str) -> None:
+        self.tabs.setCurrentWidget(self.views[key])
+
+    # ================================================================== playing
+    def _play_toggled(self, on: bool) -> None:
+        if on:
+            self.play_timer.start(int(1000 / self.timeline.speed.value()))
+            self.timeline.speed.valueChanged.connect(self._speed_changed)
+        else:
+            self.play_timer.stop()
+            try:
+                self.timeline.speed.valueChanged.disconnect(self._speed_changed)
+            except (RuntimeError, TypeError):
+                pass
+
+    def _speed_changed(self, fps: float) -> None:
+        self.play_timer.setInterval(int(1000 / fps))
+
+    def _tick(self) -> None:
+        if self.wanted is not None and self.model is not None and self.wanted in self.iterations \
+                and self.loader.cached(self.path_of(self.wanted)) is None:
+            return  # the step on screen is still being read: wait
+        if not self.timeline.step(1):
+            self.timeline.set_playing(False)
+
+    # ================================================================== live
+    def _follow_toggled(self, on: bool) -> None:
+        if on and self.iterations:
+            self.show_iteration(self.iterations[-1])
+
+    def refresh(self) -> None:
+        """Poll the folder: new models (follow the latest), figures, log lines, state."""
+        if self.folder is None:
+            return
+        ch = self.folder.refresh()
+        old_state = self.status.state if self.status else None
+        self.status = self.folder.status()
+        if ch.new_models:
+            self.timeline.set_iterations(self.iterations)
+            if self.timeline.following or self.model is None:
+                self.show_iteration(self.iterations[-1])
+        live = self.status.state == fo.RUNNING
+        if old_state != self.status.state:
+            self.timeline.set_live(live)
+            if not live:
+                self.timeline.set_following(False)
+            self.refresh_timer.setInterval(REFRESH_LIVE_MS if live else REFRESH_IDLE_MS)
+            if self.status.state in (fo.FINISHED, fo.FAILED):
+                self.statusBar().showMessage(f"{self.folder.path.name}: {self.status.label}"
+                                             + (f" ({self.status.message})"
+                                                if self.status.message else ""), 10000)
+        self.header.set_status(self.status, shown=self.wanted)
+        if ch.log or ch.new_models:
+            self._update_side_views()
+        if ch.figures:
+            self.views["figures"].refresh_list(self.context())
+        self._refresh_count += 1
+        if self.runs_root is not None and self._refresh_count % 5 == 0:
+            run_async(fo.find_runs, self.runs_root,
+                      on_done=lambda runs: self.runs.set_runs(self.runs_root, runs,
+                                                              self.folder.path)
+                      if self.runs_root is not None and self.folder is not None else None)
+
+    def _update_side_views(self) -> None:
+        """The loss curve and the log follow the job between saved models."""
+        ctx = self.context()
+        self.views["overview"].update_loss(ctx, self.model)
+        self.views["log"].update_log(self.folder)
+
+    # ================================================================== tools
+    def fit_aberrations(self) -> None:
+        if self.model is None:
+            return
+        self.show_tab("probe")
+        pv = self.views["probe"]
+        pv.show_aberrations(True)
+        pv.aberrations.fit_now()
+
+    def propagate_probe(self) -> None:
+        if self.model is None:
+            return
+        self.show_tab("probe")
+        self.views["probe"].set_depth("propagate")
+
+    def _controls_toggled(self, on: bool) -> None:
+        for v in self.views.values():
+            v.set_controls_visible(on)
+
+    # ================================================================== recent
+    def recent(self) -> list[str]:
+        if self.settings is None:
+            return []
+        v = self.settings.value(RECENT_KEY, [])
+        if isinstance(v, str):
+            v = [v]
+        return [p for p in (v or []) if p]
+
+    def _remember(self, path: Path) -> None:
+        if self.settings is None:
+            return
+        p = str(Path(path).resolve())
+        items = [p] + [q for q in self.recent() if q != p]
+        self.settings.setValue(RECENT_KEY, items[:MAX_RECENT])
+
+    def _last_dir(self) -> str:
+        r = self.recent()
+        if not r:
+            return ""
+        p = Path(r[0])
+        return str(p if p.is_dir() else p.parent)
+
+    def _fill_recent_menu(self) -> None:
+        self.recent_menu.clear()
+        for p in self.recent():
+            a = self.recent_menu.addAction(p)
+            a.triggered.connect(lambda *_, p=p: self.open_path(p))
+        if not self.recent():
+            self.recent_menu.addAction("(none)").setEnabled(False)
+
+    # ================================================================== app hooks
+    def activated(self) -> None:
+        if self.pages.currentWidget() is self.empty:
+            self.empty.refresh(self.recent())
+
+    def deactivated(self) -> None:
+        if self.main is not None:
+            self.timeline.set_playing(False)
+
+    def shutdown(self) -> None:
+        self.refresh_timer.stop()
+        self.play_timer.stop()
+
+    def restyle(self) -> None:
+        for v in self.views.values():
+            r = getattr(v, "restyle", None)
+            if r is not None:
+                r()
+
+
+def can_open(path) -> bool:
+    """A path the inspector opens (a PtyRAD model file, a run, a folder of runs)."""
+    from ...recon.model import is_model_file
+
+    p = Path(path)
+    if p.is_file():
+        return is_model_file(p)
+    return fo.classify(p) is not None

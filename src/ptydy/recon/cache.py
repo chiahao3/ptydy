@@ -9,8 +9,10 @@ import os
 import threading
 from collections import OrderedDict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .model import ReconModel
+if TYPE_CHECKING:
+    from .model import ReconModel
 
 ENV_BUDGET = "PTYDY_CACHE_MB"
 

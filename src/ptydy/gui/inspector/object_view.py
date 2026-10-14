@@ -1,0 +1,223 @@
+"""The object tab: phase / amplitude / complex, one mode or their weighted sum, the depth
+sum or one slice, an orthogonal view of the slices, the scanned area or the whole canvas,
+and the image's FFT.
+
+The controls sit in the pane's footer (as in the data viewer). The ortho view shows the
+same stack as three sections (xy slice, xz below, yz beside) with draggable handles; its
+levels are taken over the whole stack.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from PySide6 import QtWidgets
+
+from ...core.imaging import image_fft
+from ...recon import views
+from ...recon.model import ReconModel
+from ..widgets.image_pane import ImagePane, Segmented
+from ..widgets.ortho import OrthoView
+from .common import PHASE_COLORMAPS, UNITS, Context, View, hbox
+
+
+class ObjectView(View):
+    title = "Object"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.quantity = "phase"
+        self.mode: int | None = None
+        """``None``: occupancy-weighted sum of the modes."""
+        self.depth = "sum"
+        """``"sum"``, ``"slice"`` or ``"ortho"``."""
+        self.slice = 0
+        self.fov = "scan"
+        self.fft = False
+        self.model: ReconModel | None = None
+        self.ctx = Context()
+
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.stack = QtWidgets.QStackedWidget()
+        lay.addWidget(self.stack)
+        self.pane = ImagePane("Object", cmap="gray", percentiles=(0.5, 99.5),
+                              colormaps=PHASE_COLORMAPS)
+        self.ortho = OrthoView("Object slices")
+        self.ortho.colormaps = PHASE_COLORMAPS
+        self.ortho.z_changed.connect(self._ortho_slice)
+        self.stack.addWidget(self.pane)
+        self.stack.addWidget(self.ortho)
+
+        self.panes = (self.pane, self.ortho)
+        self.quantity_buttons, self.mode_buttons, self.depth_buttons = [], [], []
+        self.fov_buttons, self.fft_buttons, self.slice_spins = [], [], []
+        for p in self.panes:
+            q = Segmented([("Phase", "phase"), ("Amplitude", "amplitude"), ("Complex", "complex")],
+                          tips={"complex": "Hue = phase, brightness = amplitude"})
+            q.picked.connect(self.set_quantity)
+            p.add_control(q, "Show")
+            self.quantity_buttons.append(q)
+            m = QtWidgets.QWidget()
+            QtWidgets.QHBoxLayout(m).setContentsMargins(0, 0, 0, 0)
+            p.add_control(m, "Mode")
+            self.mode_buttons.append(m)
+            d = Segmented([("Depth sum", "sum"), ("Slice", "slice"), ("Ortho", "ortho")],
+                          tips={"sum": "Phase summed, amplitude multiplied over the slices "
+                                       "(what the beam sees)",
+                                "ortho": "xy slice with xz / yz sections"})
+            d.picked.connect(self.set_depth)
+            spin = QtWidgets.QSpinBox()
+            spin.setPrefix("slice ")
+            spin.setToolTip("Slice (0 = beam entrance)")
+            spin.valueChanged.connect(self.set_slice)
+            p.add_control(hbox(d, spin), "Depth")
+            self.depth_buttons.append(d)
+            self.slice_spins.append(spin)
+            f = Segmented([("Scanned area", "scan"), ("Full object", "full")],
+                          tips={"scan": "The probe-centre bounding box (PtyRAD's *_crop "
+                                        "outputs)"})
+            f.picked.connect(self.set_fov)
+            fft = Segmented([("Image", False), ("FFT", True)],
+                            tips={True: "sqrt |F| of the image (Hann window)"})
+            fft.picked.connect(self.set_fft)
+            p.add_control(hbox(f, fft, spacing=10), "Field")
+            self.fov_buttons.append(f)
+            self.fft_buttons.append(fft)
+        self.ortho.set_control_visible(self.fft_buttons[1].parentWidget(), False)
+        self._last_key = None
+        self._sync()
+
+    # ------------------------------------------------------------------ controls
+    def set_quantity(self, q: str) -> None:
+        self.quantity = q
+        self._render()
+
+    def set_mode(self, m) -> None:
+        self.mode = m
+        self._render()
+
+    def set_depth(self, d: str) -> None:
+        self.depth = d
+        if d == "ortho":
+            self.fft = False
+        self._render()
+
+    def set_slice(self, z: int) -> None:
+        if z == self.slice:
+            return
+        self.slice = int(z)
+        if self.depth == "sum":
+            self.depth = "slice"
+        self._render()
+
+    def set_fov(self, f: str) -> None:
+        self.fov = f
+        self._render(reset=True)
+
+    def set_fft(self, on: bool) -> None:
+        self.fft = bool(on)
+        self._render(reset=True)
+
+    def _ortho_slice(self, z: int) -> None:
+        self.slice = int(z)
+        self._sync()
+
+    def _sync(self) -> None:
+        nz = self.model.n_slices if self.model is not None else 1
+        nm = self.model.n_omodes if self.model is not None else 1
+        for i, p in enumerate(self.panes):
+            self.quantity_buttons[i].set_current(self.quantity)
+            self.depth_buttons[i].set_current(self.depth)
+            self.depth_buttons[i].set_item_enabled("ortho", nz > 1)
+            self.depth_buttons[i].set_item_enabled("slice", nz > 1)
+            spin = self.slice_spins[i]
+            spin.blockSignals(True)
+            spin.setRange(0, max(nz - 1, 0))
+            spin.setValue(min(self.slice, max(nz - 1, 0)))
+            spin.setEnabled(nz > 1 and self.depth != "sum")
+            spin.blockSignals(False)
+            self.fov_buttons[i].set_current(self.fov)
+            self.fft_buttons[i].set_current(self.fft)
+            p.set_control_visible(self.mode_buttons[i], nm > 1)
+        self.stack.setCurrentWidget(self.ortho if self.depth == "ortho" else self.pane)
+
+    def _rebuild_modes(self) -> None:
+        nm = self.model.n_omodes if self.model is not None else 1
+        occ = self.model.occupancies() if self.model is not None else [1.0]
+        for holder in self.mode_buttons:
+            lay = holder.layout()
+            while lay.count():
+                w = lay.takeAt(0).widget()
+                if w is not None:
+                    w.deleteLater()
+            if nm > 1:
+                items = [("Σ weighted", None)] + [(f"{i} ({100 * occ[i]:.0f}%)", i)
+                                                   for i in range(nm)]
+                seg = Segmented(items)
+                seg.picked.connect(self.set_mode)
+                seg.set_current(self.mode)
+                lay.addWidget(seg)
+
+    # ------------------------------------------------------------------ model
+    def show_model(self, model: ReconModel, ctx: Context) -> None:
+        modes_changed = self.model is None or self.model.n_omodes != model.n_omodes
+        self.model, self.ctx = model, ctx
+        if self.mode is not None and self.mode >= model.n_omodes:
+            self.mode = None
+        if model.n_slices <= 1 and self.depth != "sum":
+            self.depth = "sum"
+        if modes_changed:
+            self._rebuild_modes()
+        self._render()
+
+    def _render(self, reset: bool = False) -> None:
+        self._sync()
+        m = self.model
+        if m is None:
+            return
+        key = (m.object_shape, self.fov, self.fft, self.depth == "ortho")
+        reset = reset or key != self._last_key
+        self._last_key = key
+        dx = m.dx or 1.0
+        units = UNITS if m.dx else "pixels"
+        q = {"phase": "phase", "amplitude": "amplitude", "complex": "complex"}[self.quantity]
+        stack = views.object_stack(m, q, self.mode, self.fov)
+        what = {"phase": "phase (rad)", "amplitude": "amplitude",
+                "complex": "complex (hue = phase)"}[q]
+        mode = "Σ modes" if self.mode is None and m.n_omodes > 1 else (
+            f"mode {self.mode}" if self.mode is not None else "")
+        if self.depth == "ortho":
+            dz = m.slice_thickness or 1.0
+            self.ortho.set_stack(stack, step=dz, pixel_size=dx, units=units)
+            self.ortho.set_z(min(self.slice, len(stack) - 1))
+            self.ortho.title.setText(f"Object {what} · {mode}".rstrip(" ·"))
+            return
+        if self.depth == "sum":
+            img = views.project(stack, q)
+            where = f"sum of {len(stack)} slices" if q == "phase" else (
+                f"product of {len(stack)} slices" if len(stack) > 1 else "")
+        else:
+            z = min(self.slice, len(stack) - 1)
+            img = stack[z]
+            where = f"slice {z} of {len(stack)}"
+        title = f"Object {what}"
+        if self.fft:
+            img = image_fft(img)
+            title = f"FFT of the object {q}"
+            units, dx = "A^-1", 1.0 / (dx * img.shape[1])  # k step along x (the bar)
+        self.pane.set_image(img, reset=reset, pixel_size=dx, units=units, title=title)
+        self.pane.info.setText(" · ".join(s for s in (f"iter {m.niter}", where, mode,
+                                                      "scanned area" if self.fov == "scan"
+                                                      else "full canvas") if s))
+
+    def clear(self) -> None:
+        self.model = None
+        self.pane.clear()
+        self.ortho.clear()
+
+    def set_controls_visible(self, on: bool) -> None:
+        for p in self.panes:
+            p.set_controls_visible(on)
+
+    def current_image(self) -> np.ndarray | None:
+        return (self.ortho.raw if self.depth == "ortho" else self.pane.raw)

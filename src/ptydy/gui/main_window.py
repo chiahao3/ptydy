@@ -9,6 +9,11 @@ Layout:
 
 The data viewer (:class:`~ptydy.gui.viewer.DataViewer`) is always present and is the host
 that task plugins attach to (:mod:`ptydy.gui.plugins`); plugins may add apps of their own.
+The result inspector (:class:`~ptydy.gui.inspector.ResultInspector`, PtyRAD outputs) is
+always present too, after the plugins' apps (it is the last step of the pipeline).
+
+Paths dropped on the window or passed to :meth:`MainWindow.open_path` go to the app that
+reads them: PtyRAD model files and output folders to the inspector, datasets to the viewer.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from .. import __version__
 from . import theme
 from .apps import PipelineApp
+from .inspector import ResultInspector, can_open
 from .plugins import load_plugins
 from .viewer import KEYMAP, DataViewer
 from .widgets.rail import AppRail
@@ -59,6 +65,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.add_app(self.viewer)
         if load_plugins_:
             self.loaded_plugins = load_plugins(self.viewer)
+        self.inspector = ResultInspector(self.settings)
+        self.add_app(self.inspector)
         self.show_app(self.viewer.app_id)
         self._restore_state()
 
@@ -136,7 +144,7 @@ class MainWindow(QtWidgets.QMainWindow):
             a.setShortcut(QtGui.QKeySequence(shortcut))
         return a
 
-    # ---- drag and drop (datasets go to the viewer)
+    # ---- drag and drop (PtyRAD outputs go to the inspector, datasets to the viewer)
     def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
@@ -144,13 +152,30 @@ class MainWindow(QtWidgets.QMainWindow):
     def dropEvent(self, event) -> None:
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         if paths:
+            self.open_paths(paths)
+
+    def open_paths(self, paths: list[str]) -> None:
+        if can_open(paths[0]):
+            self.inspect(paths[0])
+        else:
             self.show_app(self.viewer.app_id)
             self.viewer.open_paths(paths)
 
     def open_path(self, path: str, **options) -> None:
-        """Open a dataset in the data viewer."""
+        """Open ``path`` in the app that reads it: a PtyRAD model file or output folder in
+        the result inspector, anything else in the data viewer."""
+        if not options and can_open(path):
+            self.inspect(path)
+            return
         self.show_app(self.viewer.app_id)
         self.viewer.open_path(path, **options)
+
+    def inspect(self, path: str, iteration: int | None = None,
+                follow: bool | None = None) -> bool:
+        """Show a PtyRAD output in the result inspector (the entry point for a job monitor:
+        the folder of a submitted job, followed while it runs)."""
+        self.show_app(self.inspector.app_id)
+        return self.inspector.open_path(path, iteration=iteration, follow=follow)
 
     # ================================================================== misc
     def set_theme(self, name: str) -> None:

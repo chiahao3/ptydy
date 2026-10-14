@@ -290,7 +290,7 @@ def test_shell_menu_rail_and_empty_page(shell):
     viewer = shell.viewer
     assert [a.text().replace("&", "") for a in shell.menuBar().actions()] == \
         ["File", "View", "Help"]  # the main menu holds ptydy-wide options only
-    assert list(shell.rail.actions_by_id) == ["viewer"]
+    assert list(shell.rail.actions_by_id) == ["viewer", "inspector"]
     assert shell.ribbon_stack.currentWidget() is viewer.ribbon
     assert viewer.stack.currentWidget() is viewer.empty  # one blank page before loading
     assert not viewer.close_action.isEnabled() and not viewer.calibration_action.isEnabled()
@@ -304,7 +304,7 @@ def test_switching_apps_swaps_page_and_ribbon(shell):
 
     other = Other()
     shell.add_app(other)
-    assert list(shell.rail.actions_by_id) == ["viewer", "other"]
+    assert list(shell.rail.actions_by_id) == ["viewer", "inspector", "other"]
     shell.show_app("other")
     assert shell.app_stack.currentWidget() is other
     assert shell.ribbon_stack.currentWidget() is other.ribbon

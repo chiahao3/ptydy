@@ -14,17 +14,14 @@ Nothing here imports PtyRAD unless a function says so: ptydy reads both layouts 
 h5py, so outputs from any PtyRAD version open without installing it.
 """
 
-from .model import (
-    FORMAT_LABELS,
-    V1,
-    V2,
-    NotAPtyradModel,
-    ReconModel,
-    detect_format,
-    is_model_file,
-    open_model,
-    param,
-)
-
 __all__ = ["FORMAT_LABELS", "V1", "V2", "NotAPtyradModel", "ReconModel", "detect_format",
            "is_model_file", "open_model", "param"]
+
+
+def __getattr__(name: str):
+    # lazy: importing the package (e.g. the GUI at start-up) does not import h5py
+    if name in __all__:
+        from . import model
+
+        return getattr(model, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

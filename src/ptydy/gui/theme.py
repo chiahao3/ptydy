@@ -147,6 +147,11 @@ _SVG = {
     "acbf": '<path d="M1.5 8c2-3.2 4.2-4.8 6.5-4.8S12.5 4.8 14.5 8c-2 3.2-4.2 4.8-6.5 4.8'
             'S3.5 11.2 1.5 8z" fill="none" stroke="{c}" stroke-width="1.2"/><circle cx="8" '
             'cy="8" r="2" fill="{c}"/>',
+    "inspector": '<rect x="1.5" y="2.5" width="9" height="9" rx="1.3" fill="none" stroke="{c}" '
+                 'stroke-width="1.1" opacity=".75"/><path d="M1.5 7h9M6 2.5v9" stroke="{c}" '
+                 'stroke-width=".9" opacity=".55"/><circle cx="10" cy="10" r="3" fill="none" '
+                 'stroke="{c}" stroke-width="1.3"/><path d="M12.2 12.2l2.3 2.3" stroke="{c}" '
+                 'stroke-width="1.6" stroke-linecap="round"/>',
     "profile": '<path d="M3 13L12.2 3.8" stroke="{c}" stroke-width="1.2" '
                'stroke-linecap="round"/><circle cx="3" cy="13" r="1.6" fill="none" '
                'stroke="{c}" stroke-width="1.2"/><path d="M14 2l-1.2 4.2-3-3z" fill="{c}"/>',
@@ -439,6 +444,27 @@ QToolButton#drawerToggle {{ border: 1px solid {t.border}; border-radius: 11px;
 QToolButton#drawerToggle:hover {{ color: {t.text}; border-color: {_mix(t.border, t.text, 0.3)}; }}
 QToolButton#drawerToggle:checked {{ background: {_mix(t.window, t.accent, 0.18)};
     border-color: {_mix(t.window, t.accent, 0.5)}; color: {chip_text}; }}
+
+/* result inspector */
+QWidget#runHeader, QWidget#timeline {{ background: {chrome}; }}
+QWidget#runHeader {{ border-bottom: 1px solid {t.border}; }}
+QWidget#timeline {{ border-top: 1px solid {t.border}; }}
+QLabel#runTitle {{ font-size: 12pt; font-weight: 600; }}
+QLabel#kpiLabel {{ color: {t.muted}; font-size: 7.5pt; letter-spacing: 0.5px; }}
+QLabel#kpiValue {{ font-size: 11pt; font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
+QLabel#formatChip, QLabel#statusChip {{ border: 1px solid {t.border}; border-radius: 9px;
+    padding: 1px 8px; color: {t.muted}; }}
+QLabel#statusChip[state="running"] {{ color: #2fbf71; border-color: #2fbf71; }}
+QLabel#statusChip[state="finished"] {{ color: {t.text}; border-color: {_mix(t.border, t.text, 0.4)}; }}
+QLabel#statusChip[state="stalled"] {{ color: #e0a030; border-color: #e0a030; }}
+QLabel#statusChip[state="failed"] {{ color: #e5534b; border-color: #e5534b; }}
+QLabel#logError {{ color: #e5534b; font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
+QFrame#tile {{ border: 1px solid {t.border}; border-radius: {r}px; background: {t.window}; }}
+QFrame#drawer, QWidget#drawer {{ background: {t.window}; border-left: 1px solid {t.border}; }}
+QToolButton#modeThumb {{ padding: 2px; border: 1px solid transparent; border-radius: {r}px;
+    color: {t.muted}; font-size: 8pt; }}
+QToolButton#modeThumb:checked {{ border-color: {t.accent}; color: {t.text}; }}
+QToolButton#modeThumb:hover {{ border-color: {t.border}; }}
 """ + (t.qss_extra.replace("@mono", _pick_family(t.mono_families) or "monospace")
        .replace("@serif", _pick_family(t.serif_families) or "serif"))
 

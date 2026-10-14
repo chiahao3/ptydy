@@ -1,0 +1,333 @@
+"""The result inspector app, driven the way the user drives it (offscreen)."""
+
+import os
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["PTYDY_NO_PLUGINS"] = "1"
+
+pytest.importorskip("pytestqt")
+from PySide6 import QtCore  # noqa: E402
+
+from ptydy.gui.workers import wait_all  # noqa: E402
+from ptydy.recon import folder as fo  # noqa: E402
+from ptydy.recon.synthetic import log_line, write_recon_folder, write_v2_model  # noqa: E402
+
+SCRATCH = Path(os.path.expanduser("~/scratch"))
+
+
+@pytest.fixture
+def shell(qtbot, tmp_path):
+    import pyqtgraph as pg
+
+    from ptydy.gui.main_window import MainWindow
+
+    pg.setConfigOptions(imageAxisOrder="row-major")
+    settings = QtCore.QSettings(str(tmp_path / "s.ini"), QtCore.QSettings.Format.IniFormat)
+    w = MainWindow(settings=settings, load_plugins_=False)
+    qtbot.addWidget(w)
+    w.show()
+    return w
+
+
+@pytest.fixture
+def ins(shell):
+    shell.inspector.settle_s = 0  # the synthetic files are complete when written
+    shell.show_app("inspector")
+    return shell.inspector
+
+
+def settle(qtbot, ins, timeout=20.0):
+    """Until nothing is being read or computed."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        wait_all(10000)
+        qtbot.wait(10)
+        if not ins.loader.busy() and QtCore.QThreadPool.globalInstance().activeThreadCount() == 0:
+            qtbot.wait(10)
+            return
+    raise AssertionError("inspector never settled")
+
+
+@pytest.fixture(params=["v1", "v2"])
+def run(request, tmp_path):
+    return write_recon_folder(tmp_path / f"run_{request.param}", version=request.param)
+
+
+def test_start_page_and_rail(shell, ins):
+    assert "inspector" in shell.rail.actions_by_id
+    shell.show_app("inspector")
+    assert ins.pages.currentWidget() is ins.empty
+    assert ins.main is None  # built on first use (start-up cost)
+
+
+def test_open_folder_shows_latest_iteration_on_the_dashboard(shell, ins, run, qtbot):
+    assert shell.inspect(str(run))
+    settle(qtbot, ins)
+    assert shell.current_app is ins and ins.pages.currentWidget() is ins.main
+    assert ins.iterations == [5, 10, 15, 20]
+    assert ins.model is not None and ins.model.niter == 20
+    assert ins.timeline.iteration == 20
+    ov = ins.views["overview"]
+    assert ov.object_pane.raw is not None and ov.probe_pane.raw is not None
+    assert len(ov.loss.iterations) == 20  # the log's per-iteration losses
+    assert ov.facts.topLevelItemCount() > 5
+    assert ins.header.state_chip.text().endswith("Finished")
+    assert "PtyRAD" in ins.header.format_chip.text()
+    assert ins.header.iteration.value.text() == "20 / 20"
+
+
+def test_step_and_play_through_iterations(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    before = ins.views["overview"].object_pane.raw.copy()
+    ins.timeline.step(-1)
+    settle(qtbot, ins)
+    assert ins.model.niter == 15
+    assert not np.array_equal(before, ins.views["overview"].object_pane.raw)
+    ins.timeline.speed.setValue(30)
+    ins.timeline._go(0)
+    settle(qtbot, ins)
+    ins.timeline.set_playing(True)
+    qtbot.waitUntil(lambda: not ins.timeline.playing, timeout=10000)
+    settle(qtbot, ins)
+    assert ins.model.niter == 20  # played to the end and stopped
+    assert ins.loader.reads == 4  # each file read once
+
+
+def test_object_tab_controls(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    m = ins.model
+    y0, y1, x0, x1 = m.scan_bbox()
+    assert ov.pane.raw.shape == (y1 - y0 + 1, x1 - x0 + 1)
+    np.testing.assert_allclose(ov.pane.raw, m.obj_phase[0, :, y0:y1 + 1, x0:x1 + 1].sum(0),
+                               rtol=1e-5)
+    ov.set_fov("full")
+    assert ov.pane.raw.shape == m.obj_phase.shape[2:]
+    ov.set_quantity("amplitude")
+    np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].prod(0), rtol=1e-5)
+    ov.set_slice(2)
+    assert ov.depth == "slice"
+    np.testing.assert_array_equal(ov.pane.raw, m.obj_amp[0, 2])
+    ov.set_quantity("complex")
+    assert np.iscomplexobj(ov.pane.raw)
+    ov.set_depth("ortho")
+    assert ov.stack.currentWidget() is ov.ortho
+    assert ov.ortho.stack.shape == m.obj_amp.shape[1:]
+    ov.set_depth("sum")
+    ov.set_quantity("phase")
+    ov.set_fft(True)
+    assert ov.pane.raw.shape == m.obj_phase.shape[2:] and ov.pane.units == "A^-1"
+
+
+def test_probe_tab_spaces_modes_and_propagation(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("probe")
+    pv = ins.views["probe"]
+    m = ins.model
+    np.testing.assert_allclose(pv.pane.raw, np.abs(m.probe[0]), rtol=1e-6)
+    pv.set_space("fourier")
+    assert pv.pane.units == "mrad"
+    pv.set_quantity("phase")
+    assert np.isnan(pv.pane.raw).any()  # outside the aperture
+    pv.set_mode(None)  # incoherent sum: amplitude only
+    assert pv.quantity == "amplitude"
+    pv.set_mode(1)
+    pv.set_space("real")
+    pv.set_quantity("complex")
+    np.testing.assert_allclose(pv.pane.raw, m.probe[1], rtol=1e-6)
+    assert len(pv.strip.buttons) == m.n_pmodes + 1
+    pv.set_mode(0)
+    pv.set_depth("propagate")
+    settle(qtbot, ins)
+    assert pv.ortho.stack is not None and pv.ortho.stack.shape[1:] == m.probe_shape
+    # the synthetic probe has C10 = +50 Å: focus 50 Å before the entrance plane
+    assert pv.focus_z == pytest.approx(-50.0, abs=0.6 * abs(pv.prop_z[1] - pv.prop_z[0]) + 3)
+
+
+def test_aberration_fit_from_the_ribbon(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    panel = ins.views["probe"].aberrations
+    assert panel.isVisible() and panel.result is not None
+    c = panel.result.coefficients
+    # the synthetic probe: C10 = 50, C12a = 8, C12b = -5 Å (make_stem_probe convention)
+    assert c["C10"] == pytest.approx(50.0, abs=0.5)
+    assert c["C12a"] == pytest.approx(8.0, abs=0.5) and c["C12b"] == pytest.approx(-5.0, abs=0.5)
+    assert panel.table.rowCount() == len(c)
+    panel.copy_yaml()
+    from PySide6 import QtWidgets
+
+    assert "C10: 50" in QtWidgets.QApplication.clipboard().text()
+    panel.track()
+    settle(qtbot, ins)
+    assert sorted(panel.track_result) == ins.iterations
+    assert all(abs(v["C10"][0] if isinstance(v["C10"], tuple) else v["C10"] - 50) < 1
+               for v in panel.track_result.values())
+
+
+def test_v2_aberration_probe_shows_ptyrad_coefficients(ins, tmp_path, qtbot):
+    d = tmp_path / "ab"
+    write_recon_folder(d, version="v2", iterations=(5, 10), probe_type="aberration")
+    ins.open_path(d)
+    settle(qtbot, ins)
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    t = ins.views["probe"].aberrations.table
+    headers = [t.horizontalHeaderItem(i).text() for i in range(t.columnCount())]
+    assert headers[-1] == "PtyRAD (Å)"
+    row = next(r for r in range(t.rowCount()) if t.item(r, 0).text() == "C10")
+    assert float(t.item(row, len(headers) - 1).text()) == pytest.approx(50.0)
+
+
+def test_positions_tab(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("positions")
+    pv = ins.views["positions"]
+    settle(qtbot, ins)
+    assert pv.result is not None and pv.result["rms"] is not None  # v2 initial / v1 first model
+    assert "RMS" in pv.stats.text()
+
+
+def test_figures_tab_saved_and_drawn(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("figures")
+    fv = ins.views["figures"]
+    assert fv.saved_root.childCount() == 3
+    assert fv.select("saved", "summary_loss")
+    assert fv.shown[2].endswith("summary_loss_iter0020.png")
+    ins.timeline.step(-1)
+    settle(qtbot, ins)
+    assert fv.shown[2].endswith("summary_loss_iter0015.png")  # follows the iteration bar
+    assert fv.select("saved", "summary_pos_grouping")  # drawn once: no iteration
+    if fv.drawn_root.childCount():
+        assert fv.select("drawn", "loss")
+        qtbot.waitUntil(lambda: fv.shown is not None, timeout=20000)
+        assert fv.image.image.shape[2] == 4
+
+
+def test_metadata_tab_filter_and_raw_listing(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("metadata")
+    mv = ins.views["metadata"]
+    assert mv.apply_filter("NITER" if "v1" in str(run) else "niter") >= 1
+    mv.raw_root.setExpanded(True)
+    assert mv.raw_root.childCount() > 3
+    assert mv.apply_filter("crop_pos") >= 1  # the raw listing (and v1: model_attributes)
+    assert mv.apply_filter("") == 0
+
+
+def test_log_tab(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("log")
+    lv = ins.views["log"]
+    assert "Iter: 20" in lv.text.toPlainText()
+
+
+def test_live_run_follows_new_models_and_log(ins, tmp_path, qtbot):
+    run = write_recon_folder(tmp_path / "live", version="v2", iterations=(5,), finished=False)
+    ins.open_path(run)
+    settle(qtbot, ins)
+    assert ins.status.state == fo.RUNNING
+    assert ins.timeline.follow_button.isVisible() and ins.timeline.following
+    ins.folder.settle_s = 0
+    write_v2_model(run / "model_iter0010.hdf5", iteration=10)
+    log = next(run.glob("*_ptyrad_log.txt"))
+    with open(log, "a") as f:
+        f.write("\n".join(log_line(i, 0.35) for i in range(6, 11)) + "\n")
+    ins.refresh()
+    settle(qtbot, ins)
+    assert ins.iterations == [5, 10] and ins.model.niter == 10
+    assert ins.header.iteration.value.text() == "10 / 20"
+    assert len(ins.views["overview"].loss.iterations) == 10
+    # looking back stops following
+    ins.timeline.step(-1)
+    settle(qtbot, ins)
+    assert not ins.timeline.following and ins.model.niter == 5
+    write_v2_model(run / "model_iter0015.hdf5", iteration=15)
+    ins.refresh()
+    settle(qtbot, ins)
+    assert ins.iterations == [5, 10, 15] and ins.model.niter == 5
+    with open(log, "a") as f:
+        f.write("2026 - ### The PtyRADSolver is finished in 9 sec ###\n")
+    ins.refresh()
+    assert ins.status.state == fo.FINISHED and not ins.timeline.follow_button.isVisible()
+
+
+def test_folder_of_runs(ins, tmp_path, qtbot):
+    write_recon_folder(tmp_path / "out" / "a", version="v1", iterations=(5,))
+    write_recon_folder(tmp_path / "out" / "b", version="v2", iterations=(5, 10))
+    ins.open_path(tmp_path / "out")
+    settle(qtbot, ins)
+    assert ins.runs.isVisible() and ins.runs.tree.topLevelItemCount() == 2
+    target = next(r.path for r in ins.runs.runs if r.path.name == "a")
+    ins.runs.run_selected.emit(str(target))
+    settle(qtbot, ins)
+    assert ins.folder.path == target and ins.model.format == "ptyrad-v1"
+    assert ins.runs.isVisible()
+
+
+def test_single_model_file_and_routing(shell, ins, tmp_path, qtbot):
+    lone = write_v2_model(tmp_path / "result.hdf5")  # no iteration in the name
+    shell.open_path(str(lone))
+    settle(qtbot, ins)
+    assert shell.current_app is ins and ins.model is not None and ins.folder is None
+    run = write_recon_folder(tmp_path / "r", version="v1")
+    shell.open_paths([str(run / "model_iter0010.hdf5")])  # a dropped file: its folder, that iteration
+    settle(qtbot, ins)
+    assert ins.folder is not None and ins.model.niter == 10 and ins.iterations == [5, 10, 15, 20]
+    assert str(Path(run).resolve()) in ins.recent()[0] or str(run) in ins.recent()[0]
+
+
+def test_dataset_still_goes_to_the_viewer(shell, ins, tmp_path):
+    p = tmp_path / "data.npy"
+    np.save(p, np.zeros((4, 4, 8, 8), np.float32))
+    shell.open_paths([str(p)])
+    assert shell.current_app is shell.viewer
+
+
+def test_not_ptyrad_is_reported(ins, tmp_path):
+    p = tmp_path / "x.txt"
+    p.write_text("hi")
+    assert not ins.open_path(p)
+    assert "not a PtyRAD" in ins.empty.message.text()
+
+
+def test_close_run(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.close_run()
+    assert ins.pages.currentWidget() is ins.empty and ins.model is None
+    assert ins.empty.recent_box.count() >= 1
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("pattern", ["ptydy_inspector/runs/v1_tBL_small/*",
+                                     "ptyrad_plotting/tBL_WSe2/final/2026*"])
+def test_real_runs(ins, qtbot, pattern):
+    hits = sorted(SCRATCH.glob(pattern))
+    if not hits:
+        pytest.skip(f"no run at ~/scratch/{pattern}")
+    ins.open_path(hits[0])
+    settle(qtbot, ins, timeout=60)
+    assert ins.model is not None and len(ins.iterations) >= 10
+    for tab in ("object", "probe", "positions", "figures", "metadata", "log"):
+        ins.show_tab(tab)
+        settle(qtbot, ins, timeout=60)
+    ins.fit_aberrations()
+    settle(qtbot, ins, timeout=60)
+    assert ins.views["probe"].aberrations.result is not None
