@@ -161,6 +161,7 @@ class OverviewView(View):
             v = param(params, key, fmt)
             rows.append((label_text, None if v is None else f"{v}{unit}"))
         if folder is not None and folder.log.path is not None:
+            rows.append(("Device", folder.log.device))
             rows.append(("Log", folder.log.path.name))
         self.facts.clear()
         for k, v in rows:
@@ -182,6 +183,7 @@ class OverviewView(View):
                 ("Scan", f"{m.n_scan_slow} × {m.n_scan_fast}, step "
                          f"{fmt_value(m.param('scan_step'))} Å" if m.n_scan_slow else None),
                 ("Batch", fmt_value(m.param("batch_size"))),
+                ("Device", ctx.folder.log.device if ctx.folder is not None else None),
                 ("Time / iter", f"{m.avg_iter_t:.3g} s" if m.avg_iter_t else None)]
         st = views.position_stats(m, ctx.first)
         if st["rms"] is not None and m.dx:

@@ -137,8 +137,11 @@ def main(argv=None) -> int:
         step("probe: real amplitude", lambda: ins.show_tab("probe"), f"{tag}_probe")
         step("probe: fourier phase", lambda: (pv.set_space("fourier"), pv.set_quantity("phase")),
              f"{tag}_probe_k_phase")
+        step("probe: Σ all, then phase", lambda: (pv.set_mode(None), pv.set_quantity("phase")),
+             f"{tag}_probe_sum_phase")
         pv.set_quantity("amplitude")
         pv.set_space("real")
+        pv.set_mode(0)
         step("probe: propagate", lambda: ins.propagate_probe(), f"{tag}_probe_prop")
         pv.set_depth("plane")
         step("probe: fit aberrations", lambda: ins.fit_aberrations(), f"{tag}_probe_fit")
@@ -156,6 +159,7 @@ def main(argv=None) -> int:
             step("figures: draw with PtyRAD", lambda: fv.select("drawn", "convergence"),
                  f"{tag}_figures_drawn")
         step("metadata", lambda: ins.show_tab("metadata"), f"{tag}_metadata")
+        step("params", lambda: ins.show_tab("params"), f"{tag}_params")
         step("log", lambda: ins.show_tab("log"), f"{tag}_log")
         ins.show_tab("overview")
         if args.play and len(ins.iterations) > 1:

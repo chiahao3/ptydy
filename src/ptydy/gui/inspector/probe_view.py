@@ -318,6 +318,7 @@ class ProbeView(View):
         self.ctx = Context()
         self._prop_key = None
         self._prop_busy = False
+        self._auto_mode = False
         self.focus_z: float | None = None
         self.prop_z: np.ndarray | None = None
 
@@ -352,7 +353,8 @@ class ProbeView(View):
         self.space_buttons.picked.connect(self.set_space)
         self.quantity_buttons = Segmented(QUANTITIES, tips={
             "phase": "Real space: arg ψ. Fourier space: -arg ψ(k), which reads as χ "
-                     "(PtyRAD's convention), blank outside the aperture",
+                     "(PtyRAD's convention), blank outside the aperture. With Σ all "
+                     "selected, the strongest mode's phase",
             "complex": "Hue = phase, brightness = amplitude"})
         self.quantity_buttons.picked.connect(self.set_quantity)
         self.depth_buttons = Segmented([("Plane", "plane"), ("Propagate (3D)", "propagate")],
@@ -395,6 +397,10 @@ class ProbeView(View):
 
     def set_quantity(self, q: str) -> None:
         self.quantity = q
+        if q in ("phase", "complex") and self.mode is None and self.model is not None:
+            # a sum of modes has no phase: show the strongest mode's
+            self.mode = int(np.argmax(pr.mode_powers(self.model.probe)))
+            self._auto_mode = True
         if q == "phase" and self.pane.cmap not in PHASE_COLORMAPS[-2:]:
             self.pane.set_colormap("cyclic" if self.space == "real" else GRAY_2PI)
         elif q != "phase" and self.pane.cmap in PHASE_COLORMAPS[-2:]:
@@ -403,6 +409,7 @@ class ProbeView(View):
 
     def set_mode(self, m) -> None:
         self.mode = m
+        self._auto_mode = False
         self._prop_key = None if self.depth == "propagate" else self._prop_key
         self._render()
 
@@ -423,8 +430,6 @@ class ProbeView(View):
         self.quantity_buttons.set_current(self.quantity)
         for b in (self.depth_buttons, self.depth_buttons2):
             b.set_current(self.depth)
-        self.quantity_buttons.set_item_enabled("phase", self.mode is not None)
-        self.quantity_buttons.set_item_enabled("complex", self.mode is not None)
         self.strip.set_current(self.mode)
         self.stack.setCurrentWidget(self.ortho if self.depth == "propagate" else self.pane)
 
@@ -461,12 +466,30 @@ class ProbeView(View):
         else:
             px, units = (m.dx, UNITS) if m.dx else (1.0, "pixels")
         which = "Σ all modes" if self.mode is None else f"mode {self.mode}"
+        if self._auto_mode and self.mode is not None:
+            which += " (the strongest; Σ all has no phase)"
         name = {"amplitude": "|ψ|", "intensity": "|ψ|²", "phase": "phase",
                 "complex": "ψ"}[self.quantity]
         space = "real space" if self.space == "real" else "Fourier space"
         self.pane.set_image(img, reset=reset, pixel_size=px, units=units,
                             title=f"Probe {name}")
         self.pane.info.setText(f"iter {m.niter} · {which} · {space}")
+        if reset and self.space == "fourier":
+            self.zoom_to_aperture()
+
+    def zoom_to_aperture(self, factor: float = 1.5) -> None:
+        """Show the aperture (1.5 × its radius, as PtyRAD v2's probe figure) instead of the
+        whole Fourier window, where it is a small disk; *Fit* shows the whole window."""
+        m = self.model
+        if m is None or m.probe is None:
+            return
+        support = pr.aperture_support(pr.incoherent_amplitude(pr.fourier(m.probe)))
+        rows, cols = np.nonzero(support)
+        if not len(rows):
+            return
+        cy, cx = (rows.min() + rows.max() + 1) / 2, (cols.min() + cols.max() + 1) / 2
+        r = factor * max(rows.max() + 1 - rows.min(), cols.max() + 1 - cols.min()) / 2
+        self.pane.vb.setRange(xRange=(cx - r, cx + r), yRange=(cy - r, cy + r), padding=0)
 
     # ------------------------------------------------------------------ propagation
     def _propagate(self, force: bool = False) -> None:

@@ -58,6 +58,20 @@ def run(request, tmp_path):
     return write_recon_folder(tmp_path / f"run_{request.param}", version=request.param)
 
 
+def test_timeline_buttons_are_drawn_icons(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    tl = ins.timeline
+    for b in (tl.first_button, tl.prev_button, tl.play_button, tl.next_button, tl.last_button):
+        assert not b.icon().isNull()
+        assert b.toolButtonStyle() != QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly  # icon drawn
+        assert not any(ord(c) > 0x2000 for c in b.text())  # no emoji / symbol glyphs
+    key = tl.play_button.icon().cacheKey()
+    tl.set_playing(True)
+    assert tl.play_button.icon().cacheKey() != key  # pause icon
+    tl.set_playing(False)
+
+
 def test_start_page_and_rail(shell, ins):
     assert "inspector" in shell.rail.actions_by_id
     shell.show_app("inspector")
@@ -156,10 +170,16 @@ def test_probe_tab_spaces_modes_and_propagation(ins, run, qtbot):
     np.testing.assert_allclose(pv.pane.raw, np.abs(m.probe[0]), rtol=1e-6)
     pv.set_space("fourier")
     assert pv.pane.units == "mrad"
+    _, (y0, y1) = pv.pane.vb.viewRange()  # aspect-locked wide pane: y is the tight axis
+    assert y1 - y0 < 0.9 * m.probe_shape[0]  # zoomed to the aperture
     pv.set_quantity("phase")
     assert np.isnan(pv.pane.raw).any()  # outside the aperture
     pv.set_mode(None)  # incoherent sum: amplitude only
     assert pv.quantity == "amplitude"
+    assert pv.quantity_buttons.buttons["phase"].isEnabled()  # still clickable on Σ all
+    pv.set_quantity("phase")  # -> the strongest mode's phase
+    assert pv.mode == int(np.argmax((np.abs(m.probe) ** 2).sum((1, 2))))
+    assert pv.strip.buttons[pv.mode].isChecked() and "strongest" in pv.pane.info.text()
     pv.set_mode(1)
     pv.set_space("real")
     pv.set_quantity("complex")
@@ -250,12 +270,35 @@ def test_metadata_tab_filter_and_raw_listing(ins, run, qtbot):
     assert mv.apply_filter("") == 0
 
 
-def test_log_tab(ins, run, qtbot):
+def test_log_tab_whole_log_with_line_numbers(ins, tmp_path, qtbot):
+    run = write_recon_folder(tmp_path / "long", version="v2", iterations=(5,))
+    log = next(run.glob("*_ptyrad_log.txt"))
+    head = ["2026-10-13 01:18:27,140 - Selected GPU device: cuda:0 (NVIDIA RTX 5000 Ada Generation)"]
+    log.write_text("\n".join(head + [log_line(i, 0.5) for i in range(1, 1501)]) + "\n")
     ins.open_path(run)
     settle(qtbot, ins)
     ins.show_tab("log")
     lv = ins.views["log"]
-    assert "Iter: 20" in lv.text.toPlainText()
+    assert lv.text.blockCount() >= 1501  # the whole log, not its end
+    assert lv.text.toPlainText().splitlines()[0].startswith("2026-10-13 01:18:27,140")
+    assert lv.text.gutter_width() > 0  # line numbers
+    assert lv.find("Iter: 1000,") and lv.text.textCursor().blockNumber() == 1000
+    facts = ins.views["overview"].facts
+    rows = {facts.topLevelItem(i).text(0): facts.topLevelItem(i).text(1)
+            for i in range(facts.topLevelItemCount())}
+    assert rows["Device"] == "NVIDIA RTX 5000 Ada Generation (cuda:0)"
+
+
+def test_params_tab_shows_the_file_and_the_saved_params(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("params")
+    pv = ins.views["params"]
+    assert pv.source == "file" and "# demo params" in pv.text.toPlainText()
+    assert pv.text.gutter_width() > 0
+    pv.set_source("model")
+    text = pv.text.toPlainText()
+    assert ("NITER" in text) if "v1" in str(run) else ("niter" in text)
 
 
 def test_live_run_follows_new_models_and_log(ins, tmp_path, qtbot):

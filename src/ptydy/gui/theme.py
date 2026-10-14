@@ -147,6 +147,20 @@ _SVG = {
     "acbf": '<path d="M1.5 8c2-3.2 4.2-4.8 6.5-4.8S12.5 4.8 14.5 8c-2 3.2-4.2 4.8-6.5 4.8'
             'S3.5 11.2 1.5 8z" fill="none" stroke="{c}" stroke-width="1.2"/><circle cx="8" '
             'cy="8" r="2" fill="{c}"/>',
+    # media transport (the iteration bar): drawn, so every platform shows the same glyphs
+    "tl_first": '<path d="M4 3.5v9" stroke="{c}" stroke-width="1.6" stroke-linecap="round"/>'
+                '<path d="M12.5 3.8v8.4L6 8z" fill="{c}"/>',
+    "tl_prev": '<path d="M11.5 3.8v8.4L5 8z" fill="{c}"/>',
+    "tl_play": '<path d="M5 3.5v9l7.5-4.5z" fill="{c}"/>',
+    "tl_pause": '<rect x="4.5" y="3.5" width="2.4" height="9" rx=".6" fill="{c}"/>'
+                '<rect x="9.1" y="3.5" width="2.4" height="9" rx=".6" fill="{c}"/>',
+    "tl_next": '<path d="M4.5 3.8v8.4L11 8z" fill="{c}"/>',
+    "tl_last": '<path d="M12 3.5v9" stroke="{c}" stroke-width="1.6" stroke-linecap="round"/>'
+               '<path d="M3.5 3.8v8.4L10 8z" fill="{c}"/>',
+    "tl_loop": '<path d="M3 7.5V7a3 3 0 0 1 3-3h6M13 8.5V9a3 3 0 0 1-3 3H4" fill="none" '
+               'stroke="{c}" stroke-width="1.4" stroke-linecap="round"/><path d="M10.5 2l2 2-2 2'
+               'M5.5 14l-2-2 2-2" fill="none" stroke="{c}" stroke-width="1.4" '
+               'stroke-linecap="round" stroke-linejoin="round"/>',
     "inspector": '<rect x="1.5" y="2.5" width="9" height="9" rx="1.3" fill="none" stroke="{c}" '
                  'stroke-width="1.1" opacity=".75"/><path d="M1.5 7h9M6 2.5v9" stroke="{c}" '
                  'stroke-width=".9" opacity=".55"/><circle cx="10" cy="10" r="3" fill="none" '
@@ -458,6 +472,7 @@ QLabel#statusChip[state="running"] {{ color: #2fbf71; border-color: #2fbf71; }}
 QLabel#statusChip[state="finished"] {{ color: {t.text}; border-color: {_mix(t.border, t.text, 0.4)}; }}
 QLabel#statusChip[state="stalled"] {{ color: #e0a030; border-color: #e0a030; }}
 QLabel#statusChip[state="failed"] {{ color: #e5534b; border-color: #e5534b; }}
+QLineEdit[notFound="true"] {{ border-color: #e5534b; }}
 QLabel#logError {{ color: #e5534b; font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
 QFrame#tile {{ border: 1px solid {t.border}; border-radius: {r}px; background: {t.window}; }}
 QFrame#drawer, QWidget#drawer {{ background: {t.window}; border-left: 1px solid {t.border}; }}

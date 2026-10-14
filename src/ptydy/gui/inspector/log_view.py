@@ -4,15 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from ...recon import folder as fo
 from ...recon.model import ReconModel
-from .. import theme
+from ..widgets.code_view import CodeView, FindBar
 from .common import Context, View, fmt_ago, label
 
 
 class LogView(View):
+    """The whole PtyRAD log with line numbers, following the job (new lines are appended;
+    the view stays at the end if it was there), with a find field."""
+
     title = "Log"
 
     def __init__(self, parent=None):
@@ -20,15 +23,18 @@ class LogView(View):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        self.text = CodeView()
+        self.find_bar = FindBar(self.text)
         self.path = label("", "paneInfo")
-        self.path.setContentsMargins(8, 4, 8, 4)
         self.path.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        lay.addWidget(self.path)
-        self.text = QtWidgets.QPlainTextEdit()
-        self.text.setReadOnly(True)
-        self.text.setLineWrapMode(QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap)
-        self.text.setFont(theme.mono_font())
-        self.text.setMaximumBlockCount(fo.LogState.TAIL_LINES * 2)
+        self.path.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
+                                QtWidgets.QSizePolicy.Policy.Preferred)
+        head = QtWidgets.QWidget()
+        hl = QtWidgets.QHBoxLayout(head)
+        hl.setContentsMargins(8, 4, 8, 4)
+        hl.addWidget(self.path, 1)
+        hl.addWidget(self.find_bar)
+        lay.addWidget(head)
         lay.addWidget(self.text, 1)
         self.error = label("", "logError")
         self.error.setWordWrap(True)
@@ -47,27 +53,24 @@ class LogView(View):
             self.path.setText("No PtyRAD log in this folder")
             self.text.clear()
             self._shown_lines = 0
+            self._log_path = None
             self.error.hide()
             return
-        if log.path != self._log_path:
+        lines = log.lines
+        if log.path != self._log_path or self._shown_lines > len(lines):
             self._log_path = log.path
-            self.text.clear()
-            self._shown_lines = 0
-        self.path.setText(str(log.path))
-        bar = self.text.verticalScrollBar()
-        at_end = bar.value() >= bar.maximum() - 4
-        lines = log.tail
-        if self._shown_lines > len(lines) or self._shown_lines == 0:
-            self.text.setPlainText("\n".join(lines))
-        else:
-            new = lines[self._shown_lines:]
-            if new:
-                self.text.appendPlainText("\n".join(new))
-        self._shown_lines = len(lines)
-        if at_end:
-            self.text.moveCursor(QtGui.QTextCursor.MoveOperation.End)
+            self.text.set_text("\n".join(lines), keep_position=False)
+            self._shown_lines = len(lines)
+        elif len(lines) > self._shown_lines:
+            self.text.append_lines(lines[self._shown_lines:])
+            self._shown_lines = len(lines)
+        self.path.setText(f"{log.path}  ·  {len(lines)} lines")
+        self.path.setToolTip(str(log.path))
         self.error.setVisible(bool(log.error))
         self.error.setText("Error after the last iteration:\n" + log.error if log.error else "")
+
+    def find(self, text: str) -> bool:
+        return self.text.find_text(text)
 
     def clear(self) -> None:
         self.text.clear()
@@ -75,6 +78,9 @@ class LogView(View):
         self._shown_lines = 0
         self._log_path = None
         self.error.hide()
+
+    def restyle(self) -> None:
+        self.text.restyle()
 
 
 class RunsPanel(QtWidgets.QWidget):

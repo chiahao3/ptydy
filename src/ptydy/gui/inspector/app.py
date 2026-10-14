@@ -46,7 +46,7 @@ REFRESH_LIVE_MS = 2000
 REFRESH_IDLE_MS = 15000
 RECENT_KEY = "inspector/recent"
 MAX_RECENT = 8
-TABS = ("overview", "object", "probe", "positions", "figures", "metadata", "log")
+TABS = ("overview", "object", "probe", "positions", "figures", "metadata", "params", "log")
 
 
 class InspectorEmpty(QtWidgets.QWidget):
@@ -177,6 +177,7 @@ class ResultInspector(PipelineApp):
         from .metadata_view import MetadataView
         from .object_view import ObjectView
         from .overview import OverviewView
+        from .params_view import ParamsView
         from .positions_view import PositionsView
         from .probe_view import ProbeView
         from .timeline import Timeline
@@ -198,7 +199,8 @@ class ResultInspector(PipelineApp):
         self.tabs.setDocumentMode(True)
         self.views = {"overview": OverviewView(), "object": ObjectView(),
                       "probe": ProbeView(), "positions": PositionsView(),
-                      "figures": FiguresView(), "metadata": MetadataView(), "log": LogView()}
+                      "figures": FiguresView(), "metadata": MetadataView(), "params": ParamsView(),
+                      "log": LogView()}
         for key in TABS:
             self.tabs.addTab(self.views[key], self.views[key].title)
         self.tabs.currentChanged.connect(self._tab_changed)
@@ -359,6 +361,7 @@ class ResultInspector(PipelineApp):
             self.show_iteration(target)
         else:
             self.views["overview"].show_pending(self.context(), self.status.iteration)
+            self.views["params"].show_model(None, self.context())
             self.statusBar().showMessage("No model saved yet; waiting for the first one…", 5000)
         if self.settle_s > 0:  # files written just now: look again once they have settled
             QtCore.QTimer.singleShot(int(1000 * self.settle_s) + 200, self, self.refresh)
@@ -642,6 +645,8 @@ class ResultInspector(PipelineApp):
         self.play_timer.stop()
 
     def restyle(self) -> None:
+        if self.main is not None:
+            self.timeline.restyle()
         for v in self.views.values():
             r = getattr(v, "restyle", None)
             if r is not None:
