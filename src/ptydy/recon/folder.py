@@ -487,7 +487,8 @@ def find_runs(root: str | os.PathLike, max_depth: int = 4) -> list[RunInfo]:
             st = rf.status()
             found.append(RunInfo(d, st.state, st.iteration, st.planned, len(rf.iterations),
                                  st.loss, st.updated))
-            return
+            if depth > 0 or not _has_sub_runs(d):
+                return  # a run; only the folder opened may also hold runs (hypertune)
         if depth >= max_depth:
             return
         try:
@@ -502,16 +503,23 @@ def find_runs(root: str | os.PathLike, max_depth: int = 4) -> list[RunInfo]:
     return found
 
 
+def _has_sub_runs(d: Path) -> bool:
+    try:
+        return any(e.is_dir() and is_recon_folder(e.path) for e in os.scandir(d))
+    except OSError:
+        return False
+
+
 def classify(path: str | os.PathLike) -> str | None:
     """``"model"`` (a PtyRAD model file), ``"run"`` (a recon folder), ``"runs"`` (a folder
-    holding recon folders) or ``None``."""
+    holding recon folders, possibly a run itself, as a hypertune study) or ``None``."""
     from .model import is_model_file
 
     p = Path(path)
     if p.is_file():
         return "model" if is_model_file(p) else None
     if is_recon_folder(p):
-        return "run"
+        return "runs" if _has_sub_runs(p) else "run"
     if p.is_dir() and find_runs(p, max_depth=2):
         return "runs"
     return None

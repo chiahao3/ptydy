@@ -2,9 +2,11 @@
 
 ## The window
 
-- **Rail (left):** one icon per pipeline app. Today: **Data viewer** and **fast-acbf**
-  (Ctrl+1, Ctrl+2). Planned: experiment planner, PtyRAD plan helper, monitor, result
-  inspector, simulator.
+- **Rail (left):** one icon per pipeline app. Today: **Data viewer**, **fast-acbf** and the
+  **Result inspector** (Ctrl+1, Ctrl+2, Ctrl+3; without fast-acbf the inspector is
+  Ctrl+2). Planned: experiment planner, PtyRAD plan helper, monitor, simulator.
+- **Drag and drop** anywhere on the window: PtyRAD model files and output folders open in
+  the result inspector, datasets in the data viewer (`ptydy <path>` does the same).
 - **Ribbon (under the main menu):** the tools of the app on screen; it changes when you
   switch apps. **View ▸ Show ribbon** (Ctrl+F1) hides it.
 - **Main menu:** ptydy-wide options only: **File ▸ Quit**, **View** (apps, ribbon, theme),
@@ -145,3 +147,72 @@ In the **data viewer's ribbon** (FAST-ACBF group):
 - The ribbon: **‹ Data viewer** goes back; under **View**, **Pipeline** shows or hides the
   left panel and **Controls** the statistics and display controls under every view (as in
   the data viewer).
+
+## Result inspector (PtyRAD outputs)
+
+Reads the model files of **PtyRAD v1** (1.x) and **PtyRAD v2** (schema 2, the rewrite)
+without needing PtyRAD installed; the header says which format a file is.
+
+- **Open:** drop a `model_iter*.hdf5`, a run's output folder, or a folder of runs (an
+  `output/` folder, a hypertune study) on the window; or **Open ▸ Model file…** (Ctrl+O)
+  / **Folder…** (Ctrl+Shift+O) / **Recent**. A dropped model file opens its whole folder
+  at that iteration. A folder of runs lists them in the **Runs** panel (state,
+  iteration, loss); click one to open it.
+- **Header:** format, state (**● Running**, **Finished**, **No progress** (the log has
+  not changed for a while), **Failed** (a traceback after the last iteration), **Saved
+  outputs** (no log)), iteration / planned with a progress bar, loss, time per
+  iteration (wall clock, from the log's time stamps; the tooltip has PtyRAD's compute
+  time), time left, last change.
+- **Iteration bar (bottom):** ⏮ ◀ / ▶ (Play) / ▶| ⏭, the slider over the saved
+  iterations, speed, *Loop*. Keys: ← → (previous / next save), Home / End, Space
+  (play / pause). Playing waits for each model to be read; models are kept in memory
+  (a quarter of the RAM at most, `PTYDY_CACHE_MB` to change it), so the second pass is
+  instant. **● Follow latest** (while the job runs) shows each new model as soon as it
+  is saved; stepping back turns it off.
+- **Live jobs:** the folder is checked every 2 s while the job runs (15 s otherwise) for
+  new models, figures and log lines; the loss curve and the log follow every iteration
+  even between saves. Before the first save, the dashboard says when it is due and shows
+  the settings from the params file. **Refresh** (F5) checks at once.
+
+Tabs:
+
+- **Overview** (the dashboard): object phase (depth sum, scanned area), probe |ψ| with
+  one thumbnail per mode and its share of the intensity, the loss of every iteration so
+  far (dots: saved iterations; click to go to one), and the run's facts. **Open ›** on a
+  tile goes to its tab.
+- **Object:** *Show* phase / amplitude / complex (hue = phase); *Mode* Σ weighted (by the
+  occupancies) or one mode; *Depth* sum (phase summed, amplitude multiplied: what the
+  beam sees) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
+  handles); *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
+  **Δ previous save** (what changed since the iteration saved before).
+- **Probe:** *Space* real / Fourier; *Show* amplitude / intensity / phase / complex (the
+  Fourier phase is shown as PtyRAD shows it, −arg ψ(k), which reads as χ; blank outside
+  the aperture); pick a mode (or *Σ all*, the incoherent sum) in the strip below.
+  *View ▸ Propagate (3D)* (or **Propagate probe** in the ribbon) shows the probe through z
+  as orthogonal sections; *Auto* picks a range covering the sample (dashed: entrance and
+  exit) and the focus (solid), found by the L4 sharpness; the entrance-plane C10 = −z of
+  the focus. **Aberrations ›** (or **Fit aberrations**) fits χ to a mode: the
+  coefficients (Krivanek C10, C12a/b, ..., in Å, with magnitude and angle), the fitted χ
+  and the residual over the aperture, the phase RMS and fidelity, the probe offset;
+  **Copy as PtyRAD params** gives `probe_aberrations: {...}` for a params file (v1
+  `init_params.probe_aberrations`, v2 `model.probe.init.aberrations`); **Track over
+  iterations** fits every saved iteration and plots |C| against iteration. For a v2
+  *aberration* probe the coefficients PtyRAD optimised are shown next to the fit.
+- **Positions:** the reconstructed probe positions over the object phase, and arrows
+  (magnified) from where they started: v2 stores the initial positions, for v1 the first
+  saved model is the reference. RMS / largest / mean displacement in Å.
+- **Figures:** *Saved by PtyRAD*: the summary PNGs in the folder, for the iteration on
+  screen (the latest saved at or before it). *Draw with PtyRAD*: PtyRAD's own plotting
+  functions (loss, convergence dashboard, probe modes, positions, tilts, learning rates,
+  slice thickness, aberration trajectories) drawn now from the model on screen; needs
+  PtyRAD installed.
+- **Metadata:** everything in the file as a tree: summary, parameters, components (v2)
+  or model attributes (v1), histories, provenance, and the raw HDF5 listing (read when
+  expanded). Type in the filter (e.g. `kv`, `niter`, `lr`); right-click to copy a value,
+  its path, or a section as JSON.
+- **Log:** the end of PtyRAD's log, following the job; an error after the last iteration
+  is shown in red.
+
+**Ribbon ▸ View ▸ Controls** hides the controls under the images; **Runs** shows or hides
+the runs panel. Images export as in the data viewer (Export in each pane's header).
+

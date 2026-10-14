@@ -117,6 +117,8 @@ class RunsPanel(QtWidgets.QWidget):
                 rel = str(r.path.relative_to(self.root))
             except ValueError:
                 rel = r.path.name
+            if rel == ".":
+                rel = "(collated outputs)"  # the folder opened is a run too (hypertune)
             it_text = "–" if r.iteration is None else (
                 f"{r.iteration}/{r.planned}" if r.planned else str(r.iteration))
             item = QtWidgets.QTreeWidgetItem([rel, fo.STATE_LABELS.get(r.state, r.state),

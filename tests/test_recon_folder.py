@@ -158,3 +158,16 @@ def test_params_from_the_yaml_before_the_first_model(tmp_path):
     assert rf.params()["experiment"]["kv"] == 300
     assert rf.planned_iterations() == 100 and rf.save_every() == 10
     assert rf.next_save(3) == 10
+
+
+def test_hypertune_folder_lists_its_trials_and_itself(tmp_path):
+    """A hypertune study writes collated model_error_*_iterNNNN.hdf5 next to one folder per
+    trial: it is a folder of runs (the trials) that is also a run (the collated files)."""
+    study = tmp_path / "hypertune_TPESampler"
+    study.mkdir()
+    write_v2_model(study / "model_error_0.49902_t0000_C10_166_iter0002.hdf5", iteration=2)
+    write_recon_folder(study / "t0000_full", iterations=(2,))
+    write_recon_folder(study / "t0001_full", iterations=(2,))
+    assert fo.classify(study) == "runs"
+    runs = fo.find_runs(study)
+    assert {r.path for r in runs} == {study, study / "t0000_full", study / "t0001_full"}
