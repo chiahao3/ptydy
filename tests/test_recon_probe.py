@@ -1,0 +1,63 @@
+"""Probe propagation and views, checked against PtyRAD's probe construction: propagating by
+z must equal building the probe with C10 + z (PtyRAD: C10 = -defocus)."""
+
+import numpy as np
+import pytest
+
+from ptydy.recon import probe as pr
+from ptydy.recon.synthetic import stem_probe, wavelength
+
+KV, ALPHA, N, DX = 80.0, 24.9, 128, 0.15
+LAM = wavelength(KV)
+
+
+def make(c10, **more):
+    return stem_probe(N, DX, KV, ALPHA, {"C10": c10, **more})
+
+
+def test_propagation_equals_adding_c10_to_a_ptyrad_probe():
+    probe_mod = pytest.importorskip("ptyrad.optics.probe")
+    p0 = probe_mod.make_stem_probe(KV, ALPHA, N, DX, {"C10": 40.0})[None]
+    for z in (-60.0, 25.0):
+        target = np.abs(probe_mod.make_stem_probe(KV, ALPHA, N, DX, {"C10": 40.0 + z}))
+        amp = pr.propagate(p0, DX, LAM, [z])[0]
+        # the angular spectrum and the paraxial chi differ only by O(alpha^4) terms
+        assert np.abs(amp - target).max() < 0.01 * target.max()
+
+
+def test_focus_is_minus_c10():
+    for c10 in (-120.0, 0.0, 90.0):
+        z = np.linspace(-300, 300, 121)
+        assert pr.find_focus(make(c10)[None], DX, LAM, z) == pytest.approx(-c10, abs=2.0)
+
+
+def test_propagation_keeps_intensity_and_z0_is_identity():
+    modes = np.stack([make(30.0), 0.4 * make(-50.0)])
+    amp = pr.propagate(modes, DX, LAM, [0.0, 200.0])
+    np.testing.assert_allclose(amp[0], pr.incoherent_amplitude(modes), atol=1e-5)
+    total = (np.abs(modes) ** 2).sum()
+    assert (amp[1] ** 2).sum() == pytest.approx(total, rel=1e-4)
+
+
+def test_mode_views():
+    modes = np.stack([make(30.0), 0.5 * make(-50.0)]).astype(np.complex64)
+    pw = pr.mode_powers(modes)
+    assert pw.sum() == pytest.approx(1.0) and pw[0] > pw[1]
+    k = pr.fourier(modes)
+    # Parseval with norm="ortho"
+    assert (np.abs(k) ** 2).sum() == pytest.approx((np.abs(modes) ** 2).sum(), rel=1e-5)
+    # the aperture is centred: amplitude peak region symmetric around N // 2
+    amp = np.abs(k[0])
+    cy, cx = np.unravel_index(np.argmax(amp > 0.5 * amp.max()), amp.shape)
+    assert abs(N // 2 - cy) < N // 3
+    view = pr.view(modes, space="fourier", quantity="phase", mode=0)
+    assert view.shape == (N, N) and np.isnan(view).any()  # outside the aperture
+    assert pr.view(modes, "real", "intensity", None).shape == (N, N)  # incoherent sum
+    assert np.iscomplexobj(pr.view(modes, "real", "complex", 1))
+
+
+def test_z_range_default_covers_focus_and_thickness():
+    modes = make(-80.0)[None]
+    lo, hi = pr.default_z_range(modes, DX, LAM, thickness=30.0)
+    assert lo < 0 < 30.0 < hi
+    assert lo <= pr.find_focus(modes, DX, LAM, np.linspace(-400, 400, 161)) <= hi

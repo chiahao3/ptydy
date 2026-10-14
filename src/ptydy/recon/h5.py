@@ -1,0 +1,146 @@
+"""Reading the HDF5 encoding PtyRAD uses for its model files (v1 and v2 alike).
+
+PtyRAD writes nested dicts as groups and leaves as datasets, with a few conventions
+(``ptyrad.io.hierarchy.handle_hdf5_types``, identical in 1.0 and the v2 rewrite):
+
+- ``None`` is the string ``"__NONE__"``
+- strings are variable-length bytes; a list of strings is a 1-D object array
+- values that HDF5 cannot hold (lists with ``None`` in them, ...) are their ``repr``,
+  read back with ``ast.literal_eval``
+- 0-d datasets are Python scalars
+
+:func:`decode` applies them to one value and :func:`read_group` to a whole group, leaving
+large arrays as :class:`ArrayInfo` placeholders so a metadata tree costs nothing to read.
+:func:`walk` lists every node of a file for the metadata browser.
+"""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass
+from typing import Any
+
+import h5py
+import numpy as np
+
+NONE = "__NONE__"
+INLINE_LIMIT = 64
+"""Arrays with at most this many elements are read into a metadata tree; larger ones
+become :class:`ArrayInfo`."""
+
+
+@dataclass(frozen=True)
+class ArrayInfo:
+    """A dataset that was not read: where it is and what it holds."""
+
+    path: str
+    shape: tuple[int, ...]
+    dtype: str
+
+    @property
+    def nbytes(self) -> int:
+        return int(np.prod(self.shape, dtype=np.int64)) * np.dtype(self.dtype).itemsize
+
+    def __str__(self) -> str:
+        return f"{self.dtype} array {' × '.join(map(str, self.shape)) or 'scalar'}"
+
+
+def decode(x: Any) -> Any:
+    """One HDF5 value as the Python value PtyRAD saved."""
+    if isinstance(x, np.ndarray) and x.ndim == 0:
+        x = x[()]
+    if isinstance(x, np.generic):
+        x = x.item()
+    if isinstance(x, bytes):
+        try:
+            x = x.decode("utf-8")
+        except UnicodeDecodeError:
+            return x
+    if isinstance(x, str):
+        if x == NONE:
+            return None
+        s = x.strip()
+        # only containers and literals; a plain word ("Adam") stays a string
+        if s[:1] in "[({" or s in ("True", "False", "None"):
+            try:
+                return ast.literal_eval(s)
+            except (ValueError, SyntaxError, MemoryError, RecursionError):
+                return x
+        return x
+    if isinstance(x, np.ndarray) and x.dtype.kind in "OSU" and x.ndim == 1:
+        return [decode(v) for v in x]
+    if isinstance(x, np.ndarray) and x.dtype.names == ("real", "imag"):  # MATLAB complex
+        return x.view(np.complex128)
+    return x
+
+
+def read_dataset(ds: h5py.Dataset) -> Any:
+    return decode(ds[()])
+
+
+def read_group(group: h5py.Group, inline_limit: int = INLINE_LIMIT) -> dict:
+    """A group as a nested dict; datasets with more than ``inline_limit`` elements are
+    :class:`ArrayInfo` (``inline_limit=None`` reads everything)."""
+    out: dict = {}
+    for key, node in group.items():
+        if isinstance(node, h5py.Group):
+            out[key] = read_group(node, inline_limit)
+        elif inline_limit is not None and node.size > inline_limit:
+            out[key] = ArrayInfo(node.name, tuple(node.shape), str(node.dtype))
+        else:
+            out[key] = read_dataset(node)
+    return out
+
+
+def read_arrays(group: h5py.Group) -> dict:
+    """A group of (small, e.g. history) datasets as a dict of decoded values, recursively."""
+    return read_group(group, inline_limit=None)
+
+
+def get(f: h5py.File | h5py.Group, path: str, default: Any = None) -> Any:
+    """Decoded value at ``path`` (``default`` if absent); a group comes back as a dict of
+    its decoded datasets."""
+    node = f.get(path)
+    if node is None:
+        return default
+    if isinstance(node, h5py.Group):
+        return read_arrays(node)
+    return read_dataset(node)
+
+
+def nested(d: dict | None, dotted: str, default: Any = None) -> Any:
+    """``d["a"]["b"]`` for ``dotted = "a.b"``; ``default`` if any level is missing or None."""
+    for part in dotted.split("."):
+        if not isinstance(d, dict) or d.get(part) is None:
+            return default
+        d = d[part]
+    return d
+
+
+@dataclass(frozen=True)
+class Node:
+    """One entry of a file listing (:func:`walk`)."""
+
+    path: str
+    is_group: bool
+    shape: tuple[int, ...] = ()
+    dtype: str = ""
+    value: Any = None
+    """The decoded value of a small dataset (``None`` for groups and large arrays)."""
+
+
+def walk(f: h5py.File, inline_limit: int = INLINE_LIMIT) -> list[Node]:
+    """Every group and dataset in ``f`` (sorted by path), with small values decoded."""
+    nodes: list[Node] = []
+
+    def visit(name: str, node) -> None:
+        if isinstance(node, h5py.Group):
+            nodes.append(Node(name, True))
+        else:
+            small = node.size <= inline_limit
+            nodes.append(Node(name, False, tuple(node.shape), str(node.dtype),
+                              read_dataset(node) if small else None))
+
+    f.visititems(visit)
+    nodes.sort(key=lambda n: n.path)
+    return nodes
