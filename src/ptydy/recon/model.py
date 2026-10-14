@@ -377,9 +377,13 @@ def is_model_file(path: str | os.PathLike) -> bool:
         return False
 
 
-def open_model(path: str | os.PathLike, arrays: bool = True) -> ReconModel:
+def open_model(path: str | os.PathLike, arrays: bool = True,
+               params: dict | None = None) -> ReconModel:
     """Read a PtyRAD model file of either layout. ``arrays=False`` leaves the object
-    arrays on disk (:meth:`ReconModel.load` reads them) for a quick look at the rest."""
+    arrays on disk (:meth:`ReconModel.load` reads them) for a quick look at the rest.
+    ``params``: the run's params from another model of the same run, used instead of
+    reading the ``params`` group again (identical in every save of a run, and most of the
+    read time: hundreds of small datasets)."""
     path = str(path)
     if not os.path.exists(path):
         raise FileNotFoundError(path)
@@ -392,7 +396,10 @@ def open_model(path: str | os.PathLike, arrays: bool = True) -> ReconModel:
         m = ReconModel(path=path, format=fmt, schema=schema)
         m.ptyrad_version = h5.get(f, "ptyrad_version")
         m.niter = _int(h5.get(f, "niter"))
-        m.params = h5.read_group(f["params"]) if "params" in f else {}
+        if params is not None:
+            m.params = params
+        else:
+            m.params = h5.read_group(f["params"]) if "params" in f else {}
         m.provenance = _provenance(f)
         m.batch_losses = h5.get(f, "batch_losses", {}) or {}
         m.avg_losses = h5.get(f, "avg_losses", {}) or {}

@@ -97,6 +97,7 @@ def test_step_and_play_through_iterations(ins, run, qtbot):
     settle(qtbot, ins)
     assert ins.model.niter == 20  # played to the end and stopped
     assert ins.loader.reads == 4  # each file read once
+    assert ins.loader.params_shared >= 2  # later files reuse the run's params
 
 
 def test_object_tab_controls(ins, run, qtbot):

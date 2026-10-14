@@ -36,6 +36,10 @@ class ModelLoader(QtCore.QObject):
         self._prefetching: set[str] = set()
         self.reads = 0
         """Files read so far (cache misses), for tests and benchmarks."""
+        self._params: dict[tuple[str, str], dict] = {}
+        """The params of each run (folder, series stem): read once, then passed to
+        ``open_model`` (every save of a run has the same params)."""
+        self.params_shared = 0
 
     def cached(self, path) -> ReconModel | None:
         return self.cache.get(path)
@@ -69,7 +73,10 @@ class ModelLoader(QtCore.QObject):
         from ...recon.model import open_model
 
         self._in_flight.add(path)
-        run_async(open_model, path,
+        params = self._params.get(_run_key(path))
+        if params is not None:
+            self.params_shared += 1
+        run_async(open_model, path, True, params,
                   on_done=lambda m, p=path: self._done(p, m),
                   on_error=lambda msg, p=path: self._failed(p, msg))
 
@@ -77,6 +84,7 @@ class ModelLoader(QtCore.QObject):
         self._in_flight.discard(path)
         self._prefetching.discard(path)
         self.reads += 1
+        self._params.setdefault(_run_key(path), model.params)
         self.cache.put(path, model)
         self.loaded.emit(path, model)
 
@@ -85,3 +93,12 @@ class ModelLoader(QtCore.QObject):
         self._prefetching.discard(path)
         last = message.strip().splitlines()[-1] if message.strip() else "unknown error"
         self.failed.emit(path, f"{Path(path).name}: {last}")
+
+
+def _run_key(path: str) -> tuple[str, str]:
+    """(folder, series stem) of a model file: ``model_iter0010.hdf5`` -> ``(dir, "model")``."""
+    from ...recon.folder import split_iter
+
+    p = Path(path)
+    parts = split_iter(p)
+    return str(p.parent), parts[0] if parts else p.stem

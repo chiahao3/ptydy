@@ -185,3 +185,19 @@ def test_scan_bbox_uses_the_reconstructed_indices(tmp_path):
     assert m.probe_positions().shape == (36, 2)
     m1 = open_model(write_v1_model(tmp_path / "m1.hdf5", indices=used))
     assert m1.scan_bbox() == m.scan_bbox()
+
+
+def test_shared_params_are_not_read_again(tmp_path, monkeypatch):
+    """Every saved model of a run carries the same params (685 small datasets for v2, ~70 %
+    of a read): the loader passes the first model's params to the next reads."""
+    a = open_model(write_v2_model(tmp_path / "model_iter0005.hdf5", iteration=5))
+    from ptydy.recon import model as model_mod
+
+    calls = []
+    real = model_mod.h5.read_group
+    monkeypatch.setattr(model_mod.h5, "read_group",
+                        lambda g, *x, **k: calls.append(g.name) or real(g, *x, **k))
+    b = open_model(write_v2_model(tmp_path / "model_iter0010.hdf5", iteration=10),
+                   params=a.params)
+    assert "/params" not in calls and b.params is a.params
+    assert b.kv == 80.0 and b.param("niter") == 20
