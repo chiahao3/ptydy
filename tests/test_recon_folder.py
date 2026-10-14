@@ -1,0 +1,132 @@
+"""Recon folders: saved iterations, figure series, log progress and the live status."""
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+from ptydy.recon import folder as fo
+from ptydy.recon.synthetic import log_line, write_png, write_recon_folder, write_v2_model
+
+SCRATCH = Path(os.path.expanduser("~/scratch"))
+
+
+@pytest.fixture(params=["v1", "v2"])
+def run(request, tmp_path):
+    return write_recon_folder(tmp_path / "run", version=request.param)
+
+
+def test_index_of_a_finished_run(run):
+    rf = fo.ReconFolder(run, settle_s=0)
+    assert rf.iterations == [5, 10, 15, 20]
+    assert rf.model_path(10).name == "model_iter0010.hdf5"
+    assert set(rf.figures) == {"summary_loss", "summary_probe_modes_real_amp"}
+    assert sorted(rf.figures["summary_loss"]) == [5, 10, 15, 20]
+    assert "summary_pos_grouping" in rf.static_figures
+    assert rf.figure_path("summary_loss", 12) == rf.figures["summary_loss"][10]  # at or before
+    assert rf.params_path.name == "demo.yaml"
+    assert rf.planned_iterations() == 20
+    st = rf.status()
+    assert st.state == fo.FINISHED
+    assert st.iteration == 20 and st.loss == pytest.approx(0.5 * 2.718281828 ** (-20 / 6) + 0.3,
+                                                           abs=1e-3)
+    assert st.seconds_per_iter == pytest.approx(1.25)
+    assert st.planned == 20 and st.eta_s == 0
+
+
+def test_log_progress_is_read_incrementally(tmp_path):
+    run = write_recon_folder(tmp_path / "run", iterations=(5,), finished=False)
+    rf = fo.ReconFolder(run, settle_s=0)
+    assert rf.log.iterations[-1] == 5 and not rf.log.finished
+    log = next(run.glob("*_ptyrad_log.txt"))
+    with open(log, "a") as f:
+        f.write(log_line(6, 0.4))
+        f.write("\n" + log_line(7, 0.39)[:30])  # half a line: not read yet
+    ch = rf.refresh()
+    assert ch.log and rf.log.iterations[-1] == 6
+    with open(log, "a") as f:
+        f.write(log_line(7, 0.39)[30:] + "\n")
+    rf.refresh()
+    assert rf.log.iterations[-1] == 7 and rf.log.losses[-1] == pytest.approx(0.39)
+    assert "loss_single" in rf.log.terms
+
+
+def test_new_model_is_reported_once_it_settles(tmp_path):
+    run = write_recon_folder(tmp_path / "run", iterations=(5,), finished=False)
+    rf = fo.ReconFolder(run, settle_s=30)
+    assert rf.iterations == []  # all files just written: not settled
+    rf.settle_s = 0
+    assert rf.refresh().new_models == [5]
+    write_v2_model(run / "model_iter0010.hdf5", iteration=10)
+    write_png(run / "summary_loss_iter0010.png")
+    ch = rf.refresh()
+    assert ch.new_models == [10] and ch.figures
+    assert rf.refresh().new_models == []
+
+
+def test_status_running_stalled_failed(tmp_path):
+    run = write_recon_folder(tmp_path / "run", iterations=(5,), finished=False)
+    rf = fo.ReconFolder(run, settle_s=0)
+    log = next(run.glob("*_ptyrad_log.txt"))
+    now = log.stat().st_mtime
+    assert rf.status(now=now + 5).state == fo.RUNNING
+    st = rf.status(now=now + 5)
+    assert st.planned == 20 and st.eta_s == pytest.approx(15 * 1.25)
+    assert rf.status(now=now + 3600).state == fo.STALLED
+    with open(log, "a") as f:
+        f.write("Traceback (most recent call last):\n  File x\nRuntimeError: CUDA out of memory\n")
+    rf.refresh()
+    st = rf.status(now=now + 5)
+    assert st.state == fo.FAILED and "out of memory" in st.message
+
+
+def test_folder_without_log_is_saved_state(tmp_path):
+    run = write_recon_folder(tmp_path / "run", iterations=(5, 10), log=False)
+    st = fo.ReconFolder(run, settle_s=0).status()
+    assert st.state == fo.SAVED and st.iteration == 10
+
+
+def test_series_with_other_stems(tmp_path):
+    d = tmp_path / "hyper"
+    d.mkdir()
+    write_v2_model(d / "model_error_0.49902_t0000_C10_166_iter0002.hdf5", iteration=2)
+    write_v2_model(d / "model_error_0.53709_t0001_C10_153_iter0002.hdf5", iteration=2)
+    rf = fo.ReconFolder(d, settle_s=0)
+    assert len(rf.series) == 2 and rf.iterations == [2]
+
+
+def test_find_runs_lists_recon_folders(tmp_path):
+    write_recon_folder(tmp_path / "out" / "a", iterations=(5,))
+    write_recon_folder(tmp_path / "out" / "b" / "deeper", iterations=(5, 10), finished=False)
+    (tmp_path / "out" / "empty").mkdir()
+    runs = fo.find_runs(tmp_path / "out")
+    names = sorted(r.path.name for r in runs)
+    assert names == ["a", "deeper"]
+    deeper = next(r for r in runs if r.path.name == "deeper")
+    assert deeper.n_saved == 2 and deeper.iteration == 10
+    assert fo.is_recon_folder(tmp_path / "out" / "a")
+    assert not fo.is_recon_folder(tmp_path / "out")
+
+
+def test_classify_paths(tmp_path):
+    run = write_recon_folder(tmp_path / "run", iterations=(5,))
+    assert fo.classify(run) == "run"
+    assert fo.classify(run / "model_iter0005.hdf5") == "model"
+    assert fo.classify(tmp_path) == "runs"
+    assert fo.classify(tmp_path / "nothing.txt") is None
+
+
+@pytest.mark.data
+def test_real_v2_folder_with_figures():
+    paths = sorted((SCRATCH / "ptyrad_plotting/tBL_WSe2/final").glob("2026*"))
+    if not paths:
+        pytest.skip("no v2 recon folder in ~/scratch")
+    t0 = time.perf_counter()
+    rf = fo.ReconFolder(paths[0])
+    assert time.perf_counter() - t0 < 2.0
+    assert len(rf.iterations) == 20 and rf.iterations[-1] == 200
+    assert "summary_probe_propagation" in rf.figures
+    assert rf.planned_iterations() == 200
+    st = rf.status()
+    assert st.state == fo.FINISHED and st.iteration == 200

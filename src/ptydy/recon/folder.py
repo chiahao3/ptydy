@@ -1,0 +1,437 @@
+"""A PtyRAD recon folder and its live state while PtyRAD writes to it.
+
+PtyRAD (v1 and v2) writes one folder per run, named after its settings::
+
+    model_iter0010.hdf5 ...             the model at each saved iteration (SAVE_ITERS / save_iters)
+    summary_loss_iter0010.png ...       summary figures per saved iteration
+    summary_pos_grouping.png            figures drawn once
+    objp_zsum_crop_08bit_iter0010.tif   TIFF exports per saved iteration
+    <params>.yaml                       a copy of the params file (copy_params)
+    20261013_011829_ptyrad_log.txt      the log, flushed line by line
+
+:class:`ReconFolder` indexes the files by series and iteration and reads the log
+incrementally; :meth:`ReconFolder.refresh` (called on a timer) reports what is new, so a
+viewer can follow a running job. Files are polled, not watched: file-system events are
+unreliable on network mounts, where jobs on a cluster usually write.
+
+A model file is used once it has not changed for ``settle_s`` seconds (PtyRAD writes it
+in one go, but a half-written HDF5 file cannot be opened).
+
+:func:`find_runs` lists the recon folders under a directory (an ``output/`` folder with
+many runs, a hypertune study) with their state, for a run browser or a job monitor.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+ITER_RE = re.compile(r"^(?P<stem>.*?)_?iter(?P<it>\d+)$")
+MODEL_SUFFIXES = (".hdf5", ".h5")
+FIGURE_SUFFIXES = (".png", ".jpg", ".jpeg")
+TIFF_SUFFIXES = (".tif", ".tiff")
+LOG_GLOB = "*ptyrad_log*.txt"
+
+LOG_ITER = re.compile(r"Iter:\s*(\d+),\s*Total Loss:\s*([-+0-9.eEinfa]+)(.*?)in\s+([0-9.]+)\s*sec")
+LOG_TERM = re.compile(r"(\w+):\s*([-+0-9.eE]+)")
+LOG_FINISHED = re.compile(r"### (The PtyRADSolver is finished|Finished \d+ iterations)")
+LOG_ERROR = re.compile(r"Traceback \(most recent call last\)|^\S*Error\b|\bError:", re.M)
+
+RUNNING = "running"
+FINISHED = "finished"
+STALLED = "stalled"
+FAILED = "failed"
+SAVED = "saved"
+"""Outputs only, no log (copied results, or a log that was not kept)."""
+STATE_LABELS = {RUNNING: "Running", FINISHED: "Finished", STALLED: "No progress",
+                FAILED: "Failed", SAVED: "Saved outputs"}
+
+
+def split_iter(path: Path) -> tuple[str, int] | None:
+    """``("summary_loss", 10)`` for ``summary_loss_iter0010.png``."""
+    m = ITER_RE.match(path.stem)
+    if not m:
+        return None
+    return m.group("stem"), int(m.group("it"))
+
+
+@dataclass
+class LogState:
+    """What the PtyRAD log says so far (read incrementally)."""
+
+    path: Path | None = None
+    offset: int = 0
+    iterations: list[int] = field(default_factory=list)
+    losses: list[float] = field(default_factory=list)
+    seconds: list[float] = field(default_factory=list)
+    terms: dict[str, list[float]] = field(default_factory=dict)
+    finished: bool = False
+    error: str = ""
+    """The last lines of a traceback after the last iteration, if any."""
+    tail: list[str] = field(default_factory=list)
+    """The last lines of the log (for a quick look)."""
+    _partial: str = ""
+
+    TAIL_LINES = 400
+
+    def read_more(self) -> bool:
+        """Parse what was appended since the last call; True if anything was."""
+        if self.path is None or not self.path.exists():
+            return False
+        size = self.path.stat().st_size
+        if size < self.offset:  # rewritten: start again
+            self.__init__(path=self.path)
+        if size == self.offset:
+            return False
+        with open(self.path, "rb") as f:
+            f.seek(self.offset)
+            chunk = f.read(size - self.offset)
+        self.offset = size
+        text = self._partial + chunk.decode("utf-8", "replace")
+        lines = text.split("\n")
+        self._partial = lines.pop()  # an unfinished last line waits for its end
+        error_lines: list[str] = []
+        for line in lines:
+            m = LOG_ITER.search(line)
+            if m:
+                self.iterations.append(int(m.group(1)))
+                self.losses.append(float(m.group(2)))
+                self.seconds.append(float(m.group(4)))
+                for name, value in LOG_TERM.findall(m.group(3)):
+                    self.terms.setdefault(name, []).append(float(value))
+                self.error = ""
+                error_lines = []
+            elif LOG_FINISHED.search(line):
+                self.finished = True
+            elif error_lines or LOG_ERROR.search(line):
+                error_lines.append(line)
+        if error_lines:
+            self.error = "\n".join(error_lines[-12:])
+        self.tail = (self.tail + lines)[-self.TAIL_LINES:]
+        return bool(lines)
+
+    @property
+    def last_iteration(self) -> int | None:
+        return self.iterations[-1] if self.iterations else None
+
+    def seconds_per_iter(self, last: int = 20) -> float | None:
+        if not self.seconds:
+            return None
+        return float(np.median(self.seconds[-last:]))
+
+
+@dataclass
+class Changes:
+    new_models: list[int] = field(default_factory=list)
+    figures: bool = False
+    log: bool = False
+
+    def __bool__(self) -> bool:
+        return bool(self.new_models or self.figures or self.log)
+
+
+@dataclass
+class RunStatus:
+    state: str
+    iteration: int | None = None
+    """Last iteration reached (the log's, else the last saved model's)."""
+    saved_iteration: int | None = None
+    planned: int | None = None
+    loss: float | None = None
+    seconds_per_iter: float | None = None
+    eta_s: float | None = None
+    message: str = ""
+    updated: float | None = None
+    """Modification time of the newest file (epoch seconds)."""
+
+    @property
+    def label(self) -> str:
+        return STATE_LABELS.get(self.state, self.state)
+
+    @property
+    def progress(self) -> float | None:
+        if self.planned and self.iteration is not None:
+            return min(1.0, self.iteration / self.planned)
+        return None
+
+
+class ReconFolder:
+    def __init__(self, path: str | os.PathLike, settle_s: float = 1.0):
+        self.path = Path(path)
+        self.settle_s = float(settle_s)
+        self.series: dict[str, dict[int, Path]] = {}
+        """Model files per stem (``"model"`` normally; hypertune writes one stem per trial)."""
+        self.figures: dict[str, dict[int, Path]] = {}
+        self.static_figures: dict[str, Path] = {}
+        self.tiffs: dict[str, dict[int, Path]] = {}
+        self.params_path: Path | None = None
+        self.log = LogState()
+        self._pending: dict[Path, tuple[int, float]] = {}
+        self._planned: int | None = None
+        self._planned_from: Path | None = None
+        self.refresh()
+
+    # ------------------------------------------------------------------ index
+    @property
+    def main_series(self) -> str | None:
+        if not self.series:
+            return None
+        if "model" in self.series:
+            return "model"
+        return max(self.series, key=lambda s: (len(self.series[s]), s))
+
+    @property
+    def models(self) -> dict[int, Path]:
+        """Iteration -> model file of the main series."""
+        s = self.main_series
+        return self.series.get(s, {}) if s else {}
+
+    @property
+    def iterations(self) -> list[int]:
+        return sorted(self.models)
+
+    def model_path(self, iteration: int) -> Path:
+        return self.models[iteration]
+
+    def figure_path(self, name: str, iteration: int | None = None) -> Path | None:
+        """The figure ``name`` saved at ``iteration``, or the latest one before it (figures
+        and models may be saved at different iterations); a static figure has none."""
+        if name in self.static_figures:
+            return self.static_figures[name]
+        files = self.figures.get(name)
+        if not files:
+            return None
+        if iteration is None:
+            return files[max(files)]
+        older = [i for i in files if i <= iteration]
+        return files[max(older)] if older else None
+
+    def figure_names(self) -> list[str]:
+        return sorted(set(self.figures) | set(self.static_figures))
+
+    # ------------------------------------------------------------------ refresh
+    def refresh(self, now: float | None = None) -> Changes:
+        """Look for new files and log lines."""
+        now = time.time() if now is None else now
+        ch = Changes()
+        if not self.path.is_dir():
+            return ch
+        try:
+            entries = list(os.scandir(self.path))
+        except OSError:
+            return ch
+        logs = []
+        for e in entries:
+            if not e.is_file():
+                continue
+            p = Path(e.path)
+            suffix = p.suffix.lower()
+            if p.match(LOG_GLOB):
+                logs.append(p)
+                continue
+            if suffix in (".yaml", ".yml"):
+                if self.params_path is None or p.stat().st_mtime > self.params_path.stat().st_mtime:
+                    self.params_path = p
+                continue
+            parts = split_iter(p)
+            if suffix in MODEL_SUFFIXES and parts:
+                stem, it = parts
+                known = self.series.get(stem, {})
+                if it in known:
+                    continue
+                if self._settled(p, e.stat(), now):
+                    self.series.setdefault(stem, {})[it] = p
+                    if stem == self.main_series:
+                        ch.new_models.append(it)
+            elif suffix in FIGURE_SUFFIXES:
+                if parts:
+                    stem, it = parts
+                    if it not in self.figures.get(stem, {}) and self._settled(p, e.stat(), now):
+                        self.figures.setdefault(stem, {})[it] = p
+                        ch.figures = True
+                elif p.stem not in self.static_figures and self._settled(p, e.stat(), now):
+                    self.static_figures[p.stem] = p
+                    ch.figures = True
+            elif suffix in TIFF_SUFFIXES and parts:
+                stem, it = parts
+                self.tiffs.setdefault(stem, {})[it] = p
+        if logs:
+            newest = max(logs, key=lambda q: q.stat().st_mtime)
+            if self.log.path != newest:
+                self.log = LogState(path=newest)
+            ch.log = self.log.read_more()
+        ch.new_models.sort()
+        return ch
+
+    def _settled(self, p: Path, st: os.stat_result, now: float) -> bool:
+        """The file has kept its size for ``settle_s`` seconds."""
+        if self.settle_s <= 0:
+            return True
+        seen = self._pending.get(p)
+        key = (st.st_size, st.st_mtime)
+        if now - st.st_mtime >= self.settle_s and (seen is None or seen == key):
+            self._pending.pop(p, None)
+            return True
+        self._pending[p] = key
+        return False
+
+    # ------------------------------------------------------------------ status
+    def planned_iterations(self) -> int | None:
+        """The run's total iterations: from the params file in the folder (or the newest
+        model's params)."""
+        if self.params_path is not None and self._planned_from != self.params_path:
+            self._planned_from = self.params_path
+            self._planned = read_planned_iterations(self.params_path)
+        if self._planned is None and self.models:
+            try:
+                from .model import open_model
+
+                m = open_model(self.models[max(self.models)], arrays=False)
+                self._planned = m.param("niter")
+            except Exception:
+                self._planned = None
+        return self._planned
+
+    def newest_mtime(self) -> float | None:
+        times = [p.stat().st_mtime for p in self.models.values() if p.exists()]
+        if self.log.path is not None and self.log.path.exists():
+            times.append(self.log.path.stat().st_mtime)
+        return max(times) if times else None
+
+    def status(self, now: float | None = None, stale_after: float | None = None) -> RunStatus:
+        """State of the run. Running: the log changed within ``stale_after`` seconds
+        (default ``max(120 s, 10 × s/iter)``: saving and figures take a while)."""
+        now = time.time() if now is None else now
+        saved = self.iterations[-1] if self.iterations else None
+        planned = self.planned_iterations()
+        spi = self.log.seconds_per_iter()
+        it = self.log.last_iteration if self.log.last_iteration is not None else saved
+        loss = self.log.losses[-1] if self.log.losses else None
+        if loss is None and saved is not None:
+            loss = self._model_loss(saved)
+        updated = self.newest_mtime()
+        if self.log.path is None:
+            state, msg = SAVED, ""
+        elif self.log.finished:
+            state, msg = FINISHED, ""
+        elif self.log.error:
+            state = FAILED
+            msg = self.log.error.strip().splitlines()[-1] if self.log.error.strip() else ""
+        else:
+            limit = stale_after if stale_after is not None else max(120.0, 10 * (spi or 0))
+            age = now - self.log.path.stat().st_mtime
+            state = RUNNING if age <= limit else STALLED
+            msg = "" if state == RUNNING else f"no new log line for {age / 60:.0f} min"
+        eta = None
+        if planned and it is not None:
+            if state == FINISHED:
+                eta = 0.0
+            elif spi is not None and state == RUNNING:
+                eta = max(planned - it, 0) * spi
+        return RunStatus(state=state, iteration=it, saved_iteration=saved, planned=planned,
+                         loss=loss, seconds_per_iter=spi, eta_s=eta, message=msg,
+                         updated=updated)
+
+    def _model_loss(self, iteration: int) -> float | None:
+        try:
+            from .model import open_model
+
+            return open_model(self.models[iteration], arrays=False).loss
+        except Exception:
+            return None
+
+
+def read_planned_iterations(params_path: Path) -> int | None:
+    """``NITER`` (v1) or ``recon.niter`` (v2) from a params YAML."""
+    try:
+        text = params_path.read_text(errors="replace")
+    except OSError:
+        return None
+    try:
+        import yaml  # PtyRAD's own dependency; not required by ptydy
+
+        from .model import param
+
+        value = param(yaml.safe_load(text), "niter")
+        return int(value) if value is not None else None
+    except ImportError:
+        pass
+    except Exception:
+        return None
+    m = re.search(r"^\s*(NITER|niter)\s*:\s*(\d+)", text, re.M)
+    return int(m.group(2)) if m else None
+
+
+# ---------------------------------------------------------------------- discovery
+def is_recon_folder(path: str | os.PathLike) -> bool:
+    """A folder with PtyRAD model files or a PtyRAD log."""
+    p = Path(path)
+    if not p.is_dir():
+        return False
+    try:
+        for e in os.scandir(p):
+            if e.is_file():
+                name = e.name
+                if (name.endswith(MODEL_SUFFIXES) and "iter" in name) or \
+                        Path(name).match(LOG_GLOB):
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+@dataclass
+class RunInfo:
+    path: Path
+    state: str
+    iteration: int | None
+    planned: int | None
+    n_saved: int
+    loss: float | None
+    updated: float | None
+
+
+def find_runs(root: str | os.PathLike, max_depth: int = 4) -> list[RunInfo]:
+    """Recon folders under ``root`` (not descending into a run), newest first."""
+    root = Path(root)
+    found: list[RunInfo] = []
+
+    def visit(d: Path, depth: int) -> None:
+        if is_recon_folder(d):
+            rf = ReconFolder(d, settle_s=0)
+            st = rf.status()
+            found.append(RunInfo(d, st.state, st.iteration, st.planned, len(rf.iterations),
+                                 st.loss, st.updated))
+            return
+        if depth >= max_depth:
+            return
+        try:
+            subs = sorted(e.path for e in os.scandir(d) if e.is_dir())
+        except OSError:
+            return
+        for s in subs:
+            visit(Path(s), depth + 1)
+
+    visit(root, 0)
+    found.sort(key=lambda r: -(r.updated or 0))
+    return found
+
+
+def classify(path: str | os.PathLike) -> str | None:
+    """``"model"`` (a PtyRAD model file), ``"run"`` (a recon folder), ``"runs"`` (a folder
+    holding recon folders) or ``None``."""
+    from .model import is_model_file
+
+    p = Path(path)
+    if p.is_file():
+        return "model" if is_model_file(p) else None
+    if is_recon_folder(p):
+        return "run"
+    if p.is_dir() and find_runs(p, max_depth=2):
+        return "runs"
+    return None
