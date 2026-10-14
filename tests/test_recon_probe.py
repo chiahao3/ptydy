@@ -61,3 +61,19 @@ def test_z_range_default_covers_focus_and_thickness():
     lo, hi = pr.default_z_range(modes, DX, LAM, thickness=30.0)
     assert lo < 0 < 30.0 < hi
     assert lo <= pr.find_focus(modes, DX, LAM, np.linspace(-400, 400, 161)) <= hi
+
+
+def test_fourier_phase_reads_as_chi():
+    """PtyRAD plots -arg(psi_k): for psi_k = A exp(-i chi) that is chi (mod 2 pi)."""
+    from ptydy.recon.aberrations import chi_surface, k_grid
+
+    coeffs = {"C10": 20.0, "C12a": 5.0}
+    p = make(**{"c10": 20.0, "C12a": 5.0})[None]
+    ph = pr.view(p, "fourier", "phase", 0)
+    kx, ky = k_grid((N, N), DX)
+    chi = chi_surface(coeffs, kx, ky, LAM)
+    ok = np.isfinite(ph)
+    # equal up to a global phase, modulo 2 pi
+    d = np.angle(np.exp(1j * (ph - chi)))[ok]
+    d0 = np.angle(np.mean(np.exp(1j * d)))
+    assert np.abs(np.angle(np.exp(1j * (d - d0)))).max() < 0.05

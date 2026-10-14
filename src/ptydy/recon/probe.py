@@ -100,7 +100,9 @@ def view(modes: np.ndarray, space: str = "real", quantity: str = "amplitude",
     """One probe image: ``space`` ``"real"`` / ``"fourier"``; ``quantity``
     ``"amplitude"``, ``"intensity"``, ``"phase"``, ``"real"``, ``"imag"`` or
     ``"complex"``; ``mode`` an index, or ``None`` for the incoherent sum (amplitude and
-    intensity only). The Fourier phase is NaN outside the aperture (where it is noise)."""
+    intensity only). The Fourier phase is shown as PtyRAD shows it, ``-arg psi_k`` (so it
+    reads as χ modulo 2π, since ``psi_k = A exp(-1j chi)``), and is NaN outside the aperture
+    (where it is noise)."""
     modes = np.asarray(modes)
     if modes.ndim == 2:
         modes = modes[None]
@@ -122,8 +124,7 @@ def view(modes: np.ndarray, space: str = "real", quantity: str = "amplitude",
     if quantity == "complex":
         return w
     if quantity == "phase":
-        ph = np.angle(w)
         if space == "fourier":
-            ph = np.where(np.abs(w) > k_threshold * np.abs(w).max(), ph, np.nan)
-        return ph
+            return np.where(np.abs(w) > k_threshold * np.abs(w).max(), -np.angle(w), np.nan)
+        return np.angle(w)
     raise ValueError(f"unknown probe quantity {quantity!r}")
