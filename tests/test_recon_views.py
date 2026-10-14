@@ -1,0 +1,80 @@
+"""Object images and position statistics shown by the inspector (no Qt)."""
+
+import numpy as np
+import pytest
+
+from ptydy.recon import views
+from ptydy.recon.model import open_model
+from ptydy.recon.synthetic import write_v1_model, write_v2_model
+
+
+@pytest.fixture
+def model(tmp_path):
+    return open_model(write_v2_model(tmp_path / "m.hdf5", iteration=10))
+
+
+def test_object_stack_crop_and_modes(model):
+    full = views.object_stack(model, "phase", mode=0, fov="full")
+    assert full.shape == model.obj_phase.shape[1:]
+    np.testing.assert_array_equal(full, model.obj_phase[0])
+    crop = views.object_stack(model, "phase", mode=0, fov="scan")
+    y0, y1, x0, x1 = model.scan_bbox()
+    np.testing.assert_array_equal(crop, model.obj_phase[0, :, y0:y1 + 1, x0:x1 + 1])
+    cplx = views.object_stack(model, "complex", mode=None, fov="full")
+    np.testing.assert_allclose(cplx, (model.obj_amp * np.exp(1j * model.obj_phase))[0],
+                               rtol=1e-5)
+
+
+def test_weighted_mode_sum():
+    class M:  # two object modes with occupancies 3:1
+        obj_phase = np.stack([np.ones((2, 4, 4)), 3 * np.ones((2, 4, 4))]).astype(np.float32)
+        obj_amp = np.ones_like(obj_phase)
+        n_omodes = 2
+
+        def load(self):
+            return self
+
+        def occupancies(self):
+            return np.array([0.75, 0.25])
+
+        def scan_bbox(self):
+            return None
+
+    s = views.object_stack(M(), "phase", mode=None, fov="full")
+    np.testing.assert_allclose(s, 1.5)
+
+
+def test_projection_sums_phase_multiplies_amplitude(model):
+    ph = views.object_image(model, "phase", mode=0, depth="sum", fov="full")
+    np.testing.assert_allclose(ph, model.obj_phase[0].sum(0), rtol=1e-5)
+    amp = views.object_image(model, "amplitude", mode=0, depth="sum", fov="full")
+    np.testing.assert_allclose(amp, model.obj_amp[0].prod(0), rtol=1e-5)
+    one = views.object_image(model, "phase", mode=0, depth=1, fov="full")
+    np.testing.assert_array_equal(one, model.obj_phase[0, 1])
+
+
+def test_position_stats_v2_and_v1(tmp_path):
+    m2 = open_model(write_v2_model(tmp_path / "a.hdf5", iteration=10))
+    s = views.position_stats(m2)
+    d = m2.probe_positions() - m2.initial_positions()
+    assert s["reference"] == "initial positions"
+    assert s["rms"] == pytest.approx(np.sqrt((d**2).sum(1).mean()), rel=1e-5)
+    assert s["max"] == pytest.approx(np.hypot(*d.T).max(), rel=1e-5)
+    m1 = open_model(write_v1_model(tmp_path / "b.hdf5", iteration=10))
+    first = open_model(write_v1_model(tmp_path / "c.hdf5", iteration=1))
+    s1 = views.position_stats(m1, first=first)
+    assert s1["reference"] == "iteration 1"
+    assert views.position_stats(m1)["reference"] == "none"
+
+
+def test_saved_iteration_curve(tmp_path):
+    from ptydy.recon.folder import ReconFolder
+    from ptydy.recon.synthetic import write_recon_folder
+
+    run = write_recon_folder(tmp_path / "r", version="v1")
+    rf = ReconFolder(run, settle_s=0)
+    it, loss = views.loss_curve(rf, None)
+    assert it[0] == 1 and len(it) == 20 and loss.shape == it.shape
+    m = open_model(rf.model_path(10))
+    it2, loss2 = views.loss_curve(None, m)
+    assert len(it2) == 10
