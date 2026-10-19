@@ -18,8 +18,16 @@ whole stack instead (one range for every slice; for a complex stack, one magnitu
 range). The wrapped colour maps (offered to panes that list them, e.g. for phases), gray
 or cyclic, draw the value modulo 2π over a fixed 0 – 2π range.
 
+The scaling buttons show the scaling that is drawn: Log and Sqrt clamp negative values,
+so a signed image (a phase, a difference, a CoM image) is drawn linearly and offers
+Linear only, and a wrapped colour map or a complex image draws no scaling at all; the
+choice comes back with the next non-negative image. :meth:`ImagePane.display_state` /
+:meth:`ImagePane.apply_display` let a view keep one display per quantity it shows.
+
 The footer keeps its height when the histogram is hidden (complex images), and the
-cursor readout has a fixed width, so neither makes the pane jump.
+cursor readout has a fixed width, so neither makes the pane jump. A pane can show a
+colour bar beside the image (:meth:`ImagePane.enable_colorbar`) and keep only the
+statistics and the readout in its footer (``set_footer_mode("readout")``).
 
 An image can be *placed*: drawn through an affine map from its pixels to view
 coordinates instead of one view unit per pixel (``set_image(..., transform=M)`` with
@@ -171,6 +179,11 @@ class ImagePane(QtWidgets.QWidget):
         self.placed_label = "scan"
         """Name of the view coordinates in the cursor readout of a placed image."""
         self._setting_levels = False
+        self._signed = False
+        """The real image on screen has negative values (Log / Sqrt do not apply)."""
+        self.value_units = ""
+        """Unit appended to the value in the cursor readout (e.g. "rad")."""
+        self.colorbar: pg.ColorBarItem | None = None
 
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -198,7 +211,10 @@ class ImagePane(QtWidgets.QWidget):
         fl.setContentsMargins(8, 4, 8, 6)
         fl.setSpacing(4)
         fl.addLayout(self._build_stats())
-        fl.addLayout(self._build_controls())
+        self.controls = QtWidgets.QWidget()
+        self.controls.setLayout(self._build_controls())
+        self.controls.layout().setContentsMargins(0, 0, 0, 0)
+        fl.addWidget(self.controls)
         lay.addWidget(self.footer)
         self._sync_controls()
         self.restyle()
@@ -338,6 +354,10 @@ class ImagePane(QtWidgets.QWidget):
         """Show or hide the row of a control added with :meth:`add_control`."""
         self._rows[widget].setVisible(on)
 
+    def control_row_visible(self, widget: QtWidgets.QWidget) -> bool:
+        """Whether the row of ``widget`` is shown (ignoring the footer's own visibility)."""
+        return not self._rows[widget].isHidden()
+
     def control_row_widgets(self) -> list[QtWidgets.QWidget]:
         return list(self._rows.values())
 
@@ -348,6 +368,32 @@ class ImagePane(QtWidgets.QWidget):
 
     def set_controls_visible(self, on: bool) -> None:
         self.footer.setVisible(on)
+
+    def set_footer_mode(self, mode: str) -> None:
+        """``"full"``: statistics, readout and controls; ``"readout"``: the statistics
+        and the cursor readout only (a small pane whose display the caller sets)."""
+        self.controls.setVisible(mode == "full")
+        self.stats_label.setVisible(mode == "full")  # the readout gets the whole row
+
+    def enable_colorbar(self, label: str = "", ticks=None) -> None:
+        """A colour bar right of the image that follows the levels and the colour map;
+        ``ticks``: ``[(value, text), ...]`` instead of the automatic ones."""
+        if self.colorbar is None:
+            self.colorbar = pg.ColorBarItem(values=(0, 1), interactive=False, width=12,
+                                            label=label or None)
+            self.view.addItem(self.colorbar, row=0, col=1)
+        if ticks is not None:
+            self.colorbar.axis.setTicks([list(ticks)])
+        self._update_colorbar()
+
+    def _update_colorbar(self) -> None:
+        if self.colorbar is None:
+            return
+        self.colorbar.setColorMap(colormap(self.cmap))
+        if self.image_item.levels is not None and not np.iscomplexobj(self.raw):
+            lo, hi = (float(v) for v in self.image_item.getLevels())
+            self.colorbar.setLevels((lo, hi))
+        self.colorbar.setVisible(self.raw is not None and not np.iscomplexobj(self.raw))
 
     # ------------------------------------------------------------------ image
     def set_image(self, raw: np.ndarray | None, reset: bool = False,
@@ -374,6 +420,8 @@ class ImagePane(QtWidgets.QWidget):
             self.transform = np.array([[w / cols, 0.0, x], [0.0, h / rows, y]])
         self.valid = (fill_mask(self.raw) if self.ignore_fill and self.raw is not None
                       and self.raw.ndim == 2 else None)
+        self._signed = (self.raw is not None and not np.iscomplexobj(self.raw)
+                        and bool(np.any(self.raw < 0)))
         self.render(reset=reset)
 
     def clear(self) -> None:
@@ -412,10 +460,11 @@ class ImagePane(QtWidgets.QWidget):
         if reset:
             self.fit()
         self.hist.setVisible(not is_complex)
-        self.scale_buttons.setEnabled(not is_complex and self.cmap not in WRAPPED)
         self.cmap_combo.setEnabled(not is_complex)
+        self._sync_controls()
         self._update_stats()
         self._update_scale_bar()
+        self._update_colorbar()
 
     def view_pixel_size(self) -> float:
         """Calibrated length of one view unit (the image's pixel size unless placed)."""
@@ -452,11 +501,18 @@ class ImagePane(QtWidgets.QWidget):
         lut = colormap(self.cmap).getLookupTable(0.0, 1.0, 256, alpha=False) / 255.0
         return lut[np.round(np.nan_to_num(norm) * 255).astype(int)]
 
+    def effective_scaling(self) -> Scaling:
+        """The scaling drawn: the chosen one, or linear for a signed image (Log and Sqrt
+        would clamp its negative values), a wrapped colour map or a complex image."""
+        if self.cmap in WRAPPED or self._signed or np.iscomplexobj(self.raw):
+            return Scaling.LINEAR
+        return self.scaling
+
     def _shown(self, raw: np.ndarray) -> np.ndarray:
         """``raw`` as drawn before the levels: scaled, or modulo 2π (wrapped maps)."""
         if self.cmap in WRAPPED:
             return np.mod(np.asarray(raw, dtype=np.float64), TWO_PI)
-        return scale(raw, self.scaling)
+        return scale(raw, self.effective_scaling())
 
     def _complex_rgb(self, raw: np.ndarray) -> np.ndarray:
         """Hue = phase, brightness = magnitude between the percentiles of this image, or
@@ -477,10 +533,11 @@ class ImagePane(QtWidgets.QWidget):
             # a complex stack only sets the magnitude range of complex images
             # (_complex_rgb); a real image shown meanwhile (e.g. before the caller swaps
             # the image after the stack) takes its own levels
-            key = (self.scaling, self.percentiles)
+            scaling = self.effective_scaling()
+            key = (scaling, self.percentiles)
             if key not in self._stack_levels:
                 self._stack_levels[key] = stack_levels(self.level_stack, *self.percentiles,
-                                                       scaling=self.scaling)
+                                                       scaling=scaling)
             return self._stack_levels[key]
         return percentile_levels(shown if self.valid is None else shown[self.valid],
                                  *self.percentiles)
@@ -522,6 +579,7 @@ class ImagePane(QtWidgets.QWidget):
         self.cmap = name
         self.hist.item.gradient.setColorMap(colormap(name))
         self._sync_controls()
+        self._update_colorbar()
         if wraps and self.raw is not None:  # other values drawn: new levels too
             self.render(reset=False)
             self.autoscale_once()
@@ -547,6 +605,34 @@ class ImagePane(QtWidgets.QWidget):
             self.image_item.setLevels((float(low), float(high)))
         finally:
             self._setting_levels = False
+        self._update_colorbar()
+
+    def display_state(self) -> dict:
+        """Scaling, colour map, Auto, percentiles and (Auto off) the levels, for
+        :meth:`apply_display`."""
+        state = {"scaling": self.scaling, "cmap": self.cmap, "autoscale": self.autoscale,
+                 "percentiles": self.percentiles}
+        if not self.autoscale and self.image_item.levels is not None:
+            state["levels"] = tuple(float(v) for v in self.image_item.getLevels())
+        return state
+
+    def apply_display(self, state: dict) -> None:
+        """Take a :meth:`display_state` (keys may be missing) for the next image; the
+        image on screen is not redrawn (the caller sets the next one)."""
+        self.scaling = state.get("scaling", self.scaling)
+        self.cmap = state.get("cmap", self.cmap)
+        self.hist.item.gradient.setColorMap(colormap(self.cmap))
+        self.percentiles = tuple(state.get("percentiles", self.percentiles))
+        self.autoscale = bool(state.get("autoscale", True))
+        if not self.autoscale and "levels" in state:
+            self._setting_levels = True
+            try:
+                self.image_item.setLevels(state["levels"])
+            finally:
+                self._setting_levels = False
+        elif not self.autoscale:
+            self.autoscale = True  # no levels to hold
+        self._sync_controls()
 
     def autoscale_once(self) -> None:
         if self.raw is None:
@@ -559,14 +645,24 @@ class ImagePane(QtWidgets.QWidget):
             self.image_item.setLevels(self._levels(self._shown(self.raw)))
         finally:
             self._setting_levels = False
+        self._update_colorbar()
 
     def _levels_edited(self, *_):
         if not self._setting_levels:
             self.autoscale = False
             self._sync_controls()
+            self._update_colorbar()
 
     def _sync_controls(self) -> None:
-        self.scale_buttons.set_current(self.scaling)
+        drawn = self.effective_scaling()
+        self.scale_buttons.set_current(drawn)
+        self.scale_buttons.setEnabled(not np.iscomplexobj(self.raw) and self.cmap not in WRAPPED)
+        for mode in (Scaling.LOG, Scaling.SQRT):
+            self.scale_buttons.set_item_enabled(mode, not self._signed)
+        self.scale_buttons.setToolTip(
+            "Intensity scaling (display only)" + (
+                "; the image has negative values, which Log and Sqrt would clamp: drawn "
+                "linearly" if self._signed else ""))
         self.cmap_combo.blockSignals(True)
         self.cmap_combo.setCurrentIndex(self.cmap_combo.findData(self.cmap))
         self.cmap_combo.blockSignals(False)
@@ -591,13 +687,20 @@ class ImagePane(QtWidgets.QWidget):
             self.readout.setText("")
             return
         p = self.vb.mapSceneToView(pos)
-        rows, cols = self.raw.shape[:2]
         row, col = (int(np.floor(v)) for v in self.view_to_pixel(p.x(), p.y()))
+        self.show_value_at(row, col, p)
+
+    def show_value_at(self, row: int, col: int, p=None) -> None:
+        """The readout for image pixel ``(row, col)`` (``p``: the view point of a placed
+        image)."""
+        rows, cols = self.raw.shape[:2]
         if 0 <= row < rows and 0 <= col < cols:
             v = self.raw[row, col]
             text = (f"{abs(v):.4g}∠{np.degrees(np.angle(v)):.0f}°" if np.iscomplexobj(v)
                     else f"{float(v):.5g}")
-            if self.transform is None:
+            if self.value_units:
+                text += f" {self.value_units}"
+            if self.transform is None or p is None:
                 self.readout.setText(f"[y, x] = [{row}, {col}]   {text}")
             else:  # a placed image: where the cursor is on the view's grid (e.g. the scan)
                 self.readout.setText(f"{self.placed_label} [y, x] = "

@@ -538,6 +538,60 @@ def test_cyclic_colormap_wraps_phase(pane):
     assert pane.image_item.image.min() < 0 and pane.scale_buttons.isEnabled()
 
 
+def test_scaling_buttons_show_the_scaling_drawn(pane):
+    """Log / Sqrt clamp negative values: a signed image is drawn linearly and the buttons
+    say so; a wrapped colour map or a complex image draws no scaling either. The choice
+    comes back with a non-negative image."""
+    from ptydy.core.imaging import Scaling
+    from ptydy.gui.widgets.image_pane import CYCLIC
+
+    rng = np.random.default_rng(1)
+    pane.set_image(rng.random((16, 16)), reset=True)
+    pane.set_scaling(Scaling.SQRT)
+    assert pane.effective_scaling() is Scaling.SQRT
+    signed = rng.random((16, 16)) - 0.5
+    pane.set_image(signed)
+    assert pane.effective_scaling() is Scaling.LINEAR
+    assert pane.scale_buttons.current() is Scaling.LINEAR
+    assert not pane.scale_buttons.buttons[Scaling.SQRT].isEnabled()
+    np.testing.assert_allclose(pane.image_item.image, signed)  # drawn linearly
+    pane.set_colormap(CYCLIC)
+    assert pane.scale_buttons.current() is Scaling.LINEAR
+    pane.set_colormap("gray")
+    pane.set_image(rng.random((16, 16)))
+    assert pane.scaling is Scaling.SQRT and pane.scale_buttons.current() is Scaling.SQRT
+    assert pane.scale_buttons.buttons[Scaling.SQRT].isEnabled()
+
+
+def test_display_state_round_trip(pane):
+    from ptydy.core.imaging import Scaling
+
+    pane.set_image(np.arange(64.0).reshape(8, 8), reset=True)
+    pane.set_scaling(Scaling.LOG)
+    pane.set_colormap("inferno")
+    pane.set_fixed_levels(1.0, 1.5)
+    state = pane.display_state()
+    pane.apply_display({"scaling": Scaling.LINEAR, "cmap": "gray", "autoscale": True})
+    assert pane.scaling is Scaling.LINEAR and pane.cmap == "gray" and pane.autoscale
+    pane.apply_display(state)
+    pane.set_image(np.arange(64.0).reshape(8, 8))
+    assert pane.scaling is Scaling.LOG and pane.cmap == "inferno" and not pane.autoscale
+    assert pane.image_item.getLevels() == pytest.approx((1.0, 1.5))
+
+
+def test_colorbar_and_readout_only_footer(pane):
+    pane.set_footer_mode("readout")
+    pane.enable_colorbar("rad", ticks=[(-1.0, "-1"), (0.0, "0"), (1.0, "1")])
+    pane.set_image(np.linspace(-1, 1, 64).reshape(8, 8), reset=True)
+    pane.set_fixed_levels(-1.0, 1.0)
+    assert pane.colorbar.levels() == pytest.approx((-1.0, 1.0))
+    assert pane.footer.isVisible() and pane.readout.isVisible()
+    assert not pane.hist.isVisible() and not pane.auto_button.isVisible()
+    pane.value_units = "rad"
+    pane.show_value_at(2, 3)
+    assert pane.readout.text().endswith("rad") and "[2, 3]" in pane.readout.text()
+
+
 def test_level_stack_gives_one_range_for_all_slices(pane):
     stack = np.stack([np.full((16, 16), 10.0 * i) + np.arange(256).reshape(16, 16) / 256
                       for i in range(5)])
