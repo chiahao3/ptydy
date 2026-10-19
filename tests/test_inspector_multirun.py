@@ -270,3 +270,12 @@ def test_run_caption_and_state_icon(ins, two, qtbot):
     for state in ("running", "finished", "failed", None):
         assert not state_icon(state).isNull()
     assert ins.open_menu.actions()  # for a switcher's "+"
+
+
+def test_label_segments(tmp_path):
+    runs = OpenRuns()
+    a = runs.add(OpenRun(tmp_path / "full_N4096_p4_1obj"))
+    assert runs.label_segments(a) == [("full_N4096_p4_1obj", False)]
+    runs.add(OpenRun(tmp_path / "full_N4096_p6_1obj"))
+    assert runs.label_segments(a) == [("full_N4096_", False), ("p4", True), ("_1obj", False)]
+    assert "".join(t for t, _ in runs.label_segments(a)) == a.label

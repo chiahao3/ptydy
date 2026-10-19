@@ -110,19 +110,37 @@ class OpenRuns:
             r.label = "/".join(r.path.parts[-depth[r]:])
         return [r.label for r in self.items]
 
+    def _common_tokens(self) -> set[str]:
+        if len(self.items) < 2:
+            return set()
+        return set.intersection(*({t for t in re.split(r"[_/]", r.label) if t}
+                                  for r in self.items))
+
     def short_labels(self) -> dict[OpenRun, str]:
         """What tells each run apart: its label without the ``_`` / ``/`` separated
         tokens all open runs share (PtyRAD names its folders after the settings, so runs
         of one study differ in a token or two). The whole label when one run is open,
         or when nothing is left."""
-        tokens = {r: [t for t in re.split(r"[_/]", r.label) if t] for r in self.items}
-        if len(self.items) < 2:
-            return {r: r.label for r in self.items}
-        common = set.intersection(*(set(t) for t in tokens.values()))
+        common = self._common_tokens()
         out = {}
         for r in self.items:
-            rest = [t for t in tokens[r] if t not in common]
+            rest = [t for t in re.split(r"[_/]", r.label) if t and t not in common]
             out[r] = "_".join(rest) if rest else r.label
+        return out
+
+    def label_segments(self, run: OpenRun) -> list[tuple[str, bool]]:
+        """``run.label`` cut into ``(text, differs)`` pieces, separators kept, ``differs``
+        True for the tokens not all open runs share (to highlight them)."""
+        common = self._common_tokens()
+        if not common:
+            return [(run.label, False)]
+        out: list[tuple[str, bool]] = []
+        for piece in re.split(r"([_/])", run.label):
+            differs = bool(piece) and piece not in "_/" and piece not in common
+            if out and out[-1][1] == differs:
+                out[-1] = (out[-1][0] + piece, differs)
+            elif piece:
+                out.append((piece, differs))
         return out
 
 
