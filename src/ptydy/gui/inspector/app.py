@@ -212,7 +212,12 @@ class ResultInspector(PipelineApp):
         ml = QtWidgets.QVBoxLayout(self.main)
         ml.setContentsMargins(0, 0, 0, 0)
         ml.setSpacing(0)
+        from .switcher import RunSwitcher
+
+        self.switcher = RunSwitcher(self)
+        ml.addWidget(self.switcher)
         self.header = RunHeader()
+        self.header.set_compact()
         ml.addWidget(self.header)
         self.split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
         self.runs = RunsPanel()
@@ -760,6 +765,7 @@ class ResultInspector(PipelineApp):
     def restyle(self) -> None:
         if self.main is not None:
             self.timeline.restyle()
+            self.switcher.restyle()
         for v in self.views.values():
             r = getattr(v, "restyle", None)
             if r is not None:

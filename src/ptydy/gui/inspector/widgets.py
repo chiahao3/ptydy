@@ -90,6 +90,7 @@ class RunHeader(QtWidgets.QWidget):
         top.addWidget(self.format_chip)
         top.addWidget(self.state_chip)
         top.addWidget(self.title, 1)
+        self._top = top
         names.addLayout(top)
         self.path = label("", "paneInfo")
         self.path.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -109,6 +110,13 @@ class RunHeader(QtWidgets.QWidget):
         self.updated = Kpi("Updated")
         for k in (self.iteration, self.loss, self.speed, self.eta, self.updated):
             lay.addWidget(k)
+
+    def set_compact(self) -> None:
+        """One line: the chips and the path (a tab above has the name)."""
+        self.title.hide()
+        self._top.removeWidget(self.title)
+        self._top.addWidget(self.path, 1)
+        self.layout().setContentsMargins(12, 4, 12, 4)
 
     def set_run(self, title: str, path: str, fmt: str) -> None:
         self.title.setText(title)

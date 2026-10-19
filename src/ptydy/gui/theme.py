@@ -464,6 +464,18 @@ QWidget#runHeader, QWidget#timeline {{ background: {chrome}; }}
 QWidget#runHeader {{ border-bottom: 1px solid {t.border}; }}
 QWidget#timeline {{ border-top: 1px solid {t.border}; }}
 QLabel#runTitle {{ font-size: 12pt; font-weight: 600; }}
+QWidget#runTabStrip {{ background: {t.window}; border-bottom: 1px solid {t.border}; }}
+QTabBar#runTabs::tab {{ background: transparent; color: {t.muted}; margin: 4px 1px 0 0;
+    padding: 5px 6px 5px 10px; border: 1px solid transparent; border-bottom: none;
+    border-top-left-radius: {r}px; border-top-right-radius: {r}px; min-width: 40px; }}
+QTabBar#runTabs::tab:selected {{ background: {chrome}; color: {t.text}; font-weight: 600;
+    border-color: {t.border}; border-top: 2px solid {t.accent}; }}
+QTabBar#runTabs::tab:hover:!selected {{ color: {t.text}; background: {t.hover}; }}
+QTabBar#runTabs::close-button {{ image: url({ico['close']}); subcontrol-position: right;
+    margin-left: 4px; }}
+QTabBar#runTabs::close-button:hover {{ background: {t.hover}; border-radius: 3px; }}
+QToolButton#runTabAdd {{ padding: 3px; border-radius: {r}px; margin-top: 3px; }}
+QToolButton#runTabAdd::menu-indicator {{ image: none; width: 0; }}
 QLabel#kpiLabel {{ color: {t.muted}; font-size: 7.5pt; letter-spacing: 0.5px; }}
 QLabel#kpiValue {{ font-size: 11pt; font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
 QLabel#formatChip, QLabel#statusChip {{ border: 1px solid {t.border}; border-radius: 9px;
