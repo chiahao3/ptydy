@@ -10,6 +10,7 @@ arrays (:attr:`OpenRun.first` is dropped when switching away).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -108,6 +109,21 @@ class OpenRuns:
         for r in self.items:
             r.label = "/".join(r.path.parts[-depth[r]:])
         return [r.label for r in self.items]
+
+    def short_labels(self) -> dict[OpenRun, str]:
+        """What tells each run apart: its label without the ``_`` / ``/`` separated
+        tokens all open runs share (PtyRAD names its folders after the settings, so runs
+        of one study differ in a token or two). The whole label when one run is open,
+        or when nothing is left."""
+        tokens = {r: [t for t in re.split(r"[_/]", r.label) if t] for r in self.items}
+        if len(self.items) < 2:
+            return {r: r.label for r in self.items}
+        common = set.intersection(*(set(t) for t in tokens.values()))
+        out = {}
+        for r in self.items:
+            rest = [t for t in tokens[r] if t not in common]
+            out[r] = "_".join(rest) if rest else r.label
+        return out
 
 
 def carry_iteration(new: list[int], old: list[int], old_wanted: int | None) -> int | None:

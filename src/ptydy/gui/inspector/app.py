@@ -254,6 +254,11 @@ class ResultInspector(PipelineApp):
         self.recent_menu = QtWidgets.QMenu(self)
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         g.add_button("Recent", menu=self.recent_menu, tip="Recently opened runs")
+        self.open_menu = QtWidgets.QMenu(self)
+        """Open… entries for a switcher's "+" button."""
+        self.open_menu.addAction("Model file…", lambda: self.open_model_dialog())
+        self.open_menu.addAction("Folder…", lambda: self.open_folder_dialog())
+        self.open_menu.addMenu(self.recent_menu).setText("Recent")
         g = self.ribbon.add_group("run", "Run")
         self.refresh_button = g.add_button("Refresh", self.refresh,
                                            tip="Look for new models, figures and log lines (F5)")

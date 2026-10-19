@@ -11,6 +11,43 @@ from ...recon import probe as pr
 from .. import theme
 from .common import fmt_ago, fmt_duration, gray_qimage, label
 
+STATE_COLORS = {fo.RUNNING: "#2fbf71", fo.STALLED: "#e0a030", fo.FAILED: "#e5534b"}
+"""As the state chips (theme.py); other states are drawn in the theme's muted colour."""
+
+
+def state_icon(state: str | None, size: int = 10) -> QtGui.QIcon:
+    """A dot in the colour of a run's state (hollow when it is not running)."""
+    color = QtGui.QColor(STATE_COLORS.get(state, theme.current().muted))
+    dpr = 2
+    pm = QtGui.QPixmap(size * dpr, size * dpr)
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(QtCore.Qt.GlobalColor.transparent)
+    p = QtGui.QPainter(pm)
+    p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    r = QtCore.QRectF(1.5, 1.5, size - 3, size - 3)
+    if state in (fo.RUNNING, fo.FAILED, fo.STALLED):
+        p.setPen(QtCore.Qt.PenStyle.NoPen)
+        p.setBrush(color)
+    else:
+        p.setPen(QtGui.QPen(color, 1.4))
+        p.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+    p.drawEllipse(r)
+    p.end()
+    return QtGui.QIcon(pm)
+
+
+def run_caption(run) -> str:
+    """``v2 · Finished · iter 200/200`` for an :class:`~.session.OpenRun`."""
+    st = run.status
+    parts = [run.format_label.replace("PtyRAD ", "")] if run.format_label else []
+    if st is not None:
+        parts.append(st.label)
+        if st.iteration is not None:
+            parts.append(f"iter {st.iteration}" + (f"/{st.planned}" if st.planned else ""))
+    elif run.wanted is not None and run.folder is None:
+        parts.append("model file")
+    return " · ".join(parts)
+
 
 class Kpi(QtWidgets.QWidget):
     """A small caption over a value."""

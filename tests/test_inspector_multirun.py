@@ -249,3 +249,24 @@ def test_overview_and_positions_keep_their_zoom(ins, two, qtbot):
     ins.show_tab("overview")
     settle(qtbot, ins)
     assert [v for axis in vb.viewRange() for v in axis] == pytest.approx(zoom)
+
+
+def test_short_labels(tmp_path):
+    runs = OpenRuns()
+    a = runs.add(OpenRun(tmp_path / "px" / "v1" / "full_N4096_dp256_p4_1obj_21slice_dz10"))
+    assert runs.short_labels()[a] == "full_N4096_dp256_p4_1obj_21slice_dz10"  # alone: whole
+    b = runs.add(OpenRun(tmp_path / "px" / "v2" / "full_N4096_dp256_p4_1obj_21slice_dz10"))
+    c = runs.add(OpenRun(tmp_path / "ab" / "full_N4096_dp256_p4_ab3krim_1obj_21slice_dz10"))
+    short = runs.short_labels()
+    assert (short[a], short[b], short[c]) == ("v1", "v2", "ab3krim")
+
+
+def test_run_caption_and_state_icon(ins, two, qtbot):
+    from ptydy.gui.inspector.widgets import run_caption, state_icon
+
+    ins.open_path(two[0])
+    settle(qtbot, ins)
+    assert run_caption(ins.current) == "v2 · Finished · iter 20/20"
+    for state in ("running", "finished", "failed", None):
+        assert not state_icon(state).isNull()
+    assert ins.open_menu.actions()  # for a switcher's "+"
