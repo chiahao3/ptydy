@@ -175,8 +175,9 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    re-opens to the same state, and a notebook can read it.
 2. **P1 CI.** `tests.yml` was added on 2026-10-19 (ubuntu-24.04, `.[test,zarr]`, offscreen,
    ruff + pytest). It runs on pushes to main / dev, on PRs, and before every PyPI upload.
-   Locally it gives 183 passed, 11 skipped. *Done when* its first GitHub run is green
-   (it has not run yet; see RELEASING.md).
+   First GitHub run green on 2026-10-19: 174 passed, 23 skipped (optional dependencies and
+   lab-only data), 2 min 15 s. **Done.** Next: Python 3.10 in a matrix, a torch job for the
+   fast-acbf tests if the minutes allow.
 3. **P1 Probe / aberration export for PtyRAD.** Write fast-acbf's detector-frame
    coefficients, flags (as `meas_flipT`), rotation and calibration into the project file
    (see #1), not a probe array (§7). Decide whether the dashboard should always show the

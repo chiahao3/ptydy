@@ -85,4 +85,4 @@ Done on 2026-10-19, after the v0.2.0 run warned about Node 20:
 - **Tests before publishing**: the publish job `needs: [check, tests]`.
 - **Runner image**: the build and publish jobs stay on `ubuntu-latest` (now Ubuntu 26), which is fine for a pure-Python build; the test job is pinned to `ubuntu-24.04` (see above).
 
-Still open: the first `tests.yml` run on GitHub. The workflow passes `actionlint`, and the same steps pass in a clean local environment, but it has not run on a GitHub runner yet. Push `dev` (or run it by hand) before the next release, so a problem with the runner's Qt libraries does not hold up an upload.
+The first `tests.yml` run on GitHub (push to `dev`, 2026-10-19, run 39334759008) passed in 2 min 15 s: ruff clean, 174 passed, 23 skipped. Every skip is expected: torch / fast-acbf or PtyRAD not installed, or real data that is only on the lab machine.
