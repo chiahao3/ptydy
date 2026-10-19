@@ -193,6 +193,125 @@ def test_probe_tab_spaces_modes_and_propagation(ins, run, qtbot):
     assert pv.focus_z == pytest.approx(-50.0, abs=0.6 * abs(pv.prop_z[1] - pv.prop_z[0]) + 3)
 
 
+def test_object_slice_slider(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    m = ins.model
+    nz = m.n_slices
+    pane_slider, ortho_slider = ov.slice_sliders
+    assert not ov.pane.control_row_visible(pane_slider)  # depth sum: no slice
+    ov.set_depth("slice")
+    assert ov.pane.control_row_visible(pane_slider)
+    assert pane_slider.slider.maximum() == nz - 1
+    pane_slider.slider.setValue(nz - 1)
+    assert ov.slice == nz - 1
+    y0, y1, x0, x1 = m.scan_bbox()
+    np.testing.assert_allclose(ov.pane.raw, m.obj_phase[0, nz - 1, y0:y1 + 1, x0:x1 + 1],
+                               rtol=1e-6)
+    assert "Å" in pane_slider.label.text()  # where the slice is in z
+    ov.set_depth("ortho")
+    assert ov.ortho.control_row_visible(ortho_slider)
+    assert ortho_slider.slider.value() == nz - 1
+    ortho_slider.slider.setValue(1)
+    assert ov.ortho.z == 1
+    ov.ortho.z_changed.emit(0)  # a dragged handle moves the slider
+    ov.ortho.z = 0
+    assert ortho_slider.slider.value() == 0 and pane_slider.slider.value() == 0
+
+
+def test_probe_propagation_slider_and_markers(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("probe")
+    pv = ins.views["probe"]
+    pv.set_depth("propagate")
+    settle(qtbot, ins)
+    z = pv.prop_z
+    s = pv.z_slider
+    assert s.slider.maximum() == len(z) - 1
+    assert s.slider.value() == int(np.argmin(abs(z - pv.focus_z)))  # opens at the focus
+    s.slider.setValue(3)
+    assert pv.ortho.z == 3 and f"{z[3]:.4g}" in s.label.text()
+    labels = {line.label.format for line in pv.z_lines if getattr(line, "label", None)}
+    assert {"entrance", "exit", "focus"} <= labels
+    assert "entrance" in pv.marker_legend.text()
+    assert any(line.isVisible() for line in pv.z_lines)
+    pv.markers.setChecked(False)
+    assert not any(line.isVisible() for line in pv.z_lines)
+    assert not any(r.isVisible() for r in pv.sample_regions)
+    pv.markers.setChecked(True)
+    assert any(r.isVisible() for r in pv.sample_regions)
+
+
+def test_probe_display_follows_the_quantity(ins, run, qtbot):
+    from ptydy.core.imaging import Scaling
+    from ptydy.gui.widgets.image_pane import CYCLIC, GRAY_2PI
+
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("probe")
+    pv = ins.views["probe"]
+    pane = pv.pane
+    pane.set_scaling(Scaling.SQRT)
+    pane.set_fixed_levels(0.0, 0.1)  # the user's amplitude range
+    pv.set_quantity("phase")
+    assert pane.cmap == CYCLIC and pane.autoscale  # the phase's own display
+    assert pane.scale_buttons.current() is Scaling.LINEAR
+    assert pane.effective_scaling() is Scaling.LINEAR
+    pv.set_space("fourier")
+    assert pane.cmap == GRAY_2PI
+    pv.set_space("real")
+    pv.set_quantity("amplitude")
+    assert pane.scaling is Scaling.SQRT and not pane.autoscale  # what the user had
+    assert pane.image_item.getLevels() == pytest.approx((0.0, 0.1))
+    pv.set_quantity("intensity")
+    assert pane.scaling is Scaling.LINEAR and pane.autoscale  # intensity's default
+
+
+def test_object_display_follows_the_quantity(ins, run, qtbot):
+    from ptydy.core.imaging import Scaling
+
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_quantity("amplitude")
+    ov.pane.set_scaling(Scaling.LOG)
+    ov.set_quantity("phase")
+    assert ov.pane.scaling is Scaling.LINEAR
+    ov.set_quantity("amplitude")
+    assert ov.pane.scaling is Scaling.LOG
+
+
+def test_aberration_maps_saved_probe_chi_and_residual(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    panel = ins.views["probe"].aberrations
+    fit = panel.result
+    crop = panel.crop
+    # the saved probe's phase is always shown
+    np.testing.assert_allclose(panel.probe_pane.raw, fit.measured[crop], equal_nan=True)
+    assert panel.probe_pane.colorbar is not None and panel.probe_pane.footer.isVisible()
+    assert panel.fit_pane.colorbar is not None
+    panel.set_map("chi")
+    chi = np.where(fit.support, fit.chi, np.nan)[crop]
+    np.testing.assert_allclose(panel.fit_pane.raw, chi, equal_nan=True)
+    assert panel.fit_pane.colorbar.levels() == pytest.approx((0, 2 * np.pi))
+    panel.set_map("residual")
+    np.testing.assert_allclose(panel.fit_pane.raw, fit.residual[crop], equal_nan=True)
+    lo, hi = panel.fit_pane.colorbar.levels()
+    assert lo == pytest.approx(-hi) and hi == pytest.approx(np.pi / 4)  # fixed, symmetric
+    panel.set_residual_range(np.pi)
+    assert panel.fit_pane.colorbar.levels() == pytest.approx((-np.pi, np.pi))
+    assert panel.fit_pane.value_units == "rad"
+    text = panel.verdict.text()
+    assert "Maréchal" in text and f"{fit.phase_rms:.3f}" in text
+
+
 def test_aberration_fit_from_the_ribbon(ins, run, qtbot):
     ins.open_path(run)
     settle(qtbot, ins)

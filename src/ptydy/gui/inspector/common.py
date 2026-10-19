@@ -36,6 +36,29 @@ class Context:
     """Callable that reads the previous model (the view is updated when it arrives)."""
 
 
+class DisplayMemory:
+    """One display (scaling, colour map, Auto, levels) per kind of image a pane shows,
+    e.g. per (space, quantity): switching from a square-rooted amplitude to a phase
+    takes the phase's own display (its defaults the first time), and switching back
+    restores the amplitude's. ``defaults(key)`` gives a :meth:`ImagePane.display_state`."""
+
+    def __init__(self, pane, defaults):
+        self.pane = pane
+        self.defaults = defaults
+        self.key = None
+        self.saved: dict = {}
+
+    def use(self, key) -> bool:
+        """Give the pane the display of ``key``; True if it changed."""
+        if key == self.key:
+            return False
+        if self.key is not None:
+            self.saved[self.key] = self.pane.display_state()
+        self.pane.apply_display(self.saved.get(key) or self.defaults(key))
+        self.key = key
+        return True
+
+
 class View(QtWidgets.QWidget):
     """A tab of the inspector. ``show_model`` is called when the model changes and the
     tab is on screen (or when it comes on screen with a newer model)."""

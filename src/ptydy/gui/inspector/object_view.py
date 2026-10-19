@@ -2,9 +2,11 @@
 sum or one slice, an orthogonal view of the slices, the scanned area or the whole canvas,
 and the image's FFT.
 
-The controls sit in the pane's footer (as in the data viewer). The ortho view shows the
-same stack as three sections (xy slice, xz below, yz beside) with draggable handles; its
-levels are taken over the whole stack.
+The controls sit in the pane's footer (as in the data viewer). *Slice* and *Ortho* add a
+slice slider (as the fast-acbf dashboard) with the slice's depth. The ortho view shows
+the same stack as three sections (xy slice, xz below, yz beside) with draggable handles;
+its levels are taken over the whole stack. Each kind of image (phase, amplitude, their
+FFT or change) keeps its own display settings.
 """
 
 from __future__ import annotations
@@ -12,12 +14,20 @@ from __future__ import annotations
 import numpy as np
 from PySide6 import QtWidgets
 
-from ...core.imaging import image_fft
+from ...core.imaging import Scaling, image_fft
 from ...recon import views
 from ...recon.model import ReconModel
 from ..widgets.image_pane import ImagePane, Segmented
 from ..widgets.ortho import OrthoView
-from .common import PHASE_COLORMAPS, UNITS, Context, View, hbox
+from ..widgets.slice_slider import SliceSlider
+from .common import PHASE_COLORMAPS, UNITS, Context, DisplayMemory, View, hbox
+
+
+def _display_defaults(key) -> dict:
+    """Every object image starts linear, gray, Auto at 0.5 – 99.5 % (a phase or a
+    difference is signed: Log / Sqrt would clamp it)."""
+    return {"scaling": Scaling.LINEAR, "cmap": "gray", "autoscale": True,
+            "percentiles": (0.5, 99.5)}
 
 
 class ObjectView(View):
@@ -52,7 +62,7 @@ class ObjectView(View):
 
         self.panes = (self.pane, self.ortho)
         self.quantity_buttons, self.mode_buttons, self.depth_buttons = [], [], []
-        self.fov_buttons, self.fft_buttons, self.slice_spins = [], [], []
+        self.fov_buttons, self.fft_buttons, self.slice_sliders = [], [], []
         self.change_buttons = []
         for p in self.panes:
             q = Segmented([("Phase", "phase"), ("Amplitude", "amplitude"), ("Complex", "complex")],
@@ -69,13 +79,12 @@ class ObjectView(View):
                                        "(what the beam sees)",
                                 "ortho": "xy slice with xz / yz sections"})
             d.picked.connect(self.set_depth)
-            spin = QtWidgets.QSpinBox()
-            spin.setPrefix("slice ")
-            spin.setToolTip("Slice (0 = beam entrance)")
-            spin.valueChanged.connect(self.set_slice)
-            p.add_control(hbox(d, spin), "Depth")
+            p.add_control(d, "Depth")
             self.depth_buttons.append(d)
-            self.slice_spins.append(spin)
+            sl = SliceSlider("Slice (0 = beam entrance)")
+            sl.moved.connect(self.set_slice)
+            p.add_control(sl, "Slice")
+            self.slice_sliders.append(sl)
             f = Segmented([("Scanned area", "scan"), ("Full object", "full")],
                           tips={"scan": "The probe-centre bounding box (PtyRAD's *_crop "
                                         "outputs)"})
@@ -94,6 +103,8 @@ class ObjectView(View):
         self.ortho.set_control_visible(self.fft_buttons[1].parentWidget(), False)
         self._last_key = None
         self._before = None
+        self.displays = (DisplayMemory(self.pane, _display_defaults),
+                         DisplayMemory(self.ortho, _display_defaults))
         self._sync()
 
     # ------------------------------------------------------------------ controls
@@ -117,6 +128,10 @@ class ObjectView(View):
         self.slice = int(z)
         if self.depth == "sum":
             self.depth = "slice"
+        if self.depth == "ortho" and self.ortho.stack is not None:
+            self.ortho.set_z(self.slice)  # same stack: no new sections to compute
+            self._sync()
+            return
         self._render()
 
     def set_fov(self, f: str) -> None:
@@ -143,17 +158,24 @@ class ObjectView(View):
             self.depth_buttons[i].set_current(self.depth)
             self.depth_buttons[i].set_item_enabled("ortho", nz > 1)
             self.depth_buttons[i].set_item_enabled("slice", nz > 1)
-            spin = self.slice_spins[i]
-            spin.blockSignals(True)
-            spin.setRange(0, max(nz - 1, 0))
-            spin.setValue(min(self.slice, max(nz - 1, 0)))
-            spin.setEnabled(nz > 1 and self.depth != "sum")
-            spin.blockSignals(False)
+            sl = self.slice_sliders[i]
+            sl.set_count(nz)
+            z = min(self.slice, max(nz - 1, 0))
+            sl.set_value(z)
+            sl.label.setText(self._slice_note(z, nz))
+            p.set_control_visible(sl, nz > 1 and self.depth != "sum")
             self.fov_buttons[i].set_current(self.fov)
             self.fft_buttons[i].set_current(self.fft)
             self.change_buttons[i].set_current(self.change)
             p.set_control_visible(self.mode_buttons[i], nm > 1)
         self.stack.setCurrentWidget(self.ortho if self.depth == "ortho" else self.pane)
+
+    def _slice_note(self, z: int, nz: int) -> str:
+        dz = self.model.slice_thickness if self.model is not None else None
+        where = f"slice {z} of {nz}"
+        if dz:
+            where += f" · z = {z * dz:.4g} – {(z + 1) * dz:.4g} Å from the entrance"
+        return where
 
     def _rebuild_modes(self) -> None:
         nm = self.model.n_omodes if self.model is not None else 1
@@ -194,6 +216,8 @@ class ObjectView(View):
         self._last_key = key
         dx = m.dx or 1.0
         units = UNITS if m.dx else "pixels"
+        self.displays[self.depth == "ortho"].use(
+            (self.quantity, self.fft and self.depth != "ortho", self.change))
         q = {"phase": "phase", "amplitude": "amplitude", "complex": "complex"}[self.quantity]
         stack = views.object_stack(m, q, self.mode, self.fov)
         what = {"phase": "phase (rad)", "amplitude": "amplitude",
