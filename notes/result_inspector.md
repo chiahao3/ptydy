@@ -199,3 +199,89 @@ stack is not rebuilt), probe z slider step (81 planes) 10.5 ms, χ / residual to
   sum (or each mode) more useful for mixed-state probes?
 - **v1 initial positions:** v1 saves none; the first saved model is the reference. Rebuild
   them from the params (scan step, rotation, random displacement seed) instead?
+
+## Several runs open (session 8, 2026-10-19)
+
+Branch `feat/inspector-multirun` (from `dev`): the core, no switcher. Three switcher
+designs branch from it, one each, for the user to try and pick:
+`feat/inspector-multirun-dropdown` (the run header's title is a drop-down of the open
+runs), `feat/inspector-multirun-tabs` (a tab per run under the ribbon) and
+`feat/inspector-multirun-explorer` (a collapsible Files panel as in Velox, View ▸ Files).
+
+Code: `gui/inspector/session.py` (`OpenRun`, `OpenRuns`, `carry_iteration`); the app's
+`folder` / `first` / `wanted` / `status` are now the current run's (properties), with
+`open_runs`, `current`, `switch_to`, `cycle_run`, `close_run(run)`, `close_all` and the
+`runs_changed` signal for a switcher. `tools/bench_multirun.py` (switch timings),
+`tools/multirun_shots.py` (screenshots per branch).
+
+Decisions:
+
+1. **Settings live in the views, so a switch does not clear them.** A switch to a run
+   whose model is cached redraws every view from the cache without `clear()`; the views
+   reset their zoom only when the image size changes (object / probe already did;
+   overview, positions and figures now keep their size key over `clear()`). A model not
+   read yet clears the views while it is read (no stale image under the new run's name).
+   Manual levels (Auto off) carry over too: the same contrast on both runs, which is
+   what a comparison wants; Auto recomputes per image.
+2. **The iteration carries over** (`carry_iteration`): the latest stays the latest
+   (comparing results), otherwise the same iteration if that run saved it, otherwise
+   the nearest saved one (the lower on a tie). A run following a live job shows its
+   latest. The alternative, each run remembering its own iteration, makes "compare
+   iteration 100 of both" two steps; it is one line to change if the user prefers it.
+3. **Only the run on screen is polled.** A background run is refreshed when it comes
+   back (its new saves, state, following). A switcher's state dots of background live
+   runs are as of the last switch.
+4. **Inactive runs pin no models**: `OpenRun.first` is dropped on switching away (the
+   cache keeps it while there is room); closing a run discards its files from the cache
+   (`ModelCache.discard`). Memory stays bounded by the cache budget, however many runs
+   are open.
+5. **Labels.** `OpenRuns.labels()` adds parent folders until runs of the same name differ
+   (`v1/full_…`, `v2/full_…`); `short_labels()` / `label_segments()` compare every run on
+   the same folders (the deepest label's) and keep the tokens not all open runs share:
+   PtyRAD names folders after their settings, so runs of one study differ in a token or
+   two (`px_g1_c_b32_v1`, `ab_kriv_v2_ab3krim`). With unrelated runs open the labels stay
+   long (little is shared); that is correct, not pretty.
+6. **Keys.** Ctrl+Tab / Ctrl+Shift+Tab cycle the runs (browser convention; the analysis
+   tabs are views, not documents), Ctrl+W closes the run on screen. App-scoped like the
+   other inspector keys.
+
+Benchmarks (`tools/bench_multirun.py --rounds 5`, five real runs: PSO v1 / v2 pixel, PSO v2
+aberration, tBL v1, tBL v2; 25 switches per tab, median / max ms):
+
+| branch | Overview | Object | Probe | files read | peak RSS |
+|---|---|---|---|---|---|
+| `dev` (re-open = old way) | 56 – 61 / 318 – 402 | 34 / 199 – 204 | 41 – 63 / 438 – 556 | 11 | 724 MB |
+| `feat/inspector-multirun` | 40 – 42 / 171 – 197 | 20 – 21 / 75 – 77 | 29 / 86 – 115 | 11 | 731 MB |
+| `…-dropdown` | 40 / 165 | 21 / 79 | 30 / 112 | 11 | 731 MB |
+| `…-tabs` | 42 / 167 | 22 / 80 | 31 / 111 | 11 | 730 MB |
+| `…-explorer` | 44 / 218 | 26 / 87 | 35 / 98 | 11 | 735 MB |
+
+`dev` already kept read models in the cache across re-opens, so it read no more files;
+switching is faster now because the views are not cleared and re-fitted. The explorer
+costs ~4 ms per switch (card restyling); its thumbnail (object phase, reduced to ~160
+px) takes 1.2 ms on a 21 × 639² object and is drawn 250 ms after a model is shown, not
+on every step of a play. First opens are unchanged (0.2 – 0.8 s on these runs).
+
+Compatibility matrix (several runs open; ✓ tested, ◐ partial, ? untested):
+
+| setting | switch keeps settings | iteration carried | live follow | notes |
+|---|---|---|---|---|
+| recon folder, finished | ✓ | ✓ | – | |
+| lone model file (no folder) | ✓ | ✓ (its one model) | – | mixed with folders ✓ |
+| live run | ✓ | ✓ latest while following | ✓ on coming back | not polled in the background (decision 3) |
+| folder of runs (runs panel) | ✓ | ✓ | ✓ | clicking a run adds it; the panel stays |
+| different object sizes | ✓ settings; zoom re-fitted | ✓ | – | zoom is kept only for the same size |
+| v1 ↔ v2 | ✓ | ✓ | – | |
+| probe propagation / aberration fit open | ✓ redone for the new run | ✓ | – | a fit in flight is redone (fixed) |
+| object Δ previous save | ✓ | ✓ | – | the previous model read as before |
+| playing | ◐ stops on a switch | – | – | |
+| many runs (> 10) | ? | | | memory bounded by the cache; switchers untested at that count |
+
+Open questions (for the user):
+
+- **Which switcher** (dropdown, tabs, explorer), or a mix (e.g. tabs + the explorer's
+  Folder section)?
+- Should each run **remember its own iteration** instead of carrying it over (decision 2)?
+- Should **background live runs** be polled (slowly) so their state dots stay current?
+- A **side-by-side** compare (two runs in one view, linked zoom) would be the next step
+  beyond switching; worth it?

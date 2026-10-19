@@ -7,11 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Result inspector: **several runs open at once**. Opening a run adds it to the open
+  runs; switching (Ctrl+Tab / Ctrl+Shift+Tab, or the run switcher) keeps the tab, every
+  view's settings (quantity, mode, colour map, levels, scaling) and the zoom, and
+  carries the iteration over (the latest stays the latest; else the same iteration, else
+  the nearest saved one), so runs compare at a glance. Models come from the cache (no
+  file is read twice); a run in the background pins no arrays; closing a run (Ctrl+W)
+  drops its models; *Close ▸ Close all runs*. A live run left in the background picks up
+  its new saves when it comes back. Dropping several outputs opens them all
+- Run names show what tells the open runs apart (the `_` / `/` tokens they do not share)
 - CI: `tests.yml` (ruff + pytest, offscreen Qt) on pushes to main / dev, pull requests
   and before every PyPI upload; `tools/check_release.py` stops an upload whose tag does
   not match `__version__` or whose version is already on PyPI
 ### Changed
 - Workflows use `actions/checkout@v7` and `actions/setup-python@v7` (Node 24)
+### Fixed
+- Inspector: a probe fit still running when the model changed (next iteration, another
+  run) left the old model's fit next to the new probe; it is redone
 
 ## [0.2.0] - 2026-10-19
 ### Added

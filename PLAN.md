@@ -128,6 +128,10 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       the probe: does each come back as you left it? Aberration drawer: is ±π/4 the
       right default residual range, and does the Maréchal verdict agree with your
       judgement of a good fit?
+- [ ] **Several runs open (session 8, 2026-10-19).** Try the three switcher branches
+      (`feat/inspector-multirun-dropdown`, `-tabs`, `-explorer`) on your runs and pick
+      one (or a mix). Does the carried-over iteration / zoom / contrast help or surprise?
+      Open questions in [notes/result_inspector.md](notes/result_inspector.md).
 - [ ] **Inspector conventions.** Fourier phase as −arg ψ(k); object depth sum = summed
       phase and multiplied amplitude; "scanned area" = PtyRAD's `*_crop` box; v1 position
       refinement measured against the first saved model.
@@ -542,6 +546,15 @@ clean.
 GitHub release v0.2.0 published (→ PyPI 0.2.0). Then, on `dev`, the workflow
 housekeeping from RELEASING.md: actions v7 (Node 24), `tests.yml` (also a gate before
 upload) and `tools/check_release.py` (tag = `__version__`, not on PyPI yet). Tests 528.
+
+**Session 8 (2026-10-19): several runs open in the inspector.** Branch
+`feat/inspector-multirun` (from `dev`): open runs side by side in memory, switching keeps
+the tab, settings, zoom and iteration (`gui/inspector/session.py`); a fit in flight is
+redone when the model changes (fix). Three switcher designs, one branch each from it, for
+the user to choose: `-dropdown`, `-tabs`, `-explorer`. Decisions, benchmarks (switching
+20 – 44 ms median, no file read twice) and the compatibility matrix in
+[notes/result_inspector.md](notes/result_inspector.md). Tests 528 → 551 (base), +7 – 8
+per design. Not merged.
 
 ---
 
