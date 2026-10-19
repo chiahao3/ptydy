@@ -18,12 +18,12 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 7, 2026-10-13; last release v0.1.1)
+## 1. Start here (state at the end of session 7, 2026-10-19; last release v0.2.0)
 
 | item | state |
 |------|-------|
-| version | **`0.1.1`** (tag `v0.1.1`; `main`, `dev` and the tag pushed; not released on GitHub / PyPI yet). `0.1.0` = tag `v0.1.0`, pushed, not released. `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1; not merged, not pushed) |
+| version | **`0.2.0`** (tag `v0.2.0`, the result inspector; `main`, `dev` and the tag pushed; not released on GitHub / PyPI yet). `0.1.1` = tag `v0.1.1`, pushed, not released. `0.1.0` = tag `v0.1.0`, pushed, not released. `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
 | tests | 525 pass in ~110 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
@@ -31,7 +31,7 @@ Related notes:
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
 **Release routine (the user's standing preference).** When the user asks to "bump the
-version" (patch unless told otherwise), in one commit `Release X.Y.Z`: bump `__version__`
+version" (patch unless told otherwise; **minor whenever a release adds a new app**), in one commit `Release X.Y.Z`: bump `__version__`
 in `src/ptydy/__init__.py` (with the date comment), move `CHANGELOG.md` `[Unreleased]` to
 `[X.Y.Z] - date`, update the version in `README.md`'s status line and in this PLAN (§1
 table, §8 session log); then tag the commit `vX.Y.Z` (annotated) and **fast-forward
@@ -532,6 +532,10 @@ is drawn (a signed image is drawn linearly); the aberration drawer always shows 
 saved probe's −arg ψ(k) next to the fitted χ or the residual, with colour bars, rad
 readouts, a fixed residual range and the residual RMS against the Maréchal limit
 (decisions 10 – 11 in the notes). Tests 525; sign check 1–2 % of `set_image`.
+
+Released as **0.2.0** (tag `v0.2.0`, 2026-10-19; minor: a new app); `main` and `dev`
+fast-forwarded to it and pushed with the tag. Checked before release: 525 tests, ruff
+clean.
 
 ---
 

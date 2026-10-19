@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-10-19
 ### Added
 - **Result inspector** app for PtyRAD outputs (rail, after fast-acbf): model files of PtyRAD
   v1 and v2 (schema 2), read without PtyRAD; a run's output folder; a folder of runs

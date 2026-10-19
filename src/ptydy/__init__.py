@@ -2,7 +2,8 @@
 
 Ptydy (pronounced "tidy") is a desktop program that brings the PtyRAD tools together:
 experiment planning, dataset inspection, reconstruction setup, simulation,
-and output inspection. The data viewer and fast-acbf apps work; the other apps are planned.
+and output inspection. The data viewer, fast-acbf and the result inspector work; the other
+apps are planned.
 """
 
-__version__ = "0.1.1" # 2026.10.04
+__version__ = "0.2.0" # 2026.10.19
