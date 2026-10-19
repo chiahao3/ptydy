@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["PTYDY_NO_PLUGINS"] = "1"
 
 pytest.importorskip("pytestqt")
-from PySide6 import QtCore  # noqa: E402
+from PySide6 import QtCore, QtWidgets  # noqa: E402
 
 from ptydy.gui.inspector.session import OpenRun, OpenRuns, carry_iteration  # noqa: E402
 from ptydy.recon.synthetic import write_recon_folder, write_v2_model  # noqa: E402
@@ -189,13 +189,15 @@ def test_ctrl_tab_cycles_runs(ins, two, qtbot):
     for p in two:
         ins.open_path(p)
         settle(qtbot, ins)
-    ins.views["overview"].setFocus()
-    qtbot.keyClick(ins.views["overview"], QtCore.Qt.Key.Key_Tab,
-                   QtCore.Qt.KeyboardModifier.ControlModifier)
+    target = ins.timeline.slider  # focus somewhere in the inspector (app-scoped keys)
+    ins.window().activateWindow()
+    qtbot.waitUntil(lambda: ins.window().isActiveWindow(), timeout=3000)
+    target.setFocus()
+    assert target.hasFocus() or ins.isAncestorOf(QtWidgets.QApplication.focusWidget())
+    qtbot.keyClick(target, QtCore.Qt.Key.Key_Tab, QtCore.Qt.KeyboardModifier.ControlModifier)
     settle(qtbot, ins)
     assert ins.current.path == Path(two[0])
-    qtbot.keyClick(ins.views["overview"], QtCore.Qt.Key.Key_W,
-                   QtCore.Qt.KeyboardModifier.ControlModifier)
+    qtbot.keyClick(target, QtCore.Qt.Key.Key_W, QtCore.Qt.KeyboardModifier.ControlModifier)
     settle(qtbot, ins)
     assert [r.path for r in ins.open_runs] == [Path(two[1])]
 
