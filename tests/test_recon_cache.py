@@ -46,3 +46,14 @@ def test_default_budget_is_sane():
     b = default_budget()
     assert 256 * 2**20 <= b <= 8 * 2**30
     assert isinstance(np.int64(b).item(), int)
+
+
+def test_discard(tmp_path):
+    a = write_v2_model(tmp_path / "a.hdf5")
+    b = write_v2_model(tmp_path / "b.hdf5")
+    cache = ModelCache()
+    cache.put(a, open_model(a))
+    cache.put(b, open_model(b))
+    cache.discard(a)
+    cache.discard(tmp_path / "never.hdf5")
+    assert cache.get(a) is None and cache.get(b) is not None and len(cache) == 1

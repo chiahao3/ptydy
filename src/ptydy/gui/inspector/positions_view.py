@@ -69,9 +69,12 @@ class PositionsView(View):
         self.ctx = Context()
         self.result: dict | None = None
         self._fitted = False
+        self._shape = None
+        """The object size last fitted: another run of the same size keeps the zoom."""
 
     def show_model(self, model: ReconModel, ctx: Context) -> None:
-        refit = self.model is None or self.model.object_shape != model.object_shape
+        refit = self._shape != model.object_shape
+        self._shape = model.object_shape
         self.model, self.ctx = model, ctx
         self.result = views.position_stats(model, ctx.first)
         self._draw()
@@ -135,7 +138,6 @@ class PositionsView(View):
             it.setData([], [])
         self.image.clear()
         self.stats.setText("")
-        self._fitted = False
 
     def set_controls_visible(self, on: bool) -> None:
         self.footer.setVisible(on)

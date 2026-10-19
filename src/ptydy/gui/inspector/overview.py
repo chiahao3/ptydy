@@ -210,5 +210,4 @@ class OverviewView(View):
         self.probe_pane.clear()
         self.modes.set_modes(np.zeros((0, 2, 2), np.complex64))
         self.loss.clear()
-        self.facts.clear()
-        self._shape = None
+        self.facts.clear()  # _shape stays: a run of the same size keeps the zoom

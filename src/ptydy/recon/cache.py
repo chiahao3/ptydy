@@ -89,6 +89,12 @@ class ModelCache:
                 _, (_, old) = self._items.popitem(last=False)
                 total -= old.nbytes
 
+    def discard(self, path) -> None:
+        """Forget ``path`` (a run that was closed)."""
+        name, _ = _key(path)
+        with self._lock:
+            self._items.pop(name, None)
+
     def clear(self) -> None:
         with self._lock:
             self._items.clear()

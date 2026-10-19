@@ -230,8 +230,7 @@ class FiguresView(View):
         for root in (self.saved_root, self.drawn_root):
             root.takeChildren()
         self.image.clear()
-        self._images.clear()
-        self._shape = None
+        self._images.clear()  # _shape stays: the same figure of another run keeps the zoom
         self.shown = None
 
     def restyle(self) -> None:

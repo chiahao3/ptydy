@@ -156,7 +156,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def open_paths(self, paths: list[str]) -> None:
         if can_open(paths[0]):
-            self.inspect(paths[0])
+            for p in paths:  # each PtyRAD output opens next to the others
+                if can_open(p):
+                    self.inspect(p)
         else:
             self.show_app(self.viewer.app_id)
             self.viewer.open_paths(paths)

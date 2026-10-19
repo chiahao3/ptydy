@@ -5,6 +5,10 @@ and drop on the window, the ribbon's *Open*, the start page, ``ptydy <path>``, o
 another app (:meth:`ResultInspector.open_path`; a job monitor opens the folder of the job
 the user clicked, and the inspector follows it while it runs).
 
+Several runs stay open (:mod:`.session`); opening one more adds it, and switching between
+them (Ctrl+Tab / Ctrl+Shift+Tab, :meth:`ResultInspector.switch_to`) keeps the tab, the
+views' settings and zoom, and the iteration on screen, so runs compare at a glance.
+
 Page, top to bottom:
 
 - the run header: name, format (PtyRAD v1 / v2), state (running, finished, no progress,
@@ -38,6 +42,7 @@ from ..widgets.ribbon import RibbonGroup
 from ..workers import run_async
 from .common import Context
 from .loader import ModelLoader
+from .session import OpenRun, OpenRuns, carry_iteration
 
 if TYPE_CHECKING:
     from ...recon.model import ReconModel
@@ -127,7 +132,10 @@ class ResultInspector(PipelineApp):
     """A model file is used once it has not changed for this long (see ReconFolder)."""
 
     run_opened = QtCore.Signal(str)
+    """A run came on screen (opened or switched to)."""
     model_shown = QtCore.Signal(object)
+    runs_changed = QtCore.Signal()
+    """The open runs, the one on screen or a run's state changed (for a switcher)."""
 
     def __init__(self, settings: QtCore.QSettings | None = None, parent=None):
         super().__init__(parent)
@@ -135,14 +143,11 @@ class ResultInspector(PipelineApp):
         self.loader = ModelLoader(parent=self)
         self.loader.loaded.connect(self._loaded)
         self.loader.failed.connect(self._load_failed)
-        self.folder: fo.ReconFolder | None = None
-        self.single: dict[int, Path] = {}
-        """Iteration -> file when a lone model file is open (no recon folder)."""
+        self.session = OpenRuns()
+        self.current: OpenRun | None = None
+        """The run on screen."""
         self.runs_root: Path | None = None
         self.model: ReconModel | None = None
-        self.first: ReconModel | None = None
-        self.wanted: int | None = None
-        self.status: fo.RunStatus | None = None
         self._dirty: set[str] = set()
         self._refresh_count = 0
 
@@ -166,6 +171,26 @@ class ResultInspector(PipelineApp):
         self.empty.refresh(self.recent())
         self._set_enabled(False)
 
+    # ================================================================== the run on screen
+    @property
+    def open_runs(self) -> list[OpenRun]:
+        return list(self.session.items)
+
+    def _run_attr(name: str, default=None):  # noqa: N805 (a property factory)
+        def get(self):
+            return default if self.current is None else getattr(self.current, name)
+
+        def set_(self, value):
+            if self.current is not None:
+                setattr(self.current, name, value)
+
+        return property(get, set_, doc=f"The {name} of the run on screen.")
+
+    folder = _run_attr("folder")
+    first = _run_attr("first")
+    wanted = _run_attr("wanted")
+    status = _run_attr("status")
+    del _run_attr
 
     # ================================================================== main page
     def _ensure_main(self) -> None:
@@ -232,7 +257,10 @@ class ResultInspector(PipelineApp):
         g = self.ribbon.add_group("run", "Run")
         self.refresh_button = g.add_button("Refresh", self.refresh,
                                            tip="Look for new models, figures and log lines (F5)")
-        self.close_button = g.add_button("Close", self.close_run, tip="Close the run")
+        close_menu = QtWidgets.QMenu(self)
+        close_menu.addAction("Close all runs", lambda: self.close_all())
+        self.close_button = g.add_button("Close", lambda: self.close_run(), menu=close_menu,
+                                         tip="Close the run on screen (Ctrl+W)")
         g = self.ribbon.add_group("tools", "Tools")
         self.fit_button = g.add_button("Fit aberrations", self.fit_aberrations,
                                        tip="Fit χ to the probe on screen")
@@ -265,6 +293,9 @@ class ResultInspector(PipelineApp):
         add("Ctrl+O", self.open_model_dialog)
         add("Ctrl+Shift+O", self.open_folder_dialog)
         add("F5", self.refresh)
+        add("Ctrl+W", self.close_run)
+        add("Ctrl+Tab", lambda: self.cycle_run(1))
+        add("Ctrl+Shift+Tab", lambda: self.cycle_run(-1))
         add("Left", lambda: self.main is not None and self.timeline.step(-1))
         add("Right", lambda: self.main is not None and self.timeline.step(1))
         add("Home", lambda: self._index_requested(0))
@@ -292,9 +323,10 @@ class ResultInspector(PipelineApp):
             self.open_path(path)
 
     def open_path(self, path, iteration: int | None = None, follow: bool | None = None) -> bool:
-        """Open a model file, a recon folder or a folder of runs. ``iteration``: show that
-        saved iteration (default: the latest, or the file's); ``follow``: follow new
-        models (default: while the job is running)."""
+        """Open a model file, a recon folder or a folder of runs, next to the runs open
+        already (a run open already comes on screen). ``iteration``: show that saved
+        iteration (default: the latest, or the file's); ``follow``: follow new models
+        (default: while the job is running)."""
         p = Path(path).expanduser()
         kind = fo.classify(p)
         if kind is None:
@@ -308,8 +340,6 @@ class ResultInspector(PipelineApp):
             self._show_runs_panel(True)
             self._remember(p)
             return self.open_run(runs[0].path, iteration, follow, remember=False)
-        self.runs_root = None
-        self._show_runs_panel(False)
         if kind == "model":
             parts = fo.split_iter(p)
             if parts is not None and fo.is_recon_folder(p.parent):
@@ -323,52 +353,107 @@ class ResultInspector(PipelineApp):
 
     def _open_single(self, path: Path) -> bool:
         self._ensure_main()
-        self._reset()
-        self.folder = None
-        self.single = {0: path}
         self._remember(path)
-        self.header.set_run(path.name, str(path), "")
-        self.timeline.set_iterations([0])
-        self.timeline.set_live(False)
-        self.refresh_timer.stop()
-        self._enter()
-        self.show_iteration(0)
-        self.run_opened.emit(str(path))
+        run = self.session.find(path)
+        if run is not None:
+            self.switch_to(run)
+            return True
+        run = self.session.add(OpenRun(path, single={0: path}))
+        self._activate(run, 0)
         return True
 
     def open_run(self, path, iteration: int | None = None, follow: bool | None = None,
                  remember: bool = True) -> bool:
         p = Path(path)
         self._ensure_main()
-        self._reset()
-        self.folder = fo.ReconFolder(p, settle_s=self.settle_s)
         if remember:
             self._remember(p)
-        self.status = self.folder.status()
-        live = self.status.state == fo.RUNNING
-        self.header.set_run(p.name, str(p), "")
-        self.timeline.set_iterations(self.iterations)
-        self.timeline.set_live(live)
-        self.timeline.set_following(live if follow is None else follow)
-        self.refresh_timer.start(REFRESH_LIVE_MS if live else REFRESH_IDLE_MS)
-        self._enter()
-        self.header.set_status(self.status)
-        self._update_side_views()
-        if self.iterations:
-            first = self.folder.model_path(self.iterations[0])
-            self.loader.prefetch([first])
-            target = iteration if iteration in self.iterations else self.iterations[-1]
-            self.show_iteration(target)
-        else:
-            self.views["overview"].show_pending(self.context(), self.status.iteration)
-            self.views["params"].show_model(None, self.context())
-            self.statusBar().showMessage("No model saved yet; waiting for the first one…", 5000)
+        run = self.session.find(p)
+        if run is not None:
+            self.switch_to(run, iteration, follow)
+            return True
+        run = OpenRun(p, folder=fo.ReconFolder(p, settle_s=self.settle_s))
+        run.status = run.folder.status()
+        run.following = run.status.state == fo.RUNNING if follow is None else follow
+        its = run.iterations
+        self.session.add(run)
+        self._activate(run, iteration if iteration in its else (its[-1] if its else None))
         if self.settle_s > 0:  # files written just now: look again once they have settled
             QtCore.QTimer.singleShot(int(1000 * self.settle_s) + 200, self, self.refresh)
-        if self.runs_root is not None:
-            self.runs.set_runs(self.runs_root, self.runs.runs, current=p)
-        self.run_opened.emit(str(p))
         return True
+
+    def switch_to(self, run: OpenRun, iteration: int | None = None,
+                  follow: bool | None = None) -> None:
+        """Show another open run, on the same tab with the same settings. The iteration
+        carries over (:func:`.session.carry_iteration`) unless ``iteration`` is given or
+        the run follows a live job."""
+        if run not in self.session.items:
+            return
+        if run is self.current and iteration is None and follow is None:
+            return
+        if run.folder is not None and run is not self.current:
+            run.folder.refresh()  # it was not polled while in the background
+            run.status = run.folder.status()
+        if follow is not None:
+            run.following = follow
+        its = run.iterations
+        if iteration in its:
+            target = iteration
+        elif run.following and its:
+            target = its[-1]
+        else:
+            cur = self.current
+            target = carry_iteration(its, cur.iterations if cur else [], self.wanted)
+        self._activate(run, target)
+
+    def cycle_run(self, step: int = 1) -> None:
+        """The next (``step`` = 1) or previous (-1) open run."""
+        if self.current is not None and len(self.session) > 1:
+            self.switch_to(self.session.step(self.current, step))
+
+    def _activate(self, run: OpenRun, target: int | None) -> None:
+        """Put ``run`` on screen at iteration ``target``. The views are only cleared when
+        that model still has to be read; otherwise they redraw from the cache, keeping
+        their settings and zoom."""
+        prev = self.current
+        if prev is not None and prev is not run:
+            prev.following = self.timeline.following
+            prev.first = None  # the cache holds it; an inactive run pins no arrays
+        self.play_timer.stop()
+        self.timeline.set_playing(False)
+        self.current = run
+        its = run.iterations
+        if its:
+            first = run.model_path(its[0])
+            run.first = self.loader.cached(first) if run.folder is not None else None
+            if run.first is None and run.folder is not None:
+                self.loader.prefetch([first])
+        if target is None or self.loader.cached(run.model_path(target)) is None:
+            self._clear_views()
+        live = run.status is not None and run.status.state == fo.RUNNING
+        self.header.set_run(run.path.name, str(run.path), run.format_label)
+        self.timeline.set_iterations(its)
+        self.timeline.set_live(live)
+        self.timeline.set_following(run.following)
+        if run.folder is not None:
+            self.refresh_timer.start(REFRESH_LIVE_MS if live else REFRESH_IDLE_MS)
+        else:
+            self.refresh_timer.stop()
+        self._enter()
+        self.header.set_status(run.status)
+        if run.folder is not None:
+            self._update_side_views()
+        if target is not None:
+            self.show_iteration(target)
+        else:
+            self.wanted = None
+            self.views["overview"].show_pending(self.context(), run.status.iteration)
+            self.views["params"].show_model(None, self.context())
+            self.statusBar().showMessage("No model saved yet; waiting for the first one…", 5000)
+        if self.runs_root is not None:
+            self.runs.set_runs(self.runs_root, self.runs.runs, current=run.path)
+        self.runs_changed.emit()
+        self.run_opened.emit(str(run.path))
 
     def _enter(self) -> None:
         self._ensure_main()
@@ -376,21 +461,43 @@ class ResultInspector(PipelineApp):
         self._set_enabled(True)
         self.ribbon.status.setText(self.header.path.text())
 
-    def _reset(self) -> None:
+    def _clear_views(self) -> None:
         self.play_timer.stop()
         self.timeline.set_playing(False)
-        self.model = self.first = None
-        self.wanted = None
-        self.single = {}
-        self.status = None
+        self.model = None
         for v in self.views.values():
             v.clear()
 
-    def close_run(self) -> None:
+    def close_run(self, run: OpenRun | None = None) -> None:
+        """Close ``run`` (default: the one on screen); the next one comes on screen."""
+        run = run or self.current
+        if self.main is None or run is None or run not in self.session.items:
+            return
+        following = self.session.remove(run)
+        for p in run.model_paths():
+            self.loader.cache.discard(p)
+        run.first = None
+        if run is not self.current:
+            self.runs_changed.emit()
+            return
+        if following is None:
+            self.close_all()
+            return
+        self.current = None
+        if following.folder is not None:
+            following.folder.refresh()
+            following.status = following.folder.status()
+        its = following.iterations
+        target = (its[-1] if following.following and its
+                  else carry_iteration(its, run.iterations, run.wanted))
+        self._activate(following, target)
+
+    def close_all(self) -> None:
         if self.main is None:
             return
-        self._reset()
-        self.folder = None
+        self._clear_views()
+        self.session.items.clear()
+        self.current = None
         self.runs_root = None
         self._show_runs_panel(False)
         self.refresh_timer.stop()
@@ -401,6 +508,7 @@ class ResultInspector(PipelineApp):
         self.empty.refresh(self.recent())
         self.ribbon.status.setText("")
         self._set_enabled(False)
+        self.runs_changed.emit()
 
     def _message(self, text: str) -> None:
         self.empty.message.setText(text)
@@ -415,14 +523,10 @@ class ResultInspector(PipelineApp):
     # ================================================================== iterations
     @property
     def iterations(self) -> list[int]:
-        if self.folder is not None:
-            return self.folder.iterations
-        return sorted(self.single)
+        return [] if self.current is None else self.current.iterations
 
     def path_of(self, iteration: int) -> Path:
-        if self.folder is not None:
-            return self.folder.model_path(iteration)
-        return self.single[iteration]
+        return self.current.model_path(iteration)
 
     def show_iteration(self, iteration: int) -> None:
         """Show the model saved at ``iteration`` (read in the background if needed)."""
@@ -442,6 +546,8 @@ class ResultInspector(PipelineApp):
             self.show_iteration(its[index])
 
     def _loaded(self, path: str, model: ReconModel) -> None:
+        if self.current is None:
+            return
         if self.iterations and Path(path) == self.path_of(self.iterations[0]) \
                 and self.folder is not None:
             had = self.first is not None
@@ -476,7 +582,7 @@ class ResultInspector(PipelineApp):
 
     def _display(self, model: ReconModel, iteration: int) -> None:
         self.model = model
-        fmt = model.format_label
+        fmt = self.current.format_label = model.format_label
         self.header.format_chip.setText(fmt)
         self.header.format_chip.show()
         if self.folder is None:
@@ -551,6 +657,8 @@ class ResultInspector(PipelineApp):
             self.timeline.set_iterations(self.iterations)
             if self.timeline.following or self.model is None:
                 self.show_iteration(self.iterations[-1])
+        if ch.new_models or old_state != self.status.state:
+            self.runs_changed.emit()
         live = self.status.state == fo.RUNNING
         if old_state != self.status.state:
             self.timeline.set_live(live)
