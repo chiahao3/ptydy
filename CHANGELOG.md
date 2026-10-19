@@ -33,9 +33,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fit_aberrations`, PtyRAD figures; `MainWindow.inspect(path)` for a job monitor
 - `tools/inspector_smoke.py` (offscreen screenshots, playback, `--watch` a live job) and
   `tools/bench_inspector.py`
+- Inspector feedback round 2: a slice slider (with the slice's depth) in the object's
+  Slice and Ortho views and a z-plane slider in the probe propagation (opens at the
+  focus); the sample (shaded, entrance / exit dashed) and the focus labelled on the
+  sections, with a legend and a *Sample & focus* toggle; the aberration drawer always
+  shows the saved probe's −arg ψ(k) next to the fitted χ or the residual (toggle), with
+  colour bars, rad readouts, a fixed symmetric residual range (±π/4 default) and the
+  residual RMS against the Maréchal limit
+- `ImagePane`: colour bar beside the image, readout-only footer, display state
+  (`display_state` / `apply_display`); `SliceSlider` widget
 ### Changed
 - `OrthoView` moved to `ptydy.gui.widgets.ortho` (still importable from the fast-acbf
   dialogs)
+- Image panes draw an image with negative values linearly and show Linear (Log / Sqrt
+  greyed), and show Linear for wrapped colour maps and complex images: the buttons
+  could show Sqrt over a phase drawn linearly
+- Inspector object and probe views keep one display per kind of image (space, quantity,
+  FFT, change), so switching quantities no longer carries a scaling or fixed levels
+  from one to another
 
 ## [0.1.1] - 2026-10-04
 ### Added

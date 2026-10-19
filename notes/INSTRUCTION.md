@@ -53,7 +53,8 @@
   pane).
 - **Under each image:** mean, min, max and std of the image, the value under the cursor,
   and the **Display** row: scaling (Linear, Log, Sqrt; the diffraction pane starts in
-  Sqrt), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
+  Sqrt; an image with negative values is always drawn linearly, since Log and Sqrt would
+  clamp them, and the row then shows Linear with Log / Sqrt greyed), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
   (this turns Auto off); the arrow next to Auto sets the percentile range and autoscales
   once. **View ▸ Controls** in the ribbon hides all of this to give the images the space.
 - **Header of each image:** **Fit** shows the whole image, **Copy** copies it as displayed,
@@ -183,19 +184,34 @@ Tabs:
 - **Object:** *Show* phase / amplitude / complex (hue = phase); *Mode* Σ weighted (by the
   occupancies) or one mode; *Depth* sum (phase summed, amplitude multiplied: what the
   beam sees) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
-  handles); *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
+  handles). Slice and Ortho add a **Slice** slider with the slice's depth from the
+  entrance (z = i·dz to (i+1)·dz); it and the ortho handles follow each other. *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
   **Δ previous save** (what changed since the iteration saved before).
 - **Probe:** *Space* real / Fourier (Fourier views open zoomed to the aperture; *Fit*
   shows the whole window); *Show* amplitude / intensity / phase / complex (the Fourier
   phase is shown as PtyRAD shows it, −arg ψ(k), which reads as χ; blank outside the
   aperture); pick a mode (or *Σ all*, the incoherent sum) in the strip below. The sum has
-  no phase: Phase or Complex on *Σ all* shows the strongest mode.
+  no phase: Phase or Complex on *Σ all* shows the strongest mode. Each space and
+  quantity keeps its own display (scaling, colour map, Auto, levels): a phase opens
+  linear on a wrapped map (cyclic in real space, gray 2π in Fourier space), and the
+  amplitude's settings come back when you return to it.
   *View ▸ Propagate (3D)* (or **Propagate probe** in the ribbon) shows the probe through z
-  as orthogonal sections; *Auto* picks a range covering the sample (dashed: entrance and
-  exit) and the focus (solid), found by the L4 sharpness; the entrance-plane C10 = −z of
-  the focus. **Aberrations ›** (or **Fit aberrations**) fits χ to a mode: the
-  coefficients (Krivanek C10, C12a/b, ..., in Å, with magnitude and angle), the fitted χ
-  and the residual over the aperture, the phase RMS and fidelity, the probe offset;
+  as orthogonal sections; *Auto* picks a range covering the sample and the focus, found
+  by the L4 sharpness; the entrance-plane C10 = −z of the focus. The **Plane** slider
+  steps through z (it opens at the focus and shows z and the distance from it). On the
+  sections the sample is shaded, its *entrance* (z = 0) and *exit* (z = thickness)
+  dashed, and the *focus* solid, labelled on xz; **Sample & focus** turns them off.
+  **Aberrations ›** (or **Fit aberrations**) fits χ to a mode: the
+  coefficients (Krivanek C10, C12a/b, ..., in Å, with magnitude and angle), the phase
+  RMS and fidelity, the probe offset. Below, the **saved probe** −arg ψ(k) (the fitted
+  mode, tilt and global phase removed: what χ is fitted to) is always shown next to
+  **Fitted χ** (same colours, modulo 2π) or the **Residual** (saved − fitted, wrapped);
+  both have a colour bar and the value under the cursor in rad. The residual is drawn
+  on a fixed symmetric range, white = 0: *±π/4* (Rayleigh's quarter wave; default),
+  *±π* or *±0.1*. The line under the maps gives the intensity-weighted residual RMS σ,
+  exp(−σ²) (≈ the Strehl ratio) and the share of the aperture intensity within ±π/4,
+  and whether σ is below the Maréchal limit (0.45 rad = λ/14 of wavefront: χ explains
+  the phase) or above it (a higher order, another mode, or not a pure phase plate);
   **Copy as PtyRAD params** gives `probe_aberrations: {...}` for a params file (v1
   `init_params.probe_aberrations`, v2 `model.probe.init.aberrations`); **Track over
   iterations** fits every saved iteration and plots |C| against iteration. For a v2

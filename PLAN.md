@@ -26,7 +26,7 @@ Related notes:
 | branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1; not merged, not pushed) |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 510 pass, 2 skip in ~60 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 525 pass in ~110 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -121,6 +121,13 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       dataset, or a corrector readout): C10 / C12 / C21 / C23 / C30 values and signs.
       Checked against `make_stem_probe` only; fit and propagation agree on real runs
       (C10 ≈ −z_focus). Is order 3 / threshold 0.25 / the strongest mode the right default?
+- [ ] **Inspector feedback round 2 (2026-10-19).** Slice sliders (object Slice / Ortho,
+      probe Plane): the right place and width? Propagation marks: are the labels
+      readable on your runs, is the shaded slab enough or should the object slices be
+      drawn (open question in the notes)? Switch amplitude (Sqrt) → phase → amplitude on
+      the probe: does each come back as you left it? Aberration drawer: is ±π/4 the
+      right default residual range, and does the Maréchal verdict agree with your
+      judgement of a good fit?
 - [ ] **Inspector conventions.** Fourier phase as −arg ψ(k); object depth sum = summed
       phase and multiplied amplitude; "scanned area" = PtyRAD's `*_crop` box; v1 position
       refinement measured against the first saved model.
@@ -517,6 +524,14 @@ First feedback round (same branch): the whole log with line numbers (`CodeView`,
 a Params tab, the device from the log, Phase on *Σ all* (it was greyed), Fourier views
 zoomed to the aperture, drawn transport icons (Unicode symbols showed as emoji on
 Windows). Tests 510.
+Second feedback round (2026-10-19, same branch): slice sliders in the object's Slice /
+Ortho views and over the probe's propagation planes (`SliceSlider`); the sample and the
+focus labelled on the propagation sections with a legend and a toggle; one display per
+kind of image in the object / probe tabs, and `ImagePane` scaling buttons that show what
+is drawn (a signed image is drawn linearly); the aberration drawer always shows the
+saved probe's −arg ψ(k) next to the fitted χ or the residual, with colour bars, rad
+readouts, a fixed residual range and the residual RMS against the Maréchal limit
+(decisions 10 – 11 in the notes). Tests 525; sign check 1–2 % of `set_image`.
 
 ---
 

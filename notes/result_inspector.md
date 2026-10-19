@@ -85,6 +85,27 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    take arrays, the same in v1 and v2, so both layouts redraw with either PtyRAD. v2's
    torch-model figures (probe propagation, object overview, PSD) need a live model; the
    saved PNGs cover them, and the inspector's own propagation replaces the first.
+10. **Display per kind of image (feedback round 2, 2026-10-19).** The object tab keeps one
+   display (scaling, colour map, Auto, percentiles, held levels) per (quantity, FFT,
+   change) and the ortho view its own; the probe tab per (space, quantity)
+   (`DisplayMemory` in `gui/inspector/common.py`). Defaults: everything linear with Auto;
+   object gray 0.5 – 99.5 %; probe inferno 0 – 100 %, its phase cyclic in real space and
+   gray 2π in Fourier space. Separately, `ImagePane` draws a signed image linearly
+   (Log / Sqrt clamp at `max(x, 0)` / `1e-…`: a phase in Sqrt lost its negative half)
+   and its buttons show the scaling drawn. Cost: the sign check is `np.any(raw < 0)`
+   per `set_image`, 0.18 ms on 1024², 4.5 ms on 4096² (1–2 % of `set_image`).
+11. **How small is the residual (feedback round 2).** The residual map is drawn on a
+   fixed symmetric range with a diverging map (CET-D1, white = 0), never on its own
+   percentiles, so its colours mean the same on every probe. Default ±π/4: Rayleigh's
+   quarter-wave criterion (λ/4 of wavefront peak to valley = π/2 of phase). The verdict
+   line compares the intensity-weighted RMS σ (`AberrationFit.phase_rms`) with
+   Maréchal's limit σ ≤ 2π/14 = 0.449 rad (λ/14; Strehl ≈ exp(−σ²) ≥ 0.8) and gives the
+   share of the aperture intensity within ±π/4. *Assumption to review:* these are
+   optical-imaging criteria for a wavefront error over a pupil; here the "pupil" is
+   the probe's aperture weighted by |ψ(k)|², and the residual also holds noise and
+   the parts of the phase no low-order χ can explain (mode mixing, partial coherence).
+   On real runs: v2 tBL σ = 0.111 rad (100 % within ±π/4), v2 PSO σ = 0.195 rad
+   (99.7 %): both "below Maréchal".
 
 ## Compatibility matrix
 
@@ -151,7 +172,19 @@ peak amplitude:
 | | 0.05 | 0.19 | 0.11 | 8.2 | 3.5 | 652 | 0.039 |
 | | 0.10 | 0.17 | 0.60 | 26.6 | 21 | 733 | 0.086 |
 
+Feedback round 2 (offscreen, 1600 × 1000, v2 PSO 21 slices / 256² probe, median of 30):
+object slice slider step 6.8 ms, ortho slider step 7.6 ms (only the slice changes; the
+stack is not rebuilt), probe z slider step (81 planes) 10.5 ms, χ / residual toggle
+34 ms.
+
 ## Open questions (for the user)
+
+- **Residual verdict:** are Rayleigh (±π/4) and Maréchal (0.45 rad) the right yardsticks
+  for a reconstructed probe, or should the verdict use a threshold from PtyRAD practice
+  (e.g. what a converged run on known aberrations gives)?
+- **Object overlay on the propagation:** the sample is shown as a shaded slab with its
+  entrance / exit; should the object's slice planes (every dz) or the object itself be
+  drawn into the xz / yz sections too?
 
 - **Mission control:** what does the job monitor pass? Today `inspect(folder)` is enough
   (the folder has the log and the params); a job id, a remote path (ssh / cluster) or a
