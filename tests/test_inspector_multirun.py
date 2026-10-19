@@ -296,3 +296,55 @@ def test_short_labels_compare_at_one_depth(tmp_path):
     short = runs.short_labels()
     assert [short[r] for r in (a, b, c, d)] == ["px_g1_c_v1", "px_g1_c_v2",
                                                 "ab_kriv_v2_ab3krim", "px_g2_c_v2"]
+
+
+def test_a_live_run_in_the_background(ins, tmp_path, two, qtbot):
+    """Only the run on screen is polled; coming back to a live run reads what it saved
+    meanwhile and, if it was following, shows the latest; its follow state is its own."""
+    from ptydy.recon import folder as fo
+    from ptydy.recon.synthetic import log_line
+
+    live = write_recon_folder(tmp_path / "live", version="v2", iterations=(5,), finished=False)
+    ins.open_path(live)
+    settle(qtbot, ins)
+    assert ins.status.state == fo.RUNNING and ins.timeline.following
+    ins.current.folder.settle_s = 0
+    ins.open_path(two[0])  # finished: not following
+    settle(qtbot, ins)
+    assert not ins.timeline.following and ins.wanted == 20
+    write_v2_model(live / "model_iter0010.hdf5", iteration=10)
+    with open(next(live.glob("*_ptyrad_log.txt")), "a") as f:
+        f.write("\n".join(log_line(i, 0.35) for i in range(6, 11)) + "\n")
+    ins.cycle_run(-1)
+    settle(qtbot, ins)
+    assert ins.current.path == Path(live) and ins.iterations == [5, 10]
+    assert ins.timeline.following and ins.wanted == 10 and ins.model.niter == 10
+    assert ins.refresh_timer.interval() == 2000  # polled at the live rate again
+
+
+def test_probe_propagation_and_fit_follow_the_switch(ins, two, qtbot):
+    a, b = two
+    ins.open_path(a)
+    settle(qtbot, ins)
+    ins.propagate_probe()
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    pv = ins.views["probe"]
+    assert pv.depth == "propagate" and pv._prop_key[0].startswith(str(a))
+    ins.open_path(b)
+    settle(qtbot, ins)
+    assert pv.depth == "propagate" and pv._prop_key[0].startswith(str(b))
+    assert pv.aberrations.isVisible() and pv.aberrations.model.path.startswith(str(b))
+
+
+def test_a_fit_in_flight_is_redone_for_the_new_model(ins, two, qtbot):
+    a, b = two
+    ins.open_path(a)
+    settle(qtbot, ins)
+    ins.open_path(b)
+    settle(qtbot, ins)
+    ins.fit_aberrations()  # fitting b ...
+    ins.cycle_run(-1)  # ... when a comes on screen (cached: at once)
+    settle(qtbot, ins)
+    drawer = ins.views["probe"].aberrations
+    assert drawer.fitted_path == ins.model.path and ins.model.path.startswith(str(a))

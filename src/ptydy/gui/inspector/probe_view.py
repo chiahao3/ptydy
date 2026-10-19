@@ -229,6 +229,9 @@ class AberrationPanel(QtWidgets.QFrame):
         self.model: ReconModel | None = None
         self.ctx = Context()
         self.result: ab.AberrationFit | None = None
+        self.fitted_path: str | None = None
+        """The model file of :attr:`result`."""
+        self._fitting: ReconModel | None = None
         self.track_result: dict[int, dict[str, float]] = {}
         self.busy = False
         self.restyle()
@@ -251,6 +254,7 @@ class AberrationPanel(QtWidgets.QFrame):
         if m is None or m.probe is None or not m.dx or not m.lambd or self.busy:
             return
         self.busy = True
+        self._fitting = m
         self.fit_button.setEnabled(False)
         self.summary.setText("Fitting…")
         run_async(ab.fit_aberrations, m.probe, m.dx, m.lambd, self.order.value(),
@@ -265,7 +269,11 @@ class AberrationPanel(QtWidgets.QFrame):
     def _fitted(self, fit: ab.AberrationFit) -> None:
         self.busy = False
         self.fit_button.setEnabled(True)
+        if self._fitting is not self.model and self.isVisible():
+            self.fit_now()  # the model changed while fitting (another run or iteration)
+            return
         self.result = fit
+        self.fitted_path = self._fitting.path if self._fitting is not None else None
         saved = {}
         if self.model is not None and self.model.aberrations:
             k = fit.mode if fit.mode < len(self.model.aberrations) else 0
