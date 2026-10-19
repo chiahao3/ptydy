@@ -110,11 +110,17 @@ class OpenRuns:
             r.label = "/".join(r.path.parts[-depth[r]:])
         return [r.label for r in self.items]
 
+    def _deep_labels(self) -> dict[OpenRun, str]:
+        """Every run's path to the depth of the deepest label, so that runs are compared
+        on the same folders."""
+        depth = max((len(Path(r.label).parts) for r in self.items), default=1)
+        return {r: "/".join(r.path.parts[-depth:]) for r in self.items}
+
     def _common_tokens(self) -> set[str]:
         if len(self.items) < 2:
             return set()
-        return set.intersection(*({t for t in re.split(r"[_/]", r.label) if t}
-                                  for r in self.items))
+        return set.intersection(*({t for t in re.split(r"[_/]", s) if t}
+                                  for s in self._deep_labels().values()))
 
     def short_labels(self) -> dict[OpenRun, str]:
         """What tells each run apart: its label without the ``_`` / ``/`` separated
@@ -122,9 +128,10 @@ class OpenRuns:
         of one study differ in a token or two). The whole label when one run is open,
         or when nothing is left."""
         common = self._common_tokens()
+        deep = self._deep_labels()
         out = {}
         for r in self.items:
-            rest = [t for t in re.split(r"[_/]", r.label) if t and t not in common]
+            rest = [t for t in re.split(r"[_/]", deep[r]) if t and t not in common]
             out[r] = "_".join(rest) if rest else r.label
         return out
 

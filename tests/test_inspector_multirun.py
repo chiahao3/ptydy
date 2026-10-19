@@ -258,7 +258,7 @@ def test_short_labels(tmp_path):
     b = runs.add(OpenRun(tmp_path / "px" / "v2" / "full_N4096_dp256_p4_1obj_21slice_dz10"))
     c = runs.add(OpenRun(tmp_path / "ab" / "full_N4096_dp256_p4_ab3krim_1obj_21slice_dz10"))
     short = runs.short_labels()
-    assert (short[a], short[b], short[c]) == ("v1", "v2", "ab3krim")
+    assert (short[a], short[b], short[c]) == ("v1", "v2", "ab_ab3krim")  # parents compared too
 
 
 def test_run_caption_and_state_icon(ins, two, qtbot):
@@ -279,3 +279,18 @@ def test_label_segments(tmp_path):
     runs.add(OpenRun(tmp_path / "full_N4096_p6_1obj"))
     assert runs.label_segments(a) == [("full_N4096_", False), ("p4", True), ("_1obj", False)]
     assert "".join(t for t, _ in runs.label_segments(a)) == a.label
+
+
+def test_short_labels_compare_at_one_depth(tmp_path):
+    """b and d need their grandparent to tell them apart; a and c are then compared at
+    that depth too (else a would lose its "px_g1" against b's)."""
+    leaf = "full_N4096_p4_1obj"
+    runs = OpenRuns()
+    a = runs.add(OpenRun(tmp_path / "px_g1_c" / "v1" / leaf))
+    b = runs.add(OpenRun(tmp_path / "px_g1_c" / "v2" / leaf))
+    c = runs.add(OpenRun(tmp_path / "ab_kriv" / "v2" / "full_N4096_p4_ab3krim_1obj"))
+    d = runs.add(OpenRun(tmp_path / "px_g2_c" / "v2" / leaf))
+    assert a.label == f"v1/{leaf}" and b.label == f"px_g1_c/v2/{leaf}"  # labels stay short
+    short = runs.short_labels()
+    assert [short[r] for r in (a, b, c, d)] == ["px_g1_c_v1", "px_g1_c_v2",
+                                                "ab_kriv_v2_ab3krim", "px_g2_c_v2"]
