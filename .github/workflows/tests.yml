@@ -1,0 +1,52 @@
+name: Tests
+
+# Runs on pushes to main / dev, on pull requests, by hand, and from publish_pypi.yml
+# before an upload (workflow_call). CPU only, offscreen Qt. The fast-acbf tests (torch)
+# and the checks against PtyRAD skip here; real-data tests skip without their files.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read # actions/checkout in a private repo (see RELEASING.md)
+
+# a newer push or PR update cancels the older run; a release's run is never cancelled
+# (in a called workflow, github.event_name is the caller's event)
+concurrency:
+  group: tests-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: pytest + ruff (Python 3.12, offscreen Qt)
+    # pinned so the apt package names below do not move with ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PTYDY_NO_PRELOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Libraries for Qt's offscreen platform
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install ptydy with the test extras
+        # zarr / PyYAML / matplotlib are light and un-skip a few tests; torch is not
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test,zarr]" pyyaml matplotlib ruff
+      - name: Ruff
+        run: ruff check src tests tools
+      - name: Pytest
+        run: python -m pytest -q -p no:cacheprovider -rs

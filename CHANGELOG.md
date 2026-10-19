@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- CI: `tests.yml` (ruff + pytest, offscreen Qt) on pushes to main / dev, pull requests
+  and before every PyPI upload; `tools/check_release.py` stops an upload whose tag does
+  not match `__version__` or whose version is already on PyPI
+### Changed
+- Workflows use `actions/checkout@v7` and `actions/setup-python@v7` (Node 24)
 
 ## [0.2.0] - 2026-10-19
 ### Added

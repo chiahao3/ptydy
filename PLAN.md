@@ -26,7 +26,7 @@ Related notes:
 | branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 525 pass in ~110 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 528 pass in ~110 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -173,8 +173,10 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    calibration (incl. what fast-acbf finds: C10, rotation, flips) and later PtyRAD settings.
    *Done when* opening a dataset, calibrating, running tcBF and saving writes a file that
    re-opens to the same state, and a notebook can read it.
-2. **P1 CI.** A test workflow like fast-acbf's (ubuntu, `pip install -e .[test]`,
-   `QT_QPA_PLATFORM=offscreen`, fast-acbf tests skip without torch). *Done when* PRs run it.
+2. **P1 CI.** `tests.yml` was added on 2026-10-19 (ubuntu-24.04, `.[test,zarr]`, offscreen,
+   ruff + pytest). It runs on pushes to main / dev, on PRs, and before every PyPI upload.
+   Locally it gives 183 passed, 11 skipped. *Done when* its first GitHub run is green
+   (it has not run yet; see RELEASING.md).
 3. **P1 Probe / aberration export for PtyRAD.** Write fast-acbf's detector-frame
    coefficients, flags (as `meas_flipT`), rotation and calibration into the project file
    (see #1), not a probe array (§7). Decide whether the dashboard should always show the
@@ -536,6 +538,9 @@ readouts, a fixed residual range and the residual RMS against the Maréchal limi
 Released as **0.2.0** (tag `v0.2.0`, 2026-10-19; minor: a new app); `main` and `dev`
 fast-forwarded to it and pushed with the tag. Checked before release: 525 tests, ruff
 clean.
+GitHub release v0.2.0 published (→ PyPI 0.2.0). Then, on `dev`, the workflow
+housekeeping from RELEASING.md: actions v7 (Node 24), `tests.yml` (also a gate before
+upload) and `tools/check_release.py` (tag = `__version__`, not on PyPI yet). Tests 528.
 
 ---
 

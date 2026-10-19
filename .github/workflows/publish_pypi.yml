@@ -6,9 +6,32 @@ on:
     types: [published]
   workflow_dispatch:
 
+permissions:
+  contents: read # needed by actions/checkout in a private repo (see RELEASING.md)
+
 jobs:
+  check:
+    name: Tag matches __version__, version not on PyPI yet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check the release
+        # a release checks its tag; a manual run (no tag) only checks PyPI
+        run: |
+          python tools/check_release.py --pypi \
+            ${{ github.event_name == 'release' && format('--tag {0}', github.ref_name) || '' }}
+
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
   pypi-publish:
     name: Publish release to PyPI
+    needs: [check, tests]
     runs-on: ubuntu-latest
     # No `environment:` block: GitHub environments need a paid plan for private repos,
     # so the PyPI Trusted Publisher is configured without an environment name.
@@ -17,9 +40,9 @@ jobs:
       id-token: write
       contents: read # needed by actions/checkout in a private repo, since listing permissions drops the defaults
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install dependencies

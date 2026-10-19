@@ -10,9 +10,22 @@
    gh release create vX.Y.Z --title "vX.Y.Z" --notes "..."
    ```
 
-4. Publishing the release triggers `.github/workflows/publish_pypi.yml`, which builds the package, runs `twine check`, and uploads to PyPI through Trusted Publishing (no API token stored anywhere).
+4. Publishing the release triggers `.github/workflows/publish_pypi.yml`. It runs two gates first, and uploads only if both pass:
+   - **check** (`tools/check_release.py`): the release tag must equal `v` + `__version__`, and that version must not be on PyPI yet. Each failure says what to fix.
+   - **tests**: the test workflow (`tests.yml`, called as a reusable workflow): ruff and pytest, CPU only, offscreen Qt.
 
-You can also start the workflow by hand from the Actions tab, or with `gh workflow run publish_pypi.yml --ref main`. It publishes whatever version is in `__init__.py` on that branch.
+   Then it builds the package, runs `twine check`, and uploads to PyPI through Trusted Publishing (no API token stored anywhere).
+
+You can also start the workflow by hand from the Actions tab, or with `gh workflow run publish_pypi.yml --ref main`. It publishes whatever version is in `__init__.py` on that branch (the PyPI check still runs; there is no tag to compare).
+
+To check a release locally before tagging: `python tools/check_release.py --tag vX.Y.Z --pypi`.
+
+## Tests on GitHub
+
+`.github/workflows/tests.yml` runs on every push to `main` or `dev`, on pull requests, by hand (`gh workflow run tests.yml --ref dev`), and before every upload. It installs `.[test,zarr]` plus PyYAML and matplotlib on Ubuntu 24.04 with Python 3.12. That gives 183 passed and 11 skipped in a clean local environment (2026-10-19). The skipped tests need torch / fast-acbf or PtyRAD, which CI does not install; the real-data tests skip because their files are only on the lab machine. A run takes about 2–3 minutes, which counts against the free plan's 2,000 Actions minutes a month for private repositories.
+
+- The runner is pinned to `ubuntu-24.04` so the apt packages for Qt's offscreen platform (`libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`) keep their names. Move it when 24.04 runners are retired.
+- Only Python 3.12 is tested, although `requires-python` says `>=3.10`.
 
 ## Current setup and why it differs from PtyRAD
 
@@ -65,9 +78,11 @@ Restore the protected `pypi` environment. It lets you require approval before up
 
 ### Housekeeping for the workflow
 
-These aren't urgent, but they will need attention:
+Done on 2026-10-19, after the v0.2.0 run warned about Node 20:
 
-- **Update the actions.** `actions/checkout@v4` and `actions/setup-python@v5` run on Node.js 20, which GitHub has deprecated. Each run shows a warning because GitHub forces them onto Node 24. The latest releases, as of 2026-09-29, are `checkout@v7` and `setup-python@v7`. Check their release notes before upgrading. `pypa/gh-action-pypi-publish@release/v1` updates itself.
-- **Runner image.** `ubuntu-latest` moves to Ubuntu 26 starting 2026-10-19, according to a GitHub notice in the run log. That shouldn't matter for a pure-Python build, but it's worth knowing if a run fails around that date.
-- **Check that the tag matches the version.** Nothing currently stops you from publishing release `v0.2.0` while `__version__` still says `0.1.0`: the upload would use the old number, and PyPI would reject it if that version already exists. A step that compares `${{ github.ref_name }}` with `__version__` for release events would catch this.
-- **Run tests before publishing.** Once there's real code, add a test job (like PtyRAD's `interface_tests.yml`) and make the publish job depend on it with `needs:`.
+- **Actions updated** to `actions/checkout@v7` and `actions/setup-python@v7`, which run on Node 24, so the Node 20 deprecation warning is gone. Neither release changes anything these workflows use: checkout v7 blocks fork checkouts under `pull_request_target`, and setup-python v7 removes the `pip-install` input. `pypa/gh-action-pypi-publish@release/v1` updates itself.
+- **Tag and version check** (`tools/check_release.py`, tested in `tests/test_release_tools.py`) runs before every upload.
+- **Tests before publishing**: the publish job `needs: [check, tests]`.
+- **Runner image**: the build and publish jobs stay on `ubuntu-latest` (now Ubuntu 26), which is fine for a pure-Python build; the test job is pinned to `ubuntu-24.04` (see above).
+
+Still open: the first `tests.yml` run on GitHub. The workflow passes `actionlint`, and the same steps pass in a clean local environment, but it has not run on a GitHub runner yet. Push `dev` (or run it by hand) before the next release, so a problem with the runner's Qt libraries does not hold up an upload.
