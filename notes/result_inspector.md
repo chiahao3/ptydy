@@ -285,3 +285,12 @@ Open questions (for the user):
 - Should **background live runs** be polled (slowly) so their state dots stay current?
 - A **side-by-side** compare (two runs in one view, linked zoom) would be the next step
   beyond switching; worth it?
+
+**Chosen (user, 2026-10-19): tabs + the explorer, explorer hidden by default.** Branch
+`feat/inspector-multirun-tabs-explorer` (from `-tabs`): the run tabs switch runs; the
+files panel (`gui/inspector/explorer.py`, View ▸ *Files*) is hidden until shown, and the
+choice is remembered (`inspector/files_panel`). Opening a folder of runs shows it, since
+that list is the reason to open a folder of runs (the Runs chip is gone). Hidden, it does
+not follow the runs (it catches up when shown), so it costs nothing per switch. Cards
+and tabs highlight the same tokens (`label_segments` compares on the same folders as
+`short_labels`).

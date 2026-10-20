@@ -476,6 +476,15 @@ QTabBar#runTabs::close-button {{ image: url({ico['close']}); subcontrol-position
 QTabBar#runTabs::close-button:hover {{ background: {t.hover}; border-radius: 3px; }}
 QToolButton#runTabAdd {{ padding: 3px; border-radius: {r}px; margin-top: 3px; }}
 QToolButton#runTabAdd::menu-indicator {{ image: none; width: 0; }}
+QWidget#explorer {{ background: {t.window}; border-right: 1px solid {t.border}; }}
+QWidget#explorerBody, QScrollArea#explorerScroll {{ background: {t.window}; }}
+QFrame#runCard {{ border-left: 3px solid transparent; background: transparent; }}
+QFrame#runCard:hover {{ background: {t.hover}; }}
+QFrame#runCard[current="true"] {{ border-left-color: {t.accent};
+    background: {_mix(t.window, t.accent, 0.10)}; }}
+QLabel#runThumb {{ background: {t.base}; border: 1px solid {t.border}; }}
+QToolButton#rowClose {{ padding: 2px; border-radius: {r}px; }}
+QToolButton#rowClose:hover {{ background: {_mix(t.hover, t.text, 0.08)}; }}
 QLabel#kpiLabel {{ color: {t.muted}; font-size: 7.5pt; letter-spacing: 0.5px; }}
 QLabel#kpiValue {{ font-size: 11pt; font-family: "{_pick_family(t.mono_families) or 'monospace'}"; }}
 QLabel#formatChip, QLabel#statusChip {{ border: 1px solid {t.border}; border-radius: 9px;

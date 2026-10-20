@@ -348,3 +348,13 @@ def test_a_fit_in_flight_is_redone_for_the_new_model(ins, two, qtbot):
     settle(qtbot, ins)
     drawer = ins.views["probe"].aberrations
     assert drawer.fitted_path == ins.model.path and ins.model.path.startswith(str(a))
+
+
+def test_label_segments_match_short_labels(tmp_path):
+    leaf = "full_N4096_p4_1obj"
+    runs = OpenRuns()
+    a = runs.add(OpenRun(tmp_path / "px_g1_c" / "v1" / leaf))
+    runs.add(OpenRun(tmp_path / "px_g1_c" / "v2" / leaf))
+    runs.add(OpenRun(tmp_path / "px_g2_c" / "v2" / leaf))
+    hot = "_".join(t for t, d in runs.label_segments(a) if d)
+    assert hot == runs.short_labels()[a] == "g1_v1"  # "px", "c" are shared

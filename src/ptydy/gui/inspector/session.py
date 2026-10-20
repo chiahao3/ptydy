@@ -136,13 +136,14 @@ class OpenRuns:
         return out
 
     def label_segments(self, run: OpenRun) -> list[tuple[str, bool]]:
-        """``run.label`` cut into ``(text, differs)`` pieces, separators kept, ``differs``
-        True for the tokens not all open runs share (to highlight them)."""
+        """The run's name, at the depth the runs are compared on (as
+        :meth:`short_labels`), cut into ``(text, differs)`` pieces, separators kept,
+        ``differs`` True for the tokens not all open runs share (to highlight them)."""
         common = self._common_tokens()
         if not common:
             return [(run.label, False)]
         out: list[tuple[str, bool]] = []
-        for piece in re.split(r"([_/])", run.label):
+        for piece in re.split(r"([_/])", self._deep_labels()[run]):
             differs = bool(piece) and piece not in "_/" and piece not in common
             if out and out[-1][1] == differs:
                 out[-1] = (out[-1][0] + piece, differs)

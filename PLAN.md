@@ -551,7 +551,8 @@ upload) and `tools/check_release.py` (tag = `__version__`, not on PyPI yet). Tes
 `feat/inspector-multirun` (from `dev`): open runs side by side in memory, switching keeps
 the tab, settings, zoom and iteration (`gui/inspector/session.py`); a fit in flight is
 redone when the model changes (fix). Three switcher designs, one branch each from it, for
-the user to choose: `-dropdown`, `-tabs`, `-explorer`. Decisions, benchmarks (switching
+the user to choose: `-dropdown`, `-tabs`, `-explorer`. The user chose tabs + explorer,
+the explorer hidden by default: `feat/inspector-multirun-tabs-explorer`. Decisions, benchmarks (switching
 20 – 44 ms median, no file read twice) and the compatibility matrix in
 [notes/result_inspector.md](notes/result_inspector.md). Tests 528 → 551 (base), +7 – 8
 per design. Not merged.

@@ -35,6 +35,8 @@ def main() -> int:
     ap.add_argument("runs", nargs="*")
     ap.add_argument("--out", default=str(SCRATCH / "ptydy_inspector" / "shots"))
     ap.add_argument("--size", default="1600x1000")
+    ap.add_argument("--files", action="store_true",
+                    help="show the files panel (when the branch has one); names end in _files")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -48,7 +50,7 @@ def main() -> int:
 
     branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True,
                             text=True, cwd=Path(ptydy.__file__).parent).stdout.strip()
-    tag = branch.split("/")[-1]
+    tag = branch.split("/")[-1] + ("_files" if args.files else "")
     pg.setConfigOptions(imageAxisOrder="row-major")
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     settings = QtCore.QSettings(str(out / "s.ini"), QtCore.QSettings.Format.IniFormat)
@@ -65,7 +67,7 @@ def main() -> int:
             app.processEvents()
             if QtCore.QThreadPool.globalInstance().activeThreadCount() == 0 \
                     and not ins.loader.busy():
-                for _ in range(5):
+                for _ in range(20):  # (and timers such as thumbnails, 250 ms)
                     app.processEvents()
                     time.sleep(0.02)
                 return
@@ -80,6 +82,8 @@ def main() -> int:
     for r in runs:
         ins.open_path(r)
         settle()
+    if args.files and hasattr(ins, "files_action"):
+        ins.files_action.setChecked(True)
     shot("overview")
     ins.show_tab("object")
     shot("object")

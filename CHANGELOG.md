@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its new saves when it comes back. Dropping several outputs opens them all
 - Run names show what tells the open runs apart (the `_` / `/` tokens they do not share)
 - Inspector run switcher (tabs): a tab per open run under the ribbon (state dot, closable, movable, "+" to open more); the run header is one line
+- Inspector files panel (View ▸ Files, hidden until shown; remembered): a card per open
+  run (object thumbnail, the differing tokens, state, close) and, when a folder of runs
+  is opened, its runs (the panel then shows itself; it replaces the Runs chip)
 - CI: `tests.yml` (ruff + pytest, offscreen Qt) on pushes to main / dev, pull requests
   and before every PyPI upload; `tools/check_release.py` stops an upload whose tag does
   not match `__version__` or whose version is already on PyPI

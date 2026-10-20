@@ -50,6 +50,8 @@ if TYPE_CHECKING:
 REFRESH_LIVE_MS = 2000
 REFRESH_IDLE_MS = 15000
 RECENT_KEY = "inspector/recent"
+FILES_PANEL_KEY = "inspector/files_panel"
+"""Whether the files panel is shown (hidden until the user shows it)."""
 MAX_RECENT = 8
 TABS = ("overview", "object", "probe", "positions", "figures", "metadata", "params", "log")
 
@@ -219,11 +221,18 @@ class ResultInspector(PipelineApp):
         self.header = RunHeader()
         self.header.set_compact()
         ml.addWidget(self.header)
+        from .explorer import ExplorerPanel
+
         self.split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
+        self.split.setChildrenCollapsible(False)
         self.runs = RunsPanel()
         self.runs.run_selected.connect(lambda p: self.open_run(p))
         self.runs.hide()
-        self.split.addWidget(self.runs)
+        self.explorer = ExplorerPanel(self)
+        self.explorer.set_folder_panel(self.runs)
+        self.explorer.collapsed.connect(lambda: self.files_action.setChecked(False))
+        self.explorer.setVisible(self.files_action.isChecked())
+        self.split.addWidget(self.explorer)
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setObjectName("analysisTabs")
         self.tabs.setDocumentMode(True)
@@ -246,7 +255,7 @@ class ResultInspector(PipelineApp):
         self.timeline.follow_toggled.connect(self._follow_toggled)
         ml.addWidget(self.timeline)
         self.pages.addWidget(self.main)
-        self.runs_action.toggled.connect(self.runs.setVisible)
+        self.files_action.toggled.connect(self.explorer.setVisible)
         self._controls_toggled(self.controls_action.isChecked())
 
     # ================================================================== ribbon
@@ -283,6 +292,16 @@ class ResultInspector(PipelineApp):
         self.controls_action.setToolTip("Show the controls under the images")
         self.controls_action.toggled.connect(self._controls_toggled)
         b = g.add_button("", action=self.controls_action)
+        b.setObjectName("chipButton")
+        self.files_action = QtGui.QAction("Files", self)
+        self.files_action.setCheckable(True)
+        self.files_action.setChecked(bool(self.settings is not None and self.settings.value(
+            FILES_PANEL_KEY, False, type=bool)))
+        self.files_action.setToolTip("The files panel: the runs open (with thumbnails), and "
+                                     "the runs of the folder opened")
+        self.files_action.toggled.connect(
+            lambda on: self.settings is not None and self.settings.setValue(FILES_PANEL_KEY, on))
+        b = g.add_button("", action=self.files_action)
         b.setObjectName("chipButton")
         self.runs_action = QtGui.QAction("Runs", self)
         self.runs_action.setCheckable(True)
@@ -525,10 +544,14 @@ class ResultInspector(PipelineApp):
         self.statusBar().showMessage(text, 8000)
 
     def _show_runs_panel(self, on: bool) -> None:
-        self.runs_button.setVisible(on)
+        """The folder's runs are a section of the files panel (no Runs chip), which shows
+        itself for them: the list is the point of opening a folder of runs."""
         self.runs_action.setChecked(on)
         if self.main is not None:
             self.runs.setVisible(on)
+            self.explorer.show_folder(on)
+            if on:
+                self.files_action.setChecked(True)
 
     # ================================================================== iterations
     @property
@@ -766,6 +789,7 @@ class ResultInspector(PipelineApp):
         if self.main is not None:
             self.timeline.restyle()
             self.switcher.restyle()
+            self.explorer.restyle()
         for v in self.views.values():
             r = getattr(v, "restyle", None)
             if r is not None:

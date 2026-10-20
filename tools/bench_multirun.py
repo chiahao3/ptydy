@@ -46,6 +46,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(SCRATCH / "ptydy_inspector" / "multirun"))
     ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--files", action="store_true", help="with the files panel shown")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -87,6 +88,9 @@ def main() -> int:
 
     branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True,
                             text=True, cwd=Path(ptydy.__file__).parent).stdout.strip()
+    if args.files and hasattr(ins, "files_action"):
+        ins.files_action.setChecked(True)
+        branch += " (files panel)"
     res = {"branch": branch, "runs": runs, "open": {}, "switch": {}, "memory": []}
 
     def step(label, fn):
@@ -117,7 +121,7 @@ def main() -> int:
     res["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     res["cache_budget_mb"] = ins.loader.cache.budget / 2**20
     res["open_runs"] = len(getattr(ins, "open_runs", [])) or 1
-    (out / f"bench_{branch.replace('/', '_')}.json").write_text(json.dumps(res, indent=2))
+    (out / f"bench_{branch.replace('/', '_').replace(' ', '_')}.json").write_text(json.dumps(res, indent=2))
     print(f"branch {branch}: {len(runs)} runs, cache budget {res['cache_budget_mb']:.0f} MB")
     for name, t in res["open"].items():
         print(f"  first open {name:20s} {t:7.3f} s")
