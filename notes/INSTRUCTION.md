@@ -157,8 +157,21 @@ without needing PtyRAD installed; the header says which format a file is.
 - **Open:** drop a `model_iter*.hdf5`, a run's output folder, or a folder of runs (an
   `output/` folder, a hypertune study) on the window; or **Open ▸ Model file…** (Ctrl+O)
   / **Folder…** (Ctrl+Shift+O) / **Recent**. A dropped model file opens its whole folder
-  at that iteration. A folder of runs lists them in the **Runs** panel (state,
-  iteration, loss); click one to open it.
+  at that iteration. A folder of runs lists them in the **Files** panel's *Folder*
+  section (state, iteration, loss); click one to open it.
+- **Several runs:** each run you open stays open, one **tab** per run under the ribbon
+  (the tab names what differs between the open runs, e.g. `v1` / `ab3krim`; the tooltip
+  has the path and state; drag to reorder, × or **Ctrl+W** to close, **+** to open more,
+  *Close ▸ Close all runs*). **Ctrl+Tab** / **Ctrl+Shift+Tab** go through them. Switching
+  keeps the tab you are on, every view's settings (quantity, mode, colour map, scaling,
+  levels) and the zoom (for images of the same size), and the iteration: the latest
+  stays the latest, otherwise the same iteration or the nearest saved one. Runs read
+  once are switched to at once. A live run in the background catches up when you come
+  back to it.
+- **Files panel** (**View ▸ Files**, hidden until you show it; remembered): a card per
+  open run with a thumbnail of its object phase, its full name (the differing parts
+  highlighted), state and iteration; and, when a folder of runs was opened, that
+  folder's runs below (the panel then shows itself).
 - **Header:** format, state (**● Running**, **Finished**, **No progress** (the log has
   not changed for a while), **Failed** (a traceback after the last iteration), **Saved
   outputs** (no log)), iteration / planned with a progress bar, loss, time per
@@ -236,6 +249,6 @@ Tabs:
   The device the job ran on (GPU name, CPU, region mode) is read from the log and shown
   in the Overview's run facts.
 
-**Ribbon ▸ View ▸ Controls** hides the controls under the images; **Runs** shows or hides
-the runs panel. Images export as in the data viewer (Export in each pane's header).
+**Ribbon ▸ View ▸ Controls** hides the controls under the images; **Files** shows or hides
+the files panel. Images export as in the data viewer (Export in each pane's header).
 

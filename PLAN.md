@@ -18,15 +18,15 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 7, 2026-10-19; last release v0.2.0)
+## 1. Start here (state at the end of session 8, 2026-10-19; last release v0.3.0)
 
 | item | state |
 |------|-------|
-| version | **`0.2.0`** (tag `v0.2.0`, the result inspector; `main`, `dev` and the tag pushed; not released on GitHub / PyPI yet). `0.1.1` = tag `v0.1.1`, pushed, not released. `0.1.0` = tag `v0.1.0`, pushed, not released. `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag |
+| version | **`0.3.0`** (tag `v0.3.0`, several runs open in the inspector; `main`, `dev` and the tag pushed; GitHub release → PyPI). `0.2.0` = tag `v0.2.0`, the result inspector, GitHub release → PyPI. `0.1.1` = tag `v0.1.1`, pushed, not released. `0.1.0` = tag `v0.1.0`, pushed, not released. `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag. **`feat/inspector-multirun`** = session 8 core (from `dev`), with three switcher designs branched from it (`-dropdown`, `-tabs`, `-explorer`; kept for reference, not merged); the chosen **`feat/inspector-multirun-tabs-explorer`** (tabs + files panel hidden by default) was fast-forwarded into `dev` and `main` as `v0.3.0` |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 528 pass in ~110 s CPU-only (session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 570 pass in ~140 s CPU-only (session 8: +42 for several runs open and the tabs / files panel; session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -128,10 +128,12 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       the probe: does each come back as you left it? Aberration drawer: is ±π/4 the
       right default residual range, and does the Maréchal verdict agree with your
       judgement of a good fit?
-- [ ] **Several runs open (session 8, 2026-10-19).** Try the three switcher branches
-      (`feat/inspector-multirun-dropdown`, `-tabs`, `-explorer`) on your runs and pick
-      one (or a mix). Does the carried-over iteration / zoom / contrast help or surprise?
-      Open questions in [notes/result_inspector.md](notes/result_inspector.md).
+- [x] **Several runs open (session 8, 2026-10-19): pick a switcher.** Chosen: tabs + the
+      files panel, hidden by default (released in 0.3.0).
+- [ ] **Several runs open, in use.** With a display: tab widths with long names, the
+      files panel's thumbnails, Ctrl+Tab. Does the carried-over iteration / zoom /
+      contrast help or surprise? Open questions in
+      [notes/result_inspector.md](notes/result_inspector.md).
 - [ ] **Inspector conventions.** Fourier phase as −arg ψ(k); object depth sum = summed
       phase and multiplied amplitude; "scanned area" = PtyRAD's `*_crop` box; v1 position
       refinement measured against the first saved model.
@@ -552,7 +554,13 @@ upload) and `tools/check_release.py` (tag = `__version__`, not on PyPI yet). Tes
 the tab, settings, zoom and iteration (`gui/inspector/session.py`); a fit in flight is
 redone when the model changes (fix). Three switcher designs, one branch each from it, for
 the user to choose: `-dropdown`, `-tabs`, `-explorer`. The user chose tabs + explorer,
-the explorer hidden by default: `feat/inspector-multirun-tabs-explorer`. Decisions, benchmarks (switching
+the explorer hidden by default: `feat/inspector-multirun-tabs-explorer`.
+
+Released as **0.3.0** (tag `v0.3.0`, 2026-10-19; minor: several runs open is a new way
+of working in the inspector, at the user's request) from
+`feat/inspector-multirun-tabs-explorer`; `main` and `dev` fast-forwarded to it and pushed
+with the tag; GitHub release published (→ PyPI). Checked before release: 570 tests,
+ruff clean. Decisions, benchmarks (switching
 20 – 44 ms median, no file read twice) and the compatibility matrix in
 [notes/result_inspector.md](notes/result_inspector.md). Tests 528 → 551 (base), +7 – 8
 per design. Not merged.

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-10-19
 ### Added
 - Result inspector: **several runs open at once**. Opening a run adds it to the open
   runs; switching (Ctrl+Tab / Ctrl+Shift+Tab, or the run switcher) keeps the tab, every
@@ -16,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   drops its models; *Close ▸ Close all runs*. A live run left in the background picks up
   its new saves when it comes back. Dropping several outputs opens them all
 - Run names show what tells the open runs apart (the `_` / `/` tokens they do not share)
-- Inspector run switcher (tabs): a tab per open run under the ribbon (state dot, closable, movable, "+" to open more); the run header is one line
+- Inspector run tabs: a tab per open run under the ribbon (state dot, closable,
+  movable, "+" to open more); the run header is one line
 - Inspector files panel (View ▸ Files, hidden until shown; remembered): a card per open
   run (object thumbnail, the differing tokens, state, close) and, when a folder of runs
   is opened, its runs (the panel then shows itself; it replaces the Runs chip)

@@ -2,7 +2,7 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development (0.2.0).** The data viewer, fast-acbf and the result
+> **Status: early development (0.3.0).** The data viewer, fast-acbf and the result
 > inspector work; the other planned apps do not exist yet. Expect the interface to change between releases;
 > installing from source is recommended while it does.
 
@@ -46,8 +46,10 @@ appear in the ribbon under the main menu.
   z with the focus, **aberration fit** with PtyRAD params to copy and the coefficients over
   iterations), positions, PtyRAD's figures (saved, or redrawn by PtyRAD's plotting
   functions), metadata (filterable) and the log. Play through the saved iterations; a
-  running job is followed as it saves. Drop a model file or folder on the window, or
-  `ptydy path/to/output_folder`.
+  running job is followed as it saves. **Several runs stay open**, one tab each:
+  switching keeps the tab, the display settings, the zoom and the iteration, so runs
+  compare at a glance; a Files panel (View ▸ Files) shows them with thumbnails. Drop a
+  model file or folder on the window, or `ptydy path/to/output_folder`.
 
 ## Installation (from source)
 
