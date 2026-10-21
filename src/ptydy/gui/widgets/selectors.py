@@ -58,6 +58,8 @@ class Selector(QtCore.QObject):
         """Adopt a new image size; ``reset`` recentres the selection."""
         changed = tuple(shape) != self.image_shape
         self.image_shape = (int(shape[0]), int(shape[1]))
+        if reset or changed:
+            self._remove()  # else set_shape keeps the old centre (off a smaller image)
         if reset or changed or not self._items:
             self.set_shape(self.shape)
 
