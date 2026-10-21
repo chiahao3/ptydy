@@ -84,6 +84,22 @@ def colormap(name: str) -> pg.ColorMap:
     return pg.colormap.get(name)
 
 
+def gray_qimage(img: np.ndarray, cmap: str = "gray", levels=None) -> QtGui.QImage:
+    """A real image as an 8-bit QImage through a colour map (thumbnails)."""
+    a = np.asarray(img, dtype=np.float64)
+    finite = np.isfinite(a)
+    if levels is None:
+        lo, hi = (np.percentile(a[finite], (0.5, 99.5)) if finite.any() else (0.0, 1.0))
+    else:
+        lo, hi = levels
+    norm = np.clip((np.nan_to_num(a, nan=lo) - lo) / ((hi - lo) or 1.0), 0, 1)
+    lut = colormap(cmap).getLookupTable(0.0, 1.0, 256, alpha=False).astype(np.uint8)
+    rgb = np.ascontiguousarray(lut[np.round(norm * 255).astype(int)])
+    h, w = rgb.shape[:2]
+    q = QtGui.QImage(rgb.data, w, h, 3 * w, QtGui.QImage.Format.Format_RGB888)
+    return q.copy()
+
+
 def _fmt(v: float) -> str:
     return "–" if not np.isfinite(v) else f"{v:.4g}"
 

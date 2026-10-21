@@ -10,10 +10,11 @@ arrays (:attr:`OpenRun.first` is dropped when switching away).
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from ..open_items import OpenItems, path_key
 
 if TYPE_CHECKING:
     from ...recon.folder import ReconFolder, RunStatus
@@ -57,99 +58,9 @@ class OpenRun:
         return [self.model_path(i) for i in self.iterations]
 
 
-class OpenRuns:
-    def __init__(self):
-        self.items: list[OpenRun] = []
-
-    def __len__(self) -> int:
-        return len(self.items)
-
-    def __iter__(self):
-        return iter(self.items)
-
+class OpenRuns(OpenItems[OpenRun]):
     def find(self, path) -> OpenRun | None:
-        k = _key(Path(path))
-        return next((r for r in self.items if r.key == k), None)
-
-    def add(self, run: OpenRun) -> OpenRun:
-        if self.find(run.path) is not None:
-            raise ValueError(f"{run.path} is open already")
-        self.items.append(run)
-        self.labels()
-        return run
-
-    def remove(self, run: OpenRun) -> OpenRun | None:
-        """Drop ``run``; the one to show instead (the next, else the previous)."""
-        i = self.items.index(run)
-        self.items.pop(i)
-        self.labels()
-        if not self.items:
-            return None
-        return self.items[min(i, len(self.items) - 1)]
-
-    def move(self, src: int, dst: int) -> None:
-        self.items.insert(dst, self.items.pop(src))
-
-    def step(self, run: OpenRun, n: int) -> OpenRun:
-        i = self.items.index(run)
-        return self.items[(i + n) % len(self.items)]
-
-    def labels(self) -> list[str]:
-        """The names to show: the folder or file name, with as many parent folders as it
-        takes to tell runs of the same name apart (``a/run``, ``b/run``)."""
-        depth = {r: 1 for r in self.items}
-        for _ in range(8):
-            names = {r: "/".join(r.path.parts[-depth[r]:]) for r in self.items}
-            clash = [r for r in self.items
-                     if sum(names[q] == names[r] for q in self.items) > 1]
-            if not clash:
-                break
-            for r in clash:
-                depth[r] = min(depth[r] + 1, len(r.path.parts))
-        for r in self.items:
-            r.label = "/".join(r.path.parts[-depth[r]:])
-        return [r.label for r in self.items]
-
-    def _deep_labels(self) -> dict[OpenRun, str]:
-        """Every run's path to the depth of the deepest label, so that runs are compared
-        on the same folders."""
-        depth = max((len(Path(r.label).parts) for r in self.items), default=1)
-        return {r: "/".join(r.path.parts[-depth:]) for r in self.items}
-
-    def _common_tokens(self) -> set[str]:
-        if len(self.items) < 2:
-            return set()
-        return set.intersection(*({t for t in re.split(r"[_/]", s) if t}
-                                  for s in self._deep_labels().values()))
-
-    def short_labels(self) -> dict[OpenRun, str]:
-        """What tells each run apart: its label without the ``_`` / ``/`` separated
-        tokens all open runs share (PtyRAD names its folders after the settings, so runs
-        of one study differ in a token or two). The whole label when one run is open,
-        or when nothing is left."""
-        common = self._common_tokens()
-        deep = self._deep_labels()
-        out = {}
-        for r in self.items:
-            rest = [t for t in re.split(r"[_/]", deep[r]) if t and t not in common]
-            out[r] = "_".join(rest) if rest else r.label
-        return out
-
-    def label_segments(self, run: OpenRun) -> list[tuple[str, bool]]:
-        """The run's name, at the depth the runs are compared on (as
-        :meth:`short_labels`), cut into ``(text, differs)`` pieces, separators kept,
-        ``differs`` True for the tokens not all open runs share (to highlight them)."""
-        common = self._common_tokens()
-        if not common:
-            return [(run.label, False)]
-        out: list[tuple[str, bool]] = []
-        for piece in re.split(r"([_/])", self._deep_labels()[run]):
-            differs = bool(piece) and piece not in "_/" and piece not in common
-            if out and out[-1][1] == differs:
-                out[-1] = (out[-1][0] + piece, differs)
-            elif piece:
-                out.append((piece, differs))
-        return out
+        return self.find_key(_key(Path(path)))
 
 
 def carry_iteration(new: list[int], old: list[int], old_wanted: int | None) -> int | None:
@@ -165,8 +76,4 @@ def carry_iteration(new: list[int], old: list[int], old_wanted: int | None) -> i
     return min(new, key=lambda i: (abs(i - old_wanted), i))
 
 
-def _key(path: Path) -> str:
-    try:
-        return str(path.resolve())
-    except OSError:
-        return str(path.absolute())
+_key = path_key
