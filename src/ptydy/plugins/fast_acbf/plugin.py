@@ -8,6 +8,14 @@ two front ends on the data viewer (``host``, see :mod:`ptydy.gui.plugins`):
 - a pipeline app on the rail (:mod:`.app`) whose page is the dashboard (previews,
   per-aberration values, automated refinement) for the advanced workflow
 
+Each dataset open in the viewer has its own :class:`DatasetState` (settings, results,
+history, the ribbon's values and the solver), so switching datasets in the viewer brings
+them back without a rebuild; a run that finishes after a switch goes to its dataset.
+Solvers of datasets not on screen are kept within :func:`solver_cache_bytes` (each holds
+a float32 copy of its dataset); the one used longest ago is freed first, and rebuilt
+when next needed. The fast-acbf app has no dataset switch of its own: it shows the
+dataset on screen in the viewer.
+
 Calibration opens the viewer's calibration dialog (``host.open_calibration``). Live View
 is available only when the host can stream datacube updates
 (``register_result_callback``); ptydy does not stream yet.
@@ -17,8 +25,10 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 import traceback
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -66,6 +76,54 @@ if TYPE_CHECKING:
 WARM_UP_DELAY_MS = 1500
 """After start-up, import torch and fast-acbf in the background (``PTYDY_NO_PRELOAD=1``
 turns it off); the CUDA context follows once a dataset is open."""
+MAX_BACKGROUND_SOLVERS = 4
+"""At most this many solvers of datasets not on screen are kept."""
+SOLVER_CACHE_FRACTION = 0.25
+"""Solvers of datasets not on screen may hold this fraction of the physical memory."""
+
+
+def solver_bytes(datacube) -> int:
+    """Host memory a solver of ``datacube`` holds: a float32 copy of the data (measured:
+    +1.0 GB for the 1 GB demo dataset, +0.26 GB for a 0.27 GB one)."""
+    data = getattr(datacube, "data", None)
+    if data is None:
+        return 0
+    return int(np.prod(data.shape)) * 4
+
+
+def solver_cache_bytes() -> int:
+    """How much the solvers of datasets not on screen may hold
+    (``PTYDY_ACBF_SOLVER_CACHE_GB`` overrides it; 0 keeps none)."""
+    env = os.environ.get("PTYDY_ACBF_SOLVER_CACHE_GB")
+    if env:
+        return int(float(env) * 2**30)
+    from ptydy.io.base import total_memory
+
+    total = total_memory()
+    return int(SOLVER_CACHE_FRACTION * total) if total else 2 * 2**30
+
+
+@dataclass(eq=False)
+class DatasetState:
+    """What fast-acbf keeps for one dataset."""
+
+    datacube: object
+    config: FastAcbfConfig = field(default_factory=FastAcbfConfig)
+    job_state: FastAcbfJobState = field(default_factory=FastAcbfJobState)
+    last_result: dict | None = None
+    """The latest reconstruction (shown when the dashboard comes to this dataset)."""
+    last_stack: tuple[dict, tuple | None] | None = None
+    """The latest depth stack and the dashboard's request key it was computed for."""
+    history: list[dict] = field(default_factory=list)
+    """Refinement history (label, config, metric), including runs from the ribbon."""
+    pending_label: str | None = None
+    pending_acbf: bool = False
+    """An acBF waits for the calibration dialog to close."""
+    ribbon: dict | None = None
+    """The ribbon group's values while another dataset is on screen."""
+    depth_mode: str = "2D"
+    used: float = 0.0
+    """When it was last on screen (the solver used longest ago is freed first)."""
 
 
 class FastAcbfPlugin(QWidget):
@@ -78,25 +136,23 @@ class FastAcbfPlugin(QWidget):
         super().__init__(parent=host)
         self.setVisible(False)  # a QObject-like helper; its UI is the ribbon group and app
         self.host = host
-        self.config = FastAcbfConfig()
-        self.job_state = FastAcbfJobState()
+        self._states: dict[int, DatasetState] = {}
+        """id(datacube) -> its state, for the datasets open in the host."""
+        self._idle = DatasetState(None)
+        """The state while no dataset is open."""
+        self._shown: DatasetState | None = None
+        """The state the ribbon (and the dashboard, see ``_dashboard_for``) show."""
+        self._dashboard_for: DatasetState | None = None
         self.runner: FastAcbfRunner | None = None
         self.dashboard: FastAcbfDashboard | None = None
         self.live_view_session: LiveViewSession | None = None
         self.live_view_dock: LiveViewDock | None = None
         self.simple_menu_orientation_dialog: SimpleMenuOrientationDialog | None = None
-        self._pending_simple_menu_acbf = False
         self._live_view_callback_registered = False
         self._stopping_live_view = False
         self._live_view_display_keys: dict[str, tuple[str, tuple[int, ...]]] = {}
         self._live_view_last_display: dict[str, tuple[str, np.ndarray, FastAcbfConfig]] = {}
         self._dataset_generation = 0
-        self._last_result: dict | None = None
-        """The latest reconstruction, shown when the dashboard is first opened."""
-        self.history: list[dict] = []
-        """Refinement history of this dataset (label, config, metric), kept here so it
-        outlives the dashboard and includes runs started from the viewer's ribbon."""
-        self._pending_label: str | None = None
         self._mean_dp_pending: tuple[object, list[Callable[[], None]]] | None = None
         """(datacube, calls waiting for its mean pattern) while it is computed."""
         self._warmed_up = 0  # 1: torch and fast-acbf imported, 2: and the CUDA context
@@ -108,6 +164,10 @@ class FastAcbfPlugin(QWidget):
         self.live_view_action.toggled.connect(self._live_view_toggled)
 
         host.signal_datacube_changed.connect(self._datacube_changed)
+        self._several = hasattr(host, "dataset_closed")
+        """The host keeps several datasets open (and says when one is closed)."""
+        if self._several:
+            host.dataset_closed.connect(self._dataset_closed)
 
         self.ribbon = AcbfRibbonGroup(upscale=self.config.upscale)
         self._connect_ribbon(self.ribbon)
@@ -137,6 +197,38 @@ class FastAcbfPlugin(QWidget):
 
         threading.Thread(target=run, name="fast-acbf warm-up", daemon=True).start()
 
+    # ---- the state of the dataset on screen
+    @property
+    def state(self) -> DatasetState:
+        """The state of the dataset on screen in the host."""
+        dc = getattr(self.host, "datacube", None)
+        if dc is None:
+            return self._idle
+        return self._state_of(dc)
+
+    def _state_of(self, dc) -> DatasetState:
+        st = self._states.get(id(dc))
+        if st is None or st.datacube is not dc:
+            st = self._states[id(dc)] = DatasetState(dc)
+        return st
+
+    def _state_attr(name: str, doc: str):  # noqa: N805 (a property factory)
+        def get(self):
+            return getattr(self.state, name)
+
+        def set_(self, value):
+            setattr(self.state, name, value)
+
+        return property(get, set_, doc=doc)
+
+    config = _state_attr("config", "The settings of the dataset on screen.")
+    job_state = _state_attr("job_state", "Its solver (reused while its signature holds).")
+    _last_result = _state_attr("last_result", "Its latest reconstruction.")
+    history = _state_attr("history", "Its refinement history.")
+    _pending_label = _state_attr("pending_label", "The label of its next history row.")
+    _pending_simple_menu_acbf = _state_attr("pending_acbf", "An acBF waiting for calibration.")
+    del _state_attr
+
     def _connect_ribbon(self, ribbon: AcbfRibbonGroup) -> None:
         ribbon.tcbf_requested.connect(lambda: self._run_simple_menu("tcBF"))
         ribbon.acbf_requested.connect(lambda: self._run_simple_menu("acBF"))
@@ -160,44 +252,136 @@ class FastAcbfPlugin(QWidget):
             self.simple_menu_orientation_dialog.close()
 
     def _datacube_changed(self) -> None:
+        """The host's dataset on screen changed: a new one (fresh settings), one shown
+        before (its settings, results and solver come back) or none."""
         if self.live_view_session is not None:
             self._reassert_live_view_outputs()
             QTimer.singleShot(0, self._reassert_live_view_outputs)
             return
         self._dataset_generation += 1
-        self._pending_simple_menu_acbf = False
-        self._reset_diffraction_detector_selection()
-        self.config = FastAcbfConfig()
-        self._release_cached_solver()
-        self._last_result = None
-        self.history = []
-        self._pending_label = None
+        prev = self._shown
+        if prev is not None:
+            prev.pending_acbf = False  # it was waiting for that dataset's calibration
+            if prev.datacube is not None and id(prev.datacube) in self._states:
+                prev.ribbon = self.ribbon.state()
+                if self.dashboard is not None and self._dashboard_for is prev:
+                    prev.depth_mode = self.dashboard.depth_mode
+        dc = getattr(self.host, "datacube", None)
+        if not self._several:  # the host shows one dataset at a time: always a new one
+            for st in self._states.values():
+                self._forget(st)
+            self._states.clear()
+        new = dc is None or id(dc) not in self._states \
+            or self._states[id(dc)].datacube is not dc
+        if dc is None:
+            self._forget(self._idle)
+            self._idle = DatasetState(None)
+        state = self.state
+        state.used = time.monotonic()
+        self._shown = state
+        if new:
+            self._reset_diffraction_detector_selection()
         if self._mean_dp_pending is not None:  # the old dataset's average is not needed
             self._mean_dp_pending = None
-            self._set_actions_enabled(not self._runner_busy())
-        self._reset_offline_ui()
-        opened = getattr(self.host, "datacube", None) is not None
-        if opened:
+        self._show_state(state)
+        self._keep_solvers_within_budget()
+        if dc is not None:
             self._warm_up(cuda=True)  # a run is likely now
-        self._status("New datacube loaded; fast-acbf state reset." if opened
-                     else "Dataset closed; fast-acbf state reset.")
+        if dc is None:
+            self._status("Dataset closed; fast-acbf state reset.")
+        elif new:
+            self._status("New datacube loaded; fast-acbf state reset.")
+        else:
+            self._status(f"fast-acbf: the settings and results of {getattr(dc, 'name', '')}")
+
+    def _show_state(self, state: DatasetState) -> None:
+        """Put ``state`` on the ribbon, the orientation dialog and (now, or when the app
+        comes on screen) the dashboard."""
+        if state.ribbon is None:
+            self.ribbon.reset_for_new_dataset(state.config)
+        else:
+            self.ribbon.restore(state.ribbon)
+        self._set_actions_enabled(not self.busy)
+        if self.simple_menu_orientation_dialog is not None:
+            self.simple_menu_orientation_dialog.set_config(state.config)
+        if self.live_view_dock is not None:
+            self.live_view_dock.set_config(state.config)
+        if self.dashboard is not None:
+            self._dashboard_for = None  # filled again when the app comes on screen
+            shell = getattr(self.host, "shell", None)
+            if self.app is None or getattr(shell, "current_app", None) is self.app:
+                self.ensure_dashboard()
+
+    def _fill_dashboard(self, state: DatasetState, config: FastAcbfConfig | None = None) -> None:
+        """The dashboard as it was for ``state``: settings (``config``, default its own),
+        history, the latest result and depth stack (the views' own settings carry over,
+        as in the inspector)."""
+        dash = self.dashboard
+        dash.reset_for_new_dataset(config or state.config)
+        earlier = state.history[:-1] if state.last_result is not None else state.history
+        for entry in earlier:
+            dash.add_history(entry)
+        if state.last_result is not None:
+            dash.set_result(state.last_result)
+        if state.last_stack is not None:
+            result, key = state.last_stack
+            dash._pending_stack_key = key
+            dash.set_stack(result)
+            if state.depth_mode == "2D":
+                dash.set_depth_mode("2D")
+        self._dashboard_for = state
+
+    def _dataset_closed(self, dc) -> None:
+        state = self._states.pop(id(dc), None)
+        if state is not None and state.datacube is dc:
+            self._forget(state)
+            if self._dashboard_for is state:
+                self._dashboard_for = None
+            if self._shown is state:
+                self._shown = None
+
+    def _forget(self, state: DatasetState) -> None:
+        """Free a state's solver (a run still going on puts its solver in a state no
+        longer kept; :meth:`_job_finished` frees that one)."""
+        if state.job_state.solver is not None:
+            state.job_state = FastAcbfJobState()
+            self._collect_device_memory()
+        state.last_result = state.last_stack = None
+        state.history = []
+
+    def _keeps(self, state: DatasetState) -> bool:
+        return state is self._idle or self._states.get(id(state.datacube)) is state
+
+    def _keep_solvers_within_budget(self) -> None:
+        """Free the solvers of datasets not on screen, the one used longest ago first,
+        beyond :data:`MAX_BACKGROUND_SOLVERS` or :func:`solver_cache_bytes`."""
+        on_screen = self.state
+        kept = sorted((st for st in self._states.values()
+                       if st is not on_screen and st.job_state.solver is not None),
+                      key=lambda st: st.used, reverse=True)
+        budget, total, freed = solver_cache_bytes(), 0, False
+        for i, st in enumerate(kept):
+            total += solver_bytes(st.datacube)
+            if i >= MAX_BACKGROUND_SOLVERS or total > budget:
+                st.job_state = FastAcbfJobState()
+                freed = True
+        if freed:
+            self._collect_device_memory()
 
     def _reset_diffraction_detector_selection(self) -> None:
         """Replace any area detector with the neutral Point selector.
 
         A circle left over from the previous dataset would otherwise be read as the
-        BF-disk radius (max alpha) of the new one.
+        BF-disk radius (max alpha) of the new one. (A host that keeps several datasets
+        starts each with a point; setting it again would recompute its virtual image.)
         """
+        try:
+            shape = self.host.get_diffraction_detector()["shape"]
+            if getattr(shape, "value", shape) == "Point":
+                return
+        except Exception:
+            pass
         self.host.set_detector_shape("Point")
-
-    def _reset_offline_ui(self) -> None:
-        if self.dashboard is not None:
-            self.dashboard.reset_for_new_dataset(self.config)
-        if self.simple_menu_orientation_dialog is not None:
-            self.simple_menu_orientation_dialog.set_config(self.config)
-        self.ribbon.reset_for_new_dataset(self.config)
-        if self.live_view_dock is not None:
-            self.live_view_dock.set_config(self.config)
 
     def _status(self, message: str, timeout: int = 5000) -> None:
         try:
@@ -420,10 +604,11 @@ class FastAcbfPlugin(QWidget):
             return
         QTimer.singleShot(0, lambda: self._run_simple_menu("acBF"))
 
-    def _sync_dataset_calibration_from_config(self, config: FastAcbfConfig) -> None:
+    def _sync_dataset_calibration_from_config(self, config: FastAcbfConfig,
+                                              datacube=None) -> None:
         if not config.use_calibration:
             return
-        datacube = getattr(self.host, "datacube", None)
+        datacube = datacube if datacube is not None else getattr(self.host, "datacube", None)
         if datacube is not None:
             sync_config_to_datacube_calibration(datacube, config)
 
@@ -446,11 +631,9 @@ class FastAcbfPlugin(QWidget):
             self.dashboard.config_changed.connect(self._dashboard_config_changed)
             if self.app is not None:
                 self.app.set_page(self.dashboard)
-            earlier = self.history[:-1] if self._last_result is not None else self.history
-            for entry in earlier:
-                self.dashboard.add_history(entry)
-            if self._last_result is not None:
-                self.dashboard.set_result(self._last_result)
+            self._fill_dashboard(self.state, cfg)
+        elif self._dashboard_for is not self.state:  # another dataset since it was filled
+            self._fill_dashboard(self.state, cfg)
         else:
             self.dashboard.set_config(cfg)
         return self.dashboard
@@ -637,12 +820,6 @@ class FastAcbfPlugin(QWidget):
     def _collect_device_memory(self) -> None:
         free_device_memory()  # on the GUI thread: never imports torch
 
-    def _release_cached_solver(self) -> None:
-        had_solver = self.job_state.solver is not None
-        self.job_state = FastAcbfJobState()
-        if had_solver:  # gc.collect() takes ~0.2 s once torch is loaded
-            self._collect_device_memory()
-
     def _run(self, job, *, dataset_generation: int | None = None) -> None:
         generation = (
             self._dataset_generation if dataset_generation is None else dataset_generation
@@ -670,18 +847,20 @@ class FastAcbfPlugin(QWidget):
         if self.simple_menu_orientation_dialog is not None:
             self.simple_menu_orientation_dialog.set_config(config)
         data = self.host.datacube.data
+        state = self.state
+        state.used = time.monotonic()
         self.runner = FastAcbfRunner(
             job=job,
             data=data,
             config=config,
-            state=self.job_state,
+            state=state.job_state,
             parent=self,
         )
         self.runner.message.connect(lambda msg: self._status(msg, 0))
         self.runner.finished_result.connect(
-            lambda result: self._job_finished(result, generation)
+            lambda result: self._job_finished(result, generation, state)
         )
-        self.runner.failed.connect(lambda trace: self._job_failed(trace, generation))
+        self.runner.failed.connect(lambda trace: self._job_failed(trace, generation, state))
         self.runner.finished.connect(lambda: self._job_runner_finished(generation))
         self._set_actions_enabled(False)
         self._host_busy(True)
@@ -692,63 +871,100 @@ class FastAcbfPlugin(QWidget):
         self,
         result: dict,
         dataset_generation: int | None = None,
+        state: DatasetState | None = None,
     ) -> None:
-        if (
-            dataset_generation is not None
-            and dataset_generation != self._dataset_generation
-        ):
-            return
+        """Keep a finished run in the state of the dataset it ran on (``state``; without
+        it, the dataset on screen unless it changed since ``dataset_generation``) and show
+        it, in the viewer's dataset in the background if another one is on screen."""
+        if state is None:
+            if (dataset_generation is not None
+                    and dataset_generation != self._dataset_generation):
+                return
+            state = self.state
         # keep the solver in job_state only: results are stored (here, in the dashboard),
         # and a solver left in one would keep its dataset in GPU memory after a rebuild
         solver = result.pop("solver", None)
-        self.job_state.solver = solver
-        self.job_state.signature = result.get("signature")
-        self.config = result.get("config", self.config).copy()
-        self._sync_dataset_calibration_from_config(self.config)
+        if not self._keeps(state):  # its dataset was closed during the run
+            state.job_state = FastAcbfJobState()
+            if solver is not None:
+                del solver
+                self._collect_device_memory()
+            return
+        on_screen = state is self.state
+        state.job_state.solver = solver
+        state.job_state.signature = result.get("signature")
+        state.config = result.get("config", state.config).copy()
+        self._sync_dataset_calibration_from_config(state.config, state.datacube)
         if result.get("command") == "depth_stack":
             # a view of the current state, not a new one: no viewer update, no history
-            if self.dashboard is not None:
+            key = None
+            if on_screen and self.dashboard is not None and self._dashboard_for is state:
                 self.dashboard.set_result(result)
+                key = self.dashboard.stack_key  # the request it answers
+            state.last_stack = (result, key)
+            state.depth_mode = "3D"
             return
-        if self._pending_label:
-            result["label"], self._pending_label = self._pending_label, None
+        if state.pending_label:
+            result["label"], state.pending_label = state.pending_label, None
         image = np.asarray(result["image"])
-        title = f"fast-acbf {result.get('mode', self.config.mode)}"
-
+        title = f"fast-acbf {result.get('mode', state.config.mode)}"
+        if on_screen:
+            where = {}
+        elif self._several:  # its dataset is in the background: the image goes there
+            where = {"datacube": state.datacube}
+        else:
+            where = None  # a host with one dataset: that one is gone
         try:
-            if self.config.output_target == "result_image" and hasattr(self.host, "set_result_image"):
+            if where is None:
+                pass
+            elif state.config.output_target == "result_image" \
+                    and hasattr(self.host, "set_result_image"):
                 self.host.set_result_image(
                     image,
                     reset=True,
                     title=title,
-                    pixel_size=self.config.output_pixel_size_angstrom(),
+                    pixel_size=state.config.output_pixel_size_angstrom(),
                     pixel_units="Å",
+                    **where,
                 )
             else:
                 self.host.set_virtual_image(
                     image,
                     reset=True,
-                    pixel_size=self.config.output_pixel_size_angstrom(),
+                    pixel_size=state.config.output_pixel_size_angstrom(),
                     pixel_units="Å",
                     title=title,
+                    **where,
                 )
         except Exception:
             QMessageBox.critical(self.host, "fast-acbf display error", traceback.format_exc())
             raise
-        self._last_result = result
-        self.history.append({"command": result.get("command", "manual"),
-                             "label": result.get("label"), "config": self.config.copy(),
-                             "metric_text": result.get("metric_text", "")})
-
-        if self.dashboard is not None:
-            self.dashboard.set_config(self.config)
-            self.dashboard.set_result(result)
-        if self.simple_menu_orientation_dialog is not None:
-            self.simple_menu_orientation_dialog.set_config(self.config)
+        state.last_result = result
+        state.history.append({"command": result.get("command", "manual"),
+                              "label": result.get("label"), "config": state.config.copy(),
+                              "metric_text": result.get("metric_text", "")})
         c10 = solver.ab_state.get_physical("C_1_0") if solver is not None else None
-        self.ribbon.set_result(result.get("mode", self.config.mode), c10,
-                               result.get("device"))
-        # self._status(f"{title} complete on {result.get('device', 'device')}.")
+        mode = result.get("mode", state.config.mode)
+        if not on_screen:  # shown when its dataset comes back
+            ribbon = state.ribbon or self.ribbon.state()
+            state.ribbon = {**ribbon, "c10": 0.0 if c10 is None else float(c10),
+                            "result": (f"{mode} on {result.get('device')}"
+                                       if result.get("device") else str(mode))}
+            if self._dashboard_for is state:
+                self._dashboard_for = None
+            self._status(f"fast-acbf: {title} of {getattr(state.datacube, 'name', '')} "
+                         "is ready (in its tab)")
+            self._keep_solvers_within_budget()
+            return
+        if self.dashboard is not None:
+            if self._dashboard_for is state:
+                self.dashboard.set_config(state.config)
+                self.dashboard.set_result(result)
+            else:
+                self._dashboard_for = None
+        if self.simple_menu_orientation_dialog is not None:
+            self.simple_menu_orientation_dialog.set_config(state.config)
+        self.ribbon.set_result(mode, c10, result.get("device"))
 
     def _job_runner_finished(self, dataset_generation: int) -> None:
         self._host_busy(False)
@@ -759,8 +975,12 @@ class FastAcbfPlugin(QWidget):
         self,
         trace: str,
         dataset_generation: int | None = None,
+        state: DatasetState | None = None,
     ) -> None:
-        if (
+        if state is not None:
+            if not self._keeps(state):
+                return  # its dataset was closed
+        elif (
             dataset_generation is not None
             and dataset_generation != self._dataset_generation
         ):

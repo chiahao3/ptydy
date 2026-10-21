@@ -132,6 +132,21 @@ class AcbfRibbonGroup(RibbonGroup):
         self.set_c10(c10)
         self.result_label.setText(f"{mode} on {device}" if device else str(mode))
 
+    def state(self) -> dict:
+        """What the group shows for the dataset on screen (see :meth:`restore`)."""
+        return {"c10": self.c10_spin.value(), "result": self.result_label.text(),
+                "step": self.step_spin.value(), "upscale": self.upscale_spin.value()}
+
+    def restore(self, state: dict) -> None:
+        """Show a :meth:`state` again (another dataset came back), asking for nothing."""
+        for spin, value in ((self.upscale_spin, state["upscale"]),
+                            (self.step_spin, state["step"]), (self.c10_spin, state["c10"])):
+            spin.blockSignals(True)
+            spin.setValue(float(value))
+            spin.blockSignals(False)
+        self.c10_spin.setSingleStep(float(state["step"]))
+        self.result_label.setText(state["result"])
+
     def reset_for_new_dataset(self, config) -> None:
         """Back to a fresh configuration (a new or closed dataset)."""
         for spin, value in ((self.upscale_spin, float(config.upscale)),

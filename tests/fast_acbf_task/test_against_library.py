@@ -79,9 +79,9 @@ def test_task_matches_direct_fast_acbf(qtbot, tmp_path):
         got = {}
         original = plugin._job_finished
 
-        def capture(result, gen=None, _orig=original, _got=got):
+        def capture(result, *args, _orig=original, _got=got):
             _got["image"] = np.asarray(result["image"])
-            _orig(result, gen)
+            _orig(result, *args)
 
         plugin._job_finished = capture
         plugin._run(PreviewJob())
@@ -131,9 +131,9 @@ def test_depth_stack_and_detector_frame_on_real_data(qtbot, tmp_path):
     plugin.runner_results = results
     original = plugin._job_finished
 
-    def capture(result, gen=None):
+    def capture(result, *args):
         results.append(result)
-        original(result, gen)
+        original(result, *args)
 
     plugin._job_finished = capture
 

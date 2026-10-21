@@ -136,20 +136,34 @@ def open_datacube(path: str | os.PathLike, *, reader: Reader | None = None,
 # ---------------------------------------------------------------------- memory policy
 def available_memory() -> int | None:
     """Available physical memory in bytes, or ``None`` if it cannot be determined."""
+    return _physical_memory()[1]
+
+
+def total_memory() -> int | None:
+    """Physical memory in bytes, or ``None`` if it cannot be determined."""
+    return _physical_memory()[0]
+
+
+def _physical_memory() -> tuple[int | None, int | None]:
+    """(total, available) physical memory in bytes (``None`` where unknown)."""
     try:
         import psutil  # optional
 
-        return int(psutil.virtual_memory().available)
+        vm = psutil.virtual_memory()
+        return int(vm.total), int(vm.available)
     except Exception:
         pass
     if sys.platform.startswith("linux"):
         try:
+            found = {}
             with open("/proc/meminfo") as f:
                 for line in f:
-                    if line.startswith("MemAvailable:"):
-                        return int(line.split()[1]) * 1024
+                    key = line.split(":", 1)[0]
+                    if key in ("MemTotal", "MemAvailable"):
+                        found[key] = int(line.split()[1]) * 1024
+            return found.get("MemTotal"), found.get("MemAvailable")
         except OSError:
-            return None
+            return None, None
     if sys.platform == "win32":
         try:
             import ctypes
@@ -167,15 +181,16 @@ def available_memory() -> int | None:
             st = _Status()
             st.dwLength = ctypes.sizeof(_Status)
             ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st))
-            return int(st.ullAvailPhys)
+            return int(st.ullTotalPhys), int(st.ullAvailPhys)
         except Exception:
-            return None
+            return None, None
     if sys.platform == "darwin":
         try:
-            return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2)
+            total = int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+            return total, total // 2
         except (ValueError, OSError):
-            return None
-    return None
+            return None, None
+    return None, None
 
 
 def should_load(nbytes: int, in_memory: bool | None) -> bool:
