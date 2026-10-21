@@ -7,6 +7,14 @@ virtual-image column. Each pane carries its own controls (detector shape and res
 scan selector, result source, colour, scaling, levels); the ribbon holds the rest (open,
 close, info, calibration, view toggles, and the groups that task plugins add).
 
+Several datasets stay open (one tab each, :class:`OpenDataset`); switching saves what is
+on screen for the one left (selectors, the panes' images, display and zoom, a task's
+images) and puts back the other's, so nothing is recomputed (:meth:`DataViewer.save_view`,
+:meth:`DataViewer.restore_view`). Work finishing for a dataset in the background (a
+virtual image, a task's image) goes to its saved view. Plugins see the dataset on screen
+(``datacube``, ``signal_datacube_changed`` on open, switch and close) and
+``dataset_closed`` when one is closed.
+
 Data flow:
 
 - the virtual detector on the diffraction pane -> :meth:`update_virtual_image`
@@ -21,6 +29,8 @@ Plugins talk to the viewer through the methods in the "plugin host API" section 
 from __future__ import annotations
 
 import os
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -35,6 +45,7 @@ from ..io import NeedsSelection, ScanShapeRequired, file_filter, open_datacube
 from . import theme
 from .apps import PipelineApp
 from .dataset_info import DatasetInfo, summary
+from .open_items import OpenItems, path_key
 from .widgets.image_pane import ImagePane, Segmented
 from .widgets.ribbon import RibbonGroup, menu_widget, tool_button
 from .widgets.selectors import Selector
@@ -78,6 +89,38 @@ KEYMAP = """\
 <tr><td><b>Ctrl+1, 2, …</b></td><td>switch between the apps on the rail</td></tr>
 </table>
 """
+
+
+GENERIC_NAME = re.compile(r"^scan_x\d+_y\d+\.raw$", re.IGNORECASE)
+"""EMPAD's file name, the same in every scan's folder: such datasets are named with it."""
+
+
+@dataclass(eq=False)
+class OpenDataset:
+    """A dataset open in the viewer (one tab)."""
+
+    datacube: DataCube
+    key: str = ""
+    """Unique among the open datasets: the file (and the array in it), else the object."""
+    path: Path | None = None
+    label: str = ""
+    """Name in the tabs, unique among the open datasets (see :class:`OpenItems`)."""
+    view: dict | None = None
+    """What the viewer showed for it (selectors, the panes' images, zoom and display,
+    task images), saved while another dataset is on screen; ``None`` before it was shown."""
+    vi_token: int = 0
+    dp_token: int = 0
+    """The newest virtual image / diffraction pattern asked for on this dataset."""
+
+    def __post_init__(self):
+        dc = self.datacube
+        if self.path is None:
+            self.path = Path(dc.source) if dc.source else Path(dc.name or "dataset")
+        self.path = Path(self.path)
+        if not self.key:
+            self.key = path_key(self.path) if dc.source else f"memory:{id(dc)}"
+        self.label_depth = 2 if GENERIC_NAME.match(self.path.name) else 1
+        self.label = self.label or "/".join(self.path.parts[-self.label_depth:])
 
 
 class EmptyState(QtWidgets.QWidget):
@@ -181,7 +224,12 @@ class DataViewer(PipelineApp):
     tip = "Data viewer: 4D-STEM browser"
 
     signal_datacube_changed = QtCore.Signal()
-    """A dataset was opened or closed (``datacube`` holds it, or ``None``)."""
+    """The dataset on screen changed: one was opened, switched to or closed (``datacube``
+    holds the one on screen, or ``None``)."""
+    datasets_changed = QtCore.Signal()
+    """The open datasets, their order or names, or the one on screen changed."""
+    dataset_closed = QtCore.Signal(object)
+    """A dataset (its :class:`DataCube`) was closed: forget what was kept for it."""
     calibration_changed = QtCore.Signal()
     virtual_image_changed = QtCore.Signal()
     diffraction_changed = QtCore.Signal()
@@ -192,12 +240,21 @@ class DataViewer(PipelineApp):
         self.shell = shell
         self.settings = settings or QtCore.QSettings("ptydy", "ptydy")
         self.datacube: DataCube | None = None
+        """The dataset on screen."""
+        self.session: OpenItems[OpenDataset] = OpenItems()
+        self.current: OpenDataset | None = None
         self.result_source = RESULT_SOURCES[0]
+        self._plugin_result = False
+        """The result pane's *Task* source is on offer (a task sent an image)."""
         self._vi_token = 0
         self._vi_busy = False
         self._vi_pending: bool | None = None  # None: nothing queued; else the queued reset
         self._dp_token = 0
         self._load_token = 0
+        self._shown_load = 0
+        """The newest open that came on screen (an older one finishing later stays behind)."""
+        self._loading: dict[int, str] = {}
+        """Opens in progress: token -> what the start page says."""
         self._busy = 0  # jobs showing the progress bar (see start_progress)
         self._virtual_from_plugin = False
         """The virtual-image pane shows a task's image (``set_virtual_image``)."""
@@ -280,6 +337,7 @@ class DataViewer(PipelineApp):
         self._sync_controls()
 
     def _plugin_source_enabled(self, on: bool) -> None:
+        self._plugin_result = bool(on)
         self.result_source_buttons.set_item_enabled("Plugin", on)
 
     def _build_ribbon(self) -> None:
@@ -362,6 +420,10 @@ class DataViewer(PipelineApp):
 
     def _build_shortcuts(self) -> None:
         self.addAction(self.result_action)
+        self.cycle_action = self._action("Next dataset", lambda: self.cycle_dataset(1),
+                                         "Ctrl+Tab")
+        self.cycle_back_action = self._action("Previous dataset",
+                                              lambda: self.cycle_dataset(-1), "Ctrl+Shift+Tab")
         k = QtCore.Qt.Key
         moves = {k.Key_W: (self.nudge_detector, -1, 0), k.Key_S: (self.nudge_detector, 1, 0),
                  k.Key_A: (self.nudge_detector, 0, -1), k.Key_D: (self.nudge_detector, 0, 1),
@@ -448,14 +510,31 @@ class DataViewer(PipelineApp):
             self.open_path(path, reader=RawFramesReader(), **dialog.options())
 
     def open_paths(self, paths) -> None:
-        """Open the first dataset of ``paths`` (the viewer shows one dataset at a time)."""
-        paths = [str(p) for p in paths]
-        if paths:
-            self.open_path(paths[0])
+        """Open each of ``paths`` next to the datasets open already."""
+        for p in paths:
+            self.open_path(str(p))
+
+    @staticmethod
+    def dataset_key(path, dataset: str | None = None) -> str:
+        """The key of the file ``path`` (and of the array ``dataset`` in it) among the open
+        datasets."""
+        key = path_key(Path(path))
+        return f"{key}::{dataset}" if dataset else key
+
+    def find_dataset(self, path, dataset: str | None = None) -> OpenDataset | None:
+        return self.session.find_key(self.dataset_key(path, dataset))
 
     def open_path(self, path: str, **options) -> None:
+        """Open a dataset in a new tab (in the background; it comes on screen when read).
+        A file open already comes on screen instead, unless ``options`` say how to read
+        it (the loader dialogs), which reads it again in place of the open one."""
         path = str(path)
         self.settings.setValue("last_dir", str(Path(path).parent))
+        key = self.dataset_key(path, options.get("dataset"))
+        if not options and self.session.find_key(key) is not None:
+            self.switch_to(self.session.find_key(key))
+            self.statusBar().showMessage(f"{Path(path).name} is open already", 4000)
+            return
         options.setdefault("in_memory", self._memory_option())
         options.setdefault("bin_detector", int(self.settings.value("load/bin", 1)))
         name = Path(path).name
@@ -464,38 +543,41 @@ class DataViewer(PipelineApp):
         self._load_token += 1
         token = self._load_token
         self.start_progress()
-        self.empty.set_loading(f"Opening {name}{size}…")
+        self._loading[token] = f"Opening {name}{size}…"
+        self.empty.set_loading(self._loading[token])
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.BusyCursor)
 
         def progress(done: int, total: int) -> None:
-            if token == self._load_token:
+            if token == max(self._loading, default=0):
                 self.set_progress(done, total)
                 self.empty.set_loading_progress(done, total)
 
         run_async(open_datacube, path,
-                  on_done=lambda dc: self._loaded(dc, path, token),
+                  on_done=lambda dc: self._loaded(dc, path, token, key),
                   on_error=lambda tb: self._load_failed(tb, path, options, token),
                   on_progress=progress, **options)
 
-    def _load_finished(self, token: int) -> bool:
-        """Undo :meth:`open_path`'s busy state; False if a newer open superseded this one."""
+    def _load_finished(self, token: int) -> None:
+        """Undo :meth:`open_path`'s busy state for one open."""
         self.stop_progress()
         QtWidgets.QApplication.restoreOverrideCursor()
-        current = token == self._load_token
-        if current:
-            self.empty.set_loading(None)
-        return current
+        self._loading.pop(token, None)
+        self.empty.set_loading(self._loading[max(self._loading)] if self._loading else None)
 
-    def _loaded(self, dc: DataCube, path: str, token: int) -> None:
-        if not self._load_finished(token):
-            return
+    def _loaded(self, dc: DataCube, path: str, token: int, key: str = "") -> None:
+        self._load_finished(token)
         self._add_recent(path)
-        self.set_datacube(dc)
-        self.statusBar().showMessage(f"Opened {dc.name}", 5000)
+        if token > self._shown_load:  # the newest asked for (so far) comes on screen
+            self._shown_load = token
+            self.set_datacube(dc, key=key, path=path)
+            self.statusBar().showMessage(f"Opened {dc.name}", 5000)
+        else:
+            self._add_dataset(OpenDataset(dc, key=key, path=Path(path)))
+            self.datasets_changed.emit()
+            self.statusBar().showMessage(f"Opened {dc.name} (in a tab)", 5000)
 
     def _load_failed(self, tb: str, path: str, options: dict, token: int) -> None:
-        if not self._load_finished(token):
-            return
+        self._load_finished(token)
         last = tb.strip().splitlines()[-1]
         if NeedsSelection.__name__ in last:
             self.statusBar().showMessage(last.split(":", 1)[-1].strip(), 8000)
@@ -563,25 +645,192 @@ class DataViewer(PipelineApp):
         self.empty.refresh(self._recent())
 
     # ================================================================== dataset
-    def set_datacube(self, dc: DataCube) -> None:
-        """Show a new dataset (also used by plugins that produce one)."""
-        self.datacube = dc
+    @property
+    def open_datasets(self) -> list[OpenDataset]:
+        return list(self.session.items)
+
+    def set_datacube(self, dc: DataCube, key: str = "", path=None) -> None:
+        """Show a dataset in a new tab (also used by plugins that produce one); one open
+        already comes on screen. A different dataset under the same ``key`` (the same file
+        read again) takes the tab of the old one, which is closed."""
+        entry = next((d for d in self.session if d.datacube is dc), None)
+        if entry is None:
+            entry = self._add_dataset(OpenDataset(dc, key=key,
+                                                  path=Path(path) if path else None))
+        self._show(entry)
+
+    def _add_dataset(self, entry: OpenDataset) -> OpenDataset:
+        old = self.session.find_key(entry.key)
+        if old is None:
+            return self.session.add(entry)
+        items = self.session.items
+        items[items.index(old)] = entry
+        self.session.labels()
+        if old is self.current:
+            self.current = None  # nothing to save: the tab now holds the new data
+        self.dataset_closed.emit(old.datacube)
+        return entry
+
+    def switch_to(self, entry: OpenDataset | DataCube) -> None:
+        """Show another open dataset as it was left (nothing is recomputed)."""
+        if isinstance(entry, DataCube):
+            entry = next((d for d in self.session if d.datacube is entry), None)
+        if entry is None or entry not in self.session.items or entry is self.current:
+            return
+        self._show(entry)
+
+    def cycle_dataset(self, step: int = 1) -> None:
+        """The next (``step`` = 1) or previous (-1) open dataset."""
+        if self.current is not None and len(self.session) > 1:
+            self._show(self.session.step(self.current, step))
+
+    def _show(self, entry: OpenDataset) -> None:
+        prev = self.current
+        if prev is not None and prev is not entry and prev in self.session.items:
+            prev.view = self.save_view()
+            if self._vi_pending is not None:  # a request queued on prev: redo it there
+                prev.view["virtual_stale"] = True
+        self._vi_pending = None
+        self.current = entry
+        dc = self.datacube = entry.datacube
         self.stack.setCurrentWidget(self.splitter)
         self.window().setWindowTitle(f"ptydy — {dc.name}")
         self.detector.live = self.scan_selector.live = dc.nbytes < LIVE_LIMIT_BYTES
-        self.detector.set_image_shape(dc.det_shape, reset=True)
-        self.scan_selector.set_image_shape(dc.scan_shape, reset=True)
+        if entry.view is None:
+            self._show_new()
+        else:
+            self.restore_view(entry.view)
         self._update_dataset_actions()
         self.dataset_info.refresh()
-        self.update_diffraction(reset=True)
-        self.update_virtual_image(reset=True)
+        self.datasets_changed.emit()
         self.signal_datacube_changed.emit()
 
-    def close_datacube(self) -> None:
-        """Forget the dataset (and its memory) and go back to the empty page."""
-        if self.datacube is None:
+    def _show_new(self) -> None:
+        """First look at the dataset on screen: point detector and scan point in the
+        middle, its virtual image and pattern (the panes keep their display choices)."""
+        dc = self.datacube
+        self._virtual_from_plugin = False
+        if self.result_source == "Plugin":
+            self.result_source = RESULT_SOURCES[0]
+        self._plugin_source_enabled(False)
+        for sel, shape in ((self.detector, dc.det_shape), (self.scan_selector, dc.scan_shape)):
+            sel.blockSignals(True)  # the images are asked for below, once
+            try:
+                sel.set_image_shape(shape, reset=True)
+                if sel is self.detector and sel.shape is not DetectorShape.POINT:
+                    sel.set_shape(DetectorShape.POINT)  # a stale circle reads as the BF disk
+            finally:
+                sel.blockSignals(False)
+        self._sync_controls()
+        self.update_diffraction(reset=True)
+        self.update_virtual_image(reset=True)
+
+    def save_view(self) -> dict:
+        """What is on screen for the dataset on screen (see :meth:`restore_view`)."""
+        def pane(p: ImagePane) -> dict:
+            return {"raw": p.raw, "pixel_size": p.pixel_size, "units": p.units,
+                    "title": p.title.text(), "transform": p.transform,
+                    "display": p.display_state(), "info": p.info.text(),
+                    "range": p.vb.viewRange() if p.raw is not None else None}
+
+        return {"detector": self.detector.info(), "scan": self.scan_selector.info(),
+                "panes": {k: pane(p) for k, p in self.panes.items()},
+                "virtual_from_plugin": self._virtual_from_plugin,
+                "result_source": self.result_source, "plugin_result": self._plugin_result,
+                "virtual_stale": False, "open_result": False}
+
+    def restore_view(self, view: dict) -> None:
+        """Put back a :meth:`save_view` of the dataset on screen: the selectors without
+        asking for new images, the panes' images, display and zoom."""
+        dc = self.datacube
+        for sel, key, shape in ((self.detector, "detector", dc.det_shape),
+                                (self.scan_selector, "scan", dc.scan_shape)):
+            info = view[key]
+            sel.blockSignals(True)
+            try:
+                sel.image_shape = (int(shape[0]), int(shape[1]))
+                sel.mode = info["mode"]
+                sel.set_geometry(info)
+            finally:
+                sel.blockSignals(False)
+        self._virtual_from_plugin = view["virtual_from_plugin"]
+        self.result_source = view["result_source"]
+        self._plugin_source_enabled(view["plugin_result"])
+        self._sync_controls()
+        for key in ("diffraction", "virtual"):
+            self._restore_pane(self.panes[key], view["panes"][key])
+        if view.get("open_result") and not self.result_visible:
+            self.set_result_visible(True)  # a task sent a result while in the background
+        if self.result_source == "Plugin":
+            self._restore_pane(self.result_pane, view["panes"]["result"])
+        elif self.result_visible:
+            saved = view["panes"]["result"]
+            self.result_pane.apply_display(saved["display"])
+            self.update_result(reset=saved["range"] is None)
+            if saved["range"] is not None and self.result_pane.raw is not None:
+                self._set_range(self.result_pane, saved["range"])
+        if view.get("virtual_stale"):
+            self.update_virtual_image()
+
+    def _restore_pane(self, pane: ImagePane, saved: dict) -> None:
+        pane.apply_display(saved["display"])
+        if saved["raw"] is None:
+            pane.clear()
+            pane.title.setText(saved["title"])
             return
-        name = self.datacube.name
+        pane.set_image(saved["raw"], reset=saved["range"] is None,
+                       pixel_size=saved["pixel_size"], units=saved["units"],
+                       title=saved["title"], transform=saved["transform"])
+        if saved["range"] is not None:
+            self._set_range(pane, saved["range"])
+        pane.info.setText(saved["info"])
+
+    @staticmethod
+    def _set_range(pane: ImagePane, rng) -> None:
+        (x0, x1), (y0, y1) = rng
+        pane.vb.setRange(xRange=(x0, x1), yRange=(y0, y1), padding=0)
+
+    def _entry_of(self, dc: DataCube | None) -> OpenDataset | None:
+        return next((d for d in self.session if d.datacube is dc), None)
+
+    def close_datacube(self) -> None:
+        """Close the dataset on screen (and free its memory); the next one comes on
+        screen, or the empty page after the last."""
+        if self.current is not None:
+            self.close_dataset(self.current)
+
+    def close_dataset(self, entry: OpenDataset) -> None:
+        if entry not in self.session.items:
+            return
+        following = self.session.remove(entry)
+        entry.view = None
+        self.dataset_closed.emit(entry.datacube)
+        name = entry.datacube.name
+        if entry is not self.current:
+            self.datasets_changed.emit()
+            return
+        self.current = None
+        if following is None:
+            self._show_empty()
+        else:
+            self._vi_token += 1  # results of the closed dataset still on their way
+            self._show(following)
+        self.statusBar().showMessage(f"Closed {name}", 5000)
+
+    def close_all(self) -> None:
+        if not self.session.items:
+            return
+        entries, self.session.items = list(self.session.items), []
+        for entry in entries:
+            entry.view = None
+            self.dataset_closed.emit(entry.datacube)
+        self.current = None
+        self._show_empty()
+        self.statusBar().showMessage(f"Closed {len(entries)} dataset"
+                                     + ("s" if len(entries) > 1 else ""), 5000)
+
+    def _show_empty(self) -> None:
+        """No dataset left: back to the empty page."""
         self.datacube = None
         self._vi_token += 1  # results still on their way are dropped
         self._dp_token += 1
@@ -597,11 +846,8 @@ class DataViewer(PipelineApp):
         self.window().setWindowTitle("ptydy")
         self._update_dataset_actions()
         self.dataset_info.refresh()
+        self.datasets_changed.emit()
         self.signal_datacube_changed.emit()
-        self.statusBar().showMessage(f"Closed {name}", 5000)
-
-    def close_all(self) -> None:
-        self.close_datacube()
 
     def set_calibration_changed(self) -> None:
         """Call after editing ``datacube.calibration`` (redraws scale bars, notifies)."""
@@ -674,7 +920,7 @@ class DataViewer(PipelineApp):
         self.virtual_pane.info.setText(det.describe(info))
         cal = dc.calibration
         self._vi_token += 1
-        token = self._vi_token
+        token = self.current.vi_token = self._vi_token
         self._vi_busy = True
         shows_progress = info["shape"] is not DetectorShape.POINT  # a point is instant
         if shows_progress:
@@ -691,13 +937,20 @@ class DataViewer(PipelineApp):
         self._vi_busy = False
         if shows_progress:
             self.stop_progress()
+        cal = dc.calibration
         if dc is self.datacube and token == self._vi_token:
-            cal = dc.calibration
             self._virtual_from_plugin = False
             self.virtual_pane.set_image(img, reset=reset, pixel_size=cal.get_R_pixel_size(),
                                         units=cal.get_R_pixel_units(), title="Virtual image")
             self.virtual_image_changed.emit()
             self.update_result(reset=reset)
+        else:  # its dataset went to the background meanwhile: keep it there
+            entry = self._entry_of(dc)
+            if entry is not None and entry.view is not None and token == entry.vi_token:
+                entry.view["panes"]["virtual"].update(
+                    raw=img, pixel_size=cal.get_R_pixel_size(), units=cal.get_R_pixel_units(),
+                    title="Virtual image", transform=None)
+                entry.view["virtual_from_plugin"] = False
         if self._vi_pending is not None:
             pending, self._vi_pending = self._vi_pending, None
             self.update_virtual_image(reset=pending)
@@ -718,17 +971,22 @@ class DataViewer(PipelineApp):
         info = self.scan_selector.info()
         cal = dc.calibration
         self._dp_token += 1
-        token = self._dp_token
+        token = self.current.dp_token = self._dp_token
 
         def show(dp):
+            text = det.describe(info).split(", ", 1)[-1]
             if dc is self.datacube and token == self._dp_token:
                 self.diffraction_pane.set_image(dp, reset=reset,
                                                 pixel_size=cal.get_Q_pixel_size(),
                                                 units=cal.get_Q_pixel_units())
-                self.diffraction_pane.info.setText(det.describe(info).split(", ", 1)[-1])
+                self.diffraction_pane.info.setText(text)
                 self.diffraction_changed.emit()
                 if self.result_source == "EWPC":
                     self.update_result()
+                return
+            entry = self._entry_of(dc)  # in the background meanwhile: keep it there
+            if entry is not None and entry.view is not None and token == entry.dp_token:
+                entry.view["panes"]["diffraction"].update(raw=dp, info=text)
 
         if info["shape"] is DetectorShape.POINT:
             show(det.virtual_diffraction(dc.data, info))
@@ -777,7 +1035,7 @@ class DataViewer(PipelineApp):
     def set_virtual_image(self, image, reset: bool = False, pixel_size=None, pixel_units=None,
                           title: str | None = None,
                           rect: tuple[float, float, float, float] | None = None,
-                          transform=None) -> None:
+                          transform=None, datacube: DataCube | None = None) -> None:
         """Show a task's image in the virtual-image pane (until the next virtual image).
 
         ``pixel_size`` / ``pixel_units`` calibrate the image's own pixels. An image whose
@@ -786,7 +1044,22 @@ class DataViewer(PipelineApp):
         ``rect`` = ``(x, y, w, h)``, or ``transform``, a 2 × 3 affine map
         ``(x, y) = M @ (col, row, 1)`` from image pixels to scan pixels. The scan
         selector then still picks the patterns under it and the scale bar follows the
-        image's pixel size. Neither: one image pixel per scan position."""
+        image's pixel size. Neither: one image pixel per scan position.
+
+        ``datacube``: the dataset the image belongs to, when it may no longer be the one
+        on screen (a task that finished after a switch); it is shown when that dataset
+        comes back. Nothing happens if it was closed."""
+        if datacube is not None and datacube is not self.datacube:
+            saved = self._background_view(datacube)
+            if saved is not None:
+                saved["panes"]["virtual"].update(
+                    raw=np.asarray(image), pixel_size=_or(pixel_size, 1.0),
+                    units=pixel_units or "pixels", title=title or "Virtual image",
+                    transform=_placement(image, rect, transform), info="",
+                    **({"range": None} if reset else {}))
+                saved["virtual_from_plugin"] = True
+                saved["virtual_stale"] = False
+            return
         self._virtual_from_plugin = True
         self.virtual_pane.set_image(image, reset=reset, pixel_size=pixel_size,
                                     units=pixel_units, title=title or "Virtual image",
@@ -801,9 +1074,18 @@ class DataViewer(PipelineApp):
                                         units=pixel_units)
 
     def set_result_image(self, image, reset: bool = False, pixel_size=1.0, pixel_units="",
-                         title: str = "") -> None:
+                         title: str = "", datacube: DataCube | None = None) -> None:
         """Show a plugin's image in the result pane (it opens the pane; the image stays
-        until the user picks another source)."""
+        until the user picks another source). ``datacube`` as in :meth:`set_virtual_image`."""
+        if datacube is not None and datacube is not self.datacube:
+            saved = self._background_view(datacube)
+            if saved is not None:
+                saved["panes"]["result"].update(
+                    raw=np.asarray(image), pixel_size=float(pixel_size),
+                    units=pixel_units or "pixels", title=title or "Result", transform=None,
+                    **({"range": None} if reset else {}))
+                saved.update(result_source="Plugin", plugin_result=True, open_result=True)
+            return
         self.result_source = "Plugin"
         self._plugin_source_enabled(True)
         self._sync_controls()
@@ -811,6 +1093,11 @@ class DataViewer(PipelineApp):
             self.set_result_visible(True)
         self.result_pane.set_image(image, reset=reset, pixel_size=pixel_size,
                                    units=pixel_units or "pixels", title=title or "Result")
+
+    def _background_view(self, dc: DataCube) -> dict | None:
+        """The saved view of ``dc`` (open, not on screen), for a task's late image."""
+        entry = self._entry_of(dc)
+        return None if entry is None else entry.view
 
     def set_result_scaling(self, mode: Scaling) -> None:
         self.result_pane.set_scaling(mode)
@@ -877,6 +1164,21 @@ def _file_size_text(path: str) -> str:
     except OSError:
         return ""
     return f" ({size / 1e9:.1f} GB)" if size >= 1e8 else ""
+
+
+def _or(value, default):
+    return default if value is None else float(value)
+
+
+def _placement(image, rect, transform) -> np.ndarray | None:
+    """The 2 × 3 placement :meth:`ImagePane.set_image` makes of ``rect`` / ``transform``."""
+    if transform is not None:
+        return np.asarray(transform, dtype=np.float64).reshape(2, 3)
+    if rect is not None:
+        x, y, w, h = (float(v) for v in rect)
+        rows, cols = np.asarray(image).shape[:2]
+        return np.array([[w / cols, 0.0, x], [0.0, h / rows, y]])
+    return None
 
 
 def _inverse(units: str) -> str:

@@ -201,7 +201,7 @@ def test_open_file_async_and_needs_selection(win, qtbot, tmp_path, monkeypatch):
     assert opened == [str(amb)]
 
 
-def test_opening_shows_progress_and_the_newest_open_wins(win, qtbot, tmp_path):
+def test_opening_shows_progress_and_the_newest_open_is_on_screen(win, qtbot, tmp_path):
     from PySide6 import QtWidgets
 
     first, second = tmp_path / "first.npy", tmp_path / "second.npy"
@@ -218,7 +218,8 @@ def test_opening_shows_progress_and_the_newest_open_wins(win, qtbot, tmp_path):
     settle(qtbot, win)
     wait_all(10000)
     qtbot.wait(20)
-    assert win.datacube.name == "second.npy"  # the older request was dropped
+    qtbot.waitUntil(lambda: len(win.open_datasets) == 2, timeout=10000)
+    assert win.datacube.name == "second.npy"  # the older one opened in a tab behind it
     assert QtWidgets.QApplication.overrideCursor() is None
     assert not win.empty.loading.isVisibleTo(win.empty) and win.empty.open_button.isEnabled()
     assert win.progress.isHidden() and win._busy == 0
