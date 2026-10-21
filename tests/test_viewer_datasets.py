@@ -324,3 +324,61 @@ def test_plus_button_opens_the_open_menu(win):
     menu = win.tabs.add_button.menu()
     assert menu is win.open_menu
     assert {a.text() for a in menu.actions()} >= {"Open…", "Open with flexible loader…"}
+
+
+# ---------------------------------------------------------------------- files panel
+def test_files_chip_hidden_by_default_and_remembered(win, two):
+    group = win.ribbon.groups["view"]
+    assert win.files_action in [b.defaultAction() for b in group.findChildren(
+        type(win.close_button))]
+    assert not win.files_action.isChecked() and win.files.isHidden()
+    win.files_action.setChecked(True)
+    assert win.files.isVisible()
+    assert win.settings.value("viewer/files_panel", False, type=bool)
+    win.files.collapse_button.click()
+    assert not win.files_action.isChecked() and win.files.isHidden()
+
+
+def test_files_panel_on_the_empty_page(win):
+    win.files_action.setChecked(True)
+    assert win.files.isVisible() and win.stack.currentWidget() is win.empty
+    assert win.files.cards == [] and win.files.open_title.text().endswith("0")
+
+
+def test_a_card_per_dataset(win, two, qtbot):
+    a, b = two
+    win.files_action.setChecked(True)
+    cards = win.files.cards
+    assert [c.entry.datacube for c in cards] == [a, b]
+    assert cards[1].current and not cards[0].current
+    assert "24×28" in cards[0].caption.text() and "RAM" in cards[0].caption.text()
+    qtbot.wait(400)  # the thumbnail follows the virtual image a moment later
+    assert not cards[1].thumb.pixmap().isNull()
+    cards[0].clicked.emit()
+    assert win.datacube is a and win.files.cards[0].current
+    qtbot.wait(400)
+    assert not win.files.cards[0].thumb.pixmap().isNull()
+    win.files.cards[1].close_clicked.emit()
+    assert [d.datacube for d in win.open_datasets] == [a]
+    assert len(win.files.cards) == 1
+
+
+def test_folder_browser_lists_datasets_and_opens_them(win, qtbot, tmp_path):
+    folder = tmp_path / "session"
+    (folder / "scan2").mkdir(parents=True)
+    np.save(folder / "a.npy", np.zeros((3, 4, 8, 6), np.float32))
+    np.save(folder / "scan2" / "b.npy", np.ones((3, 4, 8, 6), np.float32))
+    (folder / "notes.txt").write_text("not a dataset")
+    win.open_path(str(folder / "a.npy"))
+    qtbot.waitUntil(lambda: win.datacube is not None, timeout=10000)
+    win.files_action.setChecked(True)
+    browser = win.files.browser
+    assert browser.root() == folder  # the folder of the dataset on screen
+    qtbot.waitUntil(lambda: browser.names() == ["scan2", "a.npy"], timeout=5000)
+    assert browser.is_open(folder / "a.npy")  # open datasets are marked (bold)
+    browser.open_file(folder / "scan2" / "b.npy")  # double-click
+    qtbot.waitUntil(lambda: len(win.open_datasets) == 2, timeout=10000)
+    assert win.datacube.name == "b.npy"
+    assert browser.root() == folder  # it stays where the user browsed
+    browser.go_up()
+    assert browser.root() == tmp_path

@@ -77,6 +77,8 @@ MODE_TIPS = {DetectorMode.INTEGRATING: "Integrating: sum of the counts inside th
 LIVE_LIMIT_BYTES = 512 * 2**20
 """Area detectors update while dragging when the dataset is smaller than this."""
 MAX_RECENT = 10
+FILES_PANEL_KEY = "viewer/files_panel"
+"""Whether the files panel is shown (hidden until the user shows it)."""
 
 KEYMAP = """\
 <table cellpadding=3>
@@ -260,6 +262,9 @@ class DataViewer(PipelineApp):
         self._busy = 0  # jobs showing the progress bar (see start_progress)
         self._virtual_from_plugin = False
         """The virtual-image pane shows a task's image (``set_virtual_image``)."""
+        self.virtual_of: OpenDataset | None = None
+        """The dataset whose image is in the virtual-image pane (until a new dataset's
+        first image arrives, the previous one's is still drawn)."""
         self._progress_fallback = QtWidgets.QProgressBar()
 
         self._build_panes()
@@ -282,6 +287,15 @@ class DataViewer(PipelineApp):
         self.tabs.hide()
         lay.insertWidget(0, self.tabs)
         self.datasets_changed.connect(self._refresh_tabs)
+        from .viewer_files import DatasetFilesPanel
+
+        self.files = DatasetFilesPanel(self)
+        self.files.collapsed.connect(lambda: self.files_action.setChecked(False))
+        self.files.setVisible(self.files_action.isChecked())
+        self.files_action.toggled.connect(self.files.setVisible)
+        self.body.insertWidget(0, self.files)
+        self.body.setStretchFactor(1, 1)
+        self.body.setSizes([260, 1200])
         self._build_shortcuts()
         self._refresh_recent()
         self.set_result_visible(False)
@@ -419,6 +433,15 @@ class DataViewer(PipelineApp):
                                         "image (hide them for the largest images)")
         self.controls_action.toggled.connect(self.set_controls_visible)
         b = g.add_button("", action=self.controls_action)
+        b.setObjectName("chipButton")
+        self.files_action = QtGui.QAction("Files", self)
+        self.files_action.setCheckable(True)
+        self.files_action.setChecked(bool(self.settings.value(FILES_PANEL_KEY, False,
+                                                              type=bool)))
+        self.files_action.setToolTip("The files panel: the datasets open (with thumbnails), "
+                                     "and a browser of their folder")
+        self.files_action.toggled.connect(lambda on: self.settings.setValue(FILES_PANEL_KEY, on))
+        b = g.add_button("", action=self.files_action)
         b.setObjectName("chipButton")
         self._dataset_actions = (self.close_action, self.close_all_action,
                                  self.calibration_action)
@@ -775,6 +798,7 @@ class DataViewer(PipelineApp):
         self._sync_controls()
         for key in ("diffraction", "virtual"):
             self._restore_pane(self.panes[key], view["panes"][key])
+        self.virtual_of = self.current
         if view.get("open_result") and not self.result_visible:
             self.set_result_visible(True)  # a task sent a result while in the background
         if self.result_source == "Plugin":
@@ -858,6 +882,7 @@ class DataViewer(PipelineApp):
         self._dp_token += 1
         self._vi_pending = None
         self._virtual_from_plugin = False
+        self.virtual_of = None
         for pane in self.panes.values():
             pane.clear()
         if self.result_source == "Plugin":
@@ -962,6 +987,7 @@ class DataViewer(PipelineApp):
         cal = dc.calibration
         if dc is self.datacube and token == self._vi_token:
             self._virtual_from_plugin = False
+            self.virtual_of = self.current
             self.virtual_pane.set_image(img, reset=reset, pixel_size=cal.get_R_pixel_size(),
                                         units=cal.get_R_pixel_units(), title="Virtual image")
             self.virtual_image_changed.emit()
@@ -1083,6 +1109,7 @@ class DataViewer(PipelineApp):
                 saved["virtual_stale"] = False
             return
         self._virtual_from_plugin = True
+        self.virtual_of = self.current
         self.virtual_pane.set_image(image, reset=reset, pixel_size=pixel_size,
                                     units=pixel_units, title=title or "Virtual image",
                                     rect=rect, transform=transform)
@@ -1176,6 +1203,8 @@ class DataViewer(PipelineApp):
     def restyle(self) -> None:
         for pane in self.panes.values():
             pane.restyle()
+        self.tabs.restyle()
+        self.files.restyle()
         self.detector.set_color(theme.current().accent)
 
 
