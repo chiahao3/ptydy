@@ -290,3 +290,23 @@ def test_angle_wraps():
     new, _ = transform_calibration(cal(QR_rotation=math.radians(170)),
                                    Transform(det=Flips(ud=True, lr=True)))
     assert -math.pi < new.get_QR_rotation() <= math.pi
+
+
+@pytest.mark.parametrize("t", [
+    Transform(permutation=(2, 3, 0, 1)),
+    Transform(crop=(AxisCrop(1, None, 1, 2), AxisCrop(), AxisCrop(0, None, 2), AxisCrop(bin=3)),
+              scan=Flips(lr=True), det=Flips(ud=True, transpose=True),
+              permutation=(3, 2, 1, 0)),
+])
+def test_tiled_copy_for_far_strides(t, monkeypatch):
+    """The space swap reads the source in tiles (rows would stride through all of it)."""
+    import ptydy.core.transform as tr
+
+    data = ramp((9, 8, 10, 12))
+    ref = apply_to_array(data, t)
+    monkeypatch.setattr(tr, "TILE_STRIDE", 0)
+    monkeypatch.setattr(tr, "TILE", (3, 2))
+    seen = []
+    out = apply_to_array(data, t, progress=lambda i, n: seen.append((i, n)))
+    np.testing.assert_array_equal(out, ref)
+    assert seen and seen[-1][0] == seen[-1][1]

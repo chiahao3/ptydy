@@ -21,6 +21,7 @@ exactly, in the convention of :func:`ptydy.core.detectors.rotate_com`
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass, field, replace
 
@@ -242,12 +243,25 @@ def _binned_dtype(dtype: np.dtype, binned: bool) -> np.dtype:
 
 
 def _bin(block: np.ndarray, bins: tuple[int, ...], dtype: np.dtype) -> np.ndarray:
-    if all(b == 1 for b in bins):
-        return block
-    shape = []
-    for n, b in zip(block.shape, bins, strict=True):
-        shape += [n // b, b]
-    return block.reshape(shape).sum(axis=(1, 3, 5, 7), dtype=dtype)
+    """Sum of ``bins`` neighbours along each axis (the lengths are multiples of them):
+    one strided slice added per neighbour, 2.8× faster than a reshape-sum for 2 × 2."""
+    for axis, b in enumerate(bins):
+        if b == 1:
+            continue
+        lead = (slice(None),) * axis
+        acc = block[(*lead, slice(0, None, b))].astype(dtype, copy=True)
+        for j in range(1, b):
+            acc += block[(*lead, slice(j, None, b))]
+        block = acc
+    return block
+
+
+TILE_STRIDE = 4096
+"""Bytes: when the result's last axis steps further than this through the source (scan
+and detector swapped), the copy goes in 4D tiles instead of rows (3.9× faster on a
+128⁴ float32 dataset, see tools/bench_transform.py)."""
+TILE = (32, 16)
+"""Tile length along axes that are near (≤ ``TILE_STRIDE``) / far in the source."""
 
 
 def apply_to_array(data: np.ndarray, t: Transform, progress: Progress | None = None,
@@ -257,6 +271,9 @@ def apply_to_array(data: np.ndarray, t: Transform, progress: Progress | None = N
     out_shape = tuple(n // b for n, b in zip(view.shape, bins, strict=True))
     dtype = _binned_dtype(data.dtype, any(b > 1 for b in bins))
     out = np.empty(out_shape, dtype)
+    if abs(view.strides[-1]) * bins[-1] > TILE_STRIDE:
+        _copy_tiles(view, bins, out, progress)
+        return out
     in_row = int(np.prod(view.shape[1:])) * data.dtype.itemsize * bins[0]
     out_row = int(np.prod(out_shape[1:])) * dtype.itemsize
     rows = max(1, chunk_bytes // max(in_row, out_row, 1))
@@ -267,6 +284,22 @@ def apply_to_array(data: np.ndarray, t: Transform, progress: Progress | None = N
         if progress is not None:
             progress(b, n)
     return out
+
+
+def _copy_tiles(view: np.ndarray, bins: tuple[int, ...], out: np.ndarray,
+                progress: Progress | None) -> None:
+    near, far = TILE
+    tiles = [near if abs(s) * b <= TILE_STRIDE else far
+             for s, b in zip(view.strides, bins, strict=True)]
+    starts = [range(0, n, tl) for n, tl in zip(out.shape, tiles, strict=True)]
+    total = int(np.prod([len(r) for r in starts]))
+    for i, corner in enumerate(itertools.product(*starts), 1):
+        o = tuple(slice(c, c + tl) for c, tl in zip(corner, tiles, strict=True))
+        v = tuple(slice(sl.start * b, min(sl.stop, n) * b)
+                  for sl, b, n in zip(o, bins, out.shape, strict=True))
+        out[o] = _bin(np.asarray(view[v]), bins, out.dtype)
+        if progress is not None and (i % 64 == 0 or i == total):
+            progress(i, total)
 
 
 # ---------------------------------------------------------------------- calibration
