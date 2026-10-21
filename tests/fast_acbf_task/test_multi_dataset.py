@@ -184,3 +184,29 @@ def test_a_switch_while_a_run_goes_on_keeps_the_controls_off(shell, two):  # noq
     shell.viewer.switch_to(a)
     assert not plugin.ribbon.tcbf_button.isEnabled()
     plugin.runner = None
+
+
+def test_a_closed_dataset_and_its_solver_are_freed_after_a_real_run(shell, qtbot):  # noqa: F811
+    """A finished runner (a child of the plugin) held its job state and data for good;
+    a closed dataset and its solver must be gone."""
+    import gc
+    import weakref
+
+    from ptydy.testing import disk_datacube
+
+    plugin = _plugin(shell)
+    viewer = shell.viewer
+    dc = disk_datacube()[0]
+    viewer.set_datacube(dc)
+    viewer.set_detector_shape("Circle")
+    plugin.config.device = "cpu"
+    plugin._run_simple_menu("tcBF")
+    qtbot.waitUntil(lambda: not plugin.busy and plugin._last_result is not None,
+                    timeout=120000)
+    qtbot.wait(20)
+    refs = [weakref.ref(dc), weakref.ref(plugin.job_state.solver)]
+    del dc
+    viewer.close_all()
+    qtbot.wait(20)  # deleteLater of the runner and the workers' signals
+    gc.collect()
+    assert [r() for r in refs] == [None, None]

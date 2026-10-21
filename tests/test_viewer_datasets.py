@@ -382,3 +382,42 @@ def test_folder_browser_lists_datasets_and_opens_them(win, qtbot, tmp_path):
     assert browser.root() == folder  # it stays where the user browsed
     browser.go_up()
     assert browser.root() == tmp_path
+
+
+# ---------------------------------------------------------------------- memory
+def test_closing_frees_the_dataset(win, qtbot):
+    """Nothing keeps a closed dataset: not the viewer, not a finished worker's callback."""
+    import gc
+    import weakref
+
+    win.set_datacube(cube(7))
+    win.set_detector_shape(DetectorShape.ANNULUS)  # a worker whose callback holds it
+    settle(qtbot, win)
+    win.set_datacube(cube(8))
+    settle(qtbot, win)
+    refs = [weakref.ref(d.datacube) for d in win.open_datasets]
+    win.close_dataset(win.open_datasets[0])  # one in the background
+    win.close_all()
+    settle(qtbot, win)
+    qtbot.wait(10)  # deleteLater of the finished workers' signals
+    gc.collect()
+    assert [r() for r in refs] == [None, None]
+
+
+def test_finished_worker_drops_its_callbacks(qtbot):
+    import gc
+    import weakref
+
+    from ptydy.gui.workers import run_async
+
+    class Big:
+        pass
+
+    big, got = Big(), []
+    ref = weakref.ref(big)
+    run_async(lambda b: 1, big, on_done=lambda v, b=big: got.append(v))
+    del big
+    qtbot.waitUntil(lambda: got == [1], timeout=5000)
+    qtbot.wait(10)
+    gc.collect()
+    assert ref() is None

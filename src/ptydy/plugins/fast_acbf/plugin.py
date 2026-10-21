@@ -103,6 +103,14 @@ def solver_cache_bytes() -> int:
     return int(SOLVER_CACHE_FRACTION * total) if total else 2 * 2**30
 
 
+def _drop_solver(job_state: FastAcbfJobState) -> bool:
+    """Forget ``job_state``'s solver in place (a runner may still hold that job state);
+    True if there was one."""
+    had = job_state.solver is not None
+    job_state.solver = job_state.signature = None
+    return had
+
+
 @dataclass(eq=False)
 class DatasetState:
     """What fast-acbf keeps for one dataset."""
@@ -343,8 +351,7 @@ class FastAcbfPlugin(QWidget):
     def _forget(self, state: DatasetState) -> None:
         """Free a state's solver (a run still going on puts its solver in a state no
         longer kept; :meth:`_job_finished` frees that one)."""
-        if state.job_state.solver is not None:
-            state.job_state = FastAcbfJobState()
+        if _drop_solver(state.job_state):
             self._collect_device_memory()
         state.last_result = state.last_stack = None
         state.history = []
@@ -363,8 +370,7 @@ class FastAcbfPlugin(QWidget):
         for i, st in enumerate(kept):
             total += solver_bytes(st.datacube)
             if i >= MAX_BACKGROUND_SOLVERS or total > budget:
-                st.job_state = FastAcbfJobState()
-                freed = True
+                freed = _drop_solver(st.job_state) or freed
         if freed:
             self._collect_device_memory()
 
@@ -861,7 +867,8 @@ class FastAcbfPlugin(QWidget):
             lambda result: self._job_finished(result, generation, state)
         )
         self.runner.failed.connect(lambda trace: self._job_failed(trace, generation, state))
-        self.runner.finished.connect(lambda: self._job_runner_finished(generation))
+        runner = self.runner
+        runner.finished.connect(lambda: self._job_runner_finished(generation, runner))
         self._set_actions_enabled(False)
         self._host_busy(True)
         self._status("Starting fast-acbf...")
@@ -885,7 +892,7 @@ class FastAcbfPlugin(QWidget):
         # and a solver left in one would keep its dataset in GPU memory after a rebuild
         solver = result.pop("solver", None)
         if not self._keeps(state):  # its dataset was closed during the run
-            state.job_state = FastAcbfJobState()
+            _drop_solver(state.job_state)
             if solver is not None:
                 del solver
                 self._collect_device_memory()
@@ -966,8 +973,13 @@ class FastAcbfPlugin(QWidget):
             self.simple_menu_orientation_dialog.set_config(state.config)
         self.ribbon.set_result(mode, c10, result.get("device"))
 
-    def _job_runner_finished(self, dataset_generation: int) -> None:
+    def _job_runner_finished(self, dataset_generation: int, runner=None) -> None:
         self._host_busy(False)
+        if runner is not None:  # its callbacks hold its dataset's state: let it go
+            runner.data = None
+            if self.runner is runner:
+                self.runner = None
+            runner.deleteLater()
         # also after a dataset change during the run (the controls were left disabled)
         self._set_actions_enabled(self._mean_dp_pending is None)
 

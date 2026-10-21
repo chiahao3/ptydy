@@ -53,16 +53,20 @@ def run_async(
     _ACTIVE.add(w)
 
     def finish(*_):
+        """After the callbacks: let go of the arguments and the callbacks (the signals'
+        connections would keep them, e.g. a closed dataset, alive for good)."""
         _ACTIVE.discard(w)
+        w.fn, w.args, w.kwargs = None, (), {}
+        w.signals.deleteLater()
 
-    w.signals.done.connect(finish)
-    w.signals.error.connect(finish)
     if on_done:
         w.signals.done.connect(on_done)
     if on_error:
         w.signals.error.connect(on_error)
     if on_progress:
         w.signals.progress.connect(on_progress)
+    w.signals.done.connect(finish)  # last: slots run in the order they were connected
+    w.signals.error.connect(finish)
     w.setAutoDelete(False)
     QtCore.QThreadPool.globalInstance().start(w)
     return w
