@@ -32,7 +32,7 @@
 - While a file opens, the start page shows its name, size and how much has been read,
   and the cursor is busy. Memory-mapped files open at once; loading into memory reads
   the whole file (on a network drive that is the slow part).
-- **Close dataset** (Ctrl+W) frees the data and returns to the start page.
+- **Close** (Ctrl+W) frees the data of the dataset on screen; its arrow has **Close all**.
 - **Info** shows the shape, memory use, calibration and what the reader assumed ("Reader
   notes"); the right end of the ribbon summarises the dataset.
 

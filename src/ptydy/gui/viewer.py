@@ -283,13 +283,14 @@ class DataViewer(PipelineApp):
         self.result_source_buttons.set_item_enabled("Plugin", on)
 
     def _build_ribbon(self) -> None:
-        # ---- Data
-        g = self.ribbon.add_group("data", "Data")
+        # ---- Dataset: open, close, info, calibration
+        g = self.ribbon.add_group("dataset", "Dataset")
         self.open_action = self._action("Open…", self.open_dialog, "Ctrl+O")
         self.flex_action = self._action("Open with flexible loader…", self.open_flex_dialog,
                                         "Ctrl+Shift+O")
         self.raw_action = self._action("Open raw frames…", self.open_raw_dialog)
-        self.close_action = self._action("Close dataset", self.close_datacube, "Ctrl+W")
+        self.close_action = self._action("Close", self.close_datacube, "Ctrl+W")
+        self.close_all_action = self._action("Close all", self.close_all)
         menu = QtWidgets.QMenu(self)
         menu.addAction(self.open_action)
         menu.addAction(self.flex_action)
@@ -319,11 +320,11 @@ class DataViewer(PipelineApp):
         g.add_button("Open", self.open_dialog, menu=menu,
                      tip="Open a dataset (Ctrl+O); the arrow has the other loaders, recent "
                          "files and load options")
-        self.close_button = g.add_button("", action=self.close_action)
-        self.close_button.setToolTip("Close the dataset and free its memory (Ctrl+W)")
-
-        # ---- Dataset
-        g = self.ribbon.add_group("dataset", "Dataset")
+        close_menu = QtWidgets.QMenu(self)
+        close_menu.addAction(self.close_all_action)
+        self.close_button = g.add_button("", action=self.close_action, menu=close_menu)
+        self.close_button.setToolTip("Close the dataset on screen and free its memory "
+                                     "(Ctrl+W); the arrow closes all")
         self.dataset_info = DatasetInfo(self)
         info_menu = QtWidgets.QMenu(self)
         menu_widget(info_menu, self.dataset_info)
@@ -345,7 +346,8 @@ class DataViewer(PipelineApp):
         self.controls_action.toggled.connect(self.set_controls_visible)
         b = g.add_button("", action=self.controls_action)
         b.setObjectName("chipButton")
-        self._dataset_actions = (self.close_action, self.calibration_action)
+        self._dataset_actions = (self.close_action, self.close_all_action,
+                                 self.calibration_action)
         self._update_dataset_actions()
 
     def _action(self, text: str, slot, shortcut: str | None = None) -> QtGui.QAction:
@@ -597,6 +599,9 @@ class DataViewer(PipelineApp):
         self.dataset_info.refresh()
         self.signal_datacube_changed.emit()
         self.statusBar().showMessage(f"Closed {name}", 5000)
+
+    def close_all(self) -> None:
+        self.close_datacube()
 
     def set_calibration_changed(self) -> None:
         """Call after editing ``datacube.calibration`` (redraws scale bars, notifies)."""
