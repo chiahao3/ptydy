@@ -33,6 +33,32 @@
   and the cursor is busy. Memory-mapped files open at once; loading into memory reads
   the whole file (on a network drive that is the slow part).
 - **Close** (Ctrl+W) frees the data of the dataset on screen; its arrow has **Close all**.
+
+## Several datasets open
+
+- Every dataset you open (drop several files at once if you like) gets a **tab** above
+  the images; the tab says what tells it apart from the others (EMPAD's
+  `scan_x128_y128.raw` is named with its folder), its tooltip has the path, shape, size and
+  whether it is in memory or memory-mapped. Click a tab, or **Ctrl+Tab** /
+  **Ctrl+Shift+Tab**, to switch; drag tabs to reorder them; **×** or **Close** (Ctrl+W)
+  closes one, **Close ▸ Close all** all of them. The **+** after the tabs has the open
+  menu.
+- Each dataset keeps what you set up for it: the detector and the scan point, the
+  images, zoom, colour map and levels, what the result pane shows, and a task's image
+  (e.g. a tcBF in the virtual-image pane). Switching shows them again without
+  recomputing anything (about 15–20 ms). Whether the result pane and the controls are
+  shown is the window's, not the dataset's. A new dataset starts with a Point detector.
+- Opening a file that is open already switches to its tab; the flexible loader and the
+  raw-frames dialog read it again in place of the open one. Something still being
+  computed when you switch (a virtual image, a fast-acbf run) goes to its own dataset.
+- **Files panel** (**View ▸ Files**, hidden until you show it; remembered): a card per
+  open dataset (a thumbnail of its virtual image, its name with what differs from the
+  others highlighted, scan and detector size, size, RAM or memory-mapped, ×), and under it
+  a **Folder** browser of the folder of the dataset on screen that lists only the files
+  ptydy reads; double-click one to open it next to the others (open ones are in bold;
+  ↑ goes to the folder above, the folder button browses elsewhere).
+- Every open dataset uses its memory until you close it (*Automatic* loading decides
+  RAM or memory map from the memory free at the time).
 - **Info** shows the shape, memory use, calibration and what the reader assumed ("Reader
   notes"); the right end of the ribbon summarises the dataset.
 
@@ -104,7 +130,17 @@ In the **data viewer's ribbon** (FAST-ACBF group):
   calibration or maximum order rebuilds it. The progress bar in the status bar runs while
   a job is going.
 
-**Advanced ›** (or the fast-acbf icon on the rail) opens the **fast-acbf app**.
+- **Several datasets open.** Each dataset keeps its own fast-acbf settings, results,
+  history and the C10 / upscale in the ribbon; switching tabs in the data viewer brings
+  them back, and a C10 step on a dataset you return to reuses its solver (no rebuild).
+  A solver keeps a copy of its dataset in memory, so those of datasets not on screen
+  are kept up to a quarter of the computer's memory (at most four; the one used longest
+  ago goes first, and is rebuilt when needed; `PTYDY_ACBF_SOLVER_CACHE_GB` sets the
+  amount, 0 keeps none). One run at a time: while one runs the controls stay off, on
+  any tab; its result goes to its own dataset.
+
+**Advanced ›** (or the fast-acbf icon on the rail) opens the **fast-acbf app**. It has
+no tabs of its own: it shows the dataset on screen in the data viewer.
 
 - **Pipeline** (left panel): calibration summary with *Edit Calibration* and
   *Configuration* (every setting), per-aberration values and orientation with *Update

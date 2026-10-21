@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Data viewer: **several datasets open at once**, one tab each (what tells them apart,
+  path / shape / size / RAM or memory map in the tooltip; close, move, "+" to open
+  more). Each dataset keeps its detector and scan point, images, zoom, display, result
+  source and a task's images, so switching (a tab, Ctrl+Tab / Ctrl+Shift+Tab) recomputes
+  nothing (~15–20 ms). Work that finishes after a switch goes to its own dataset.
+  Dropping several datasets opens them all; a file open already is switched to
+- Data viewer files panel (View ▸ Files, hidden until shown; remembered): a card per open
+  dataset (thumbnail of its virtual image, the differing part of its name, size, RAM or
+  memory-mapped, close) and a Folder browser of the dataset's folder listing the files
+  ptydy reads (double-click opens; open ones in bold)
+- fast-acbf: settings, results, history and the solver per dataset; switching datasets
+  in the viewer brings them back without a rebuild. Solvers of datasets not on screen
+  are kept within 25 % of the memory (at most 4; `PTYDY_ACBF_SOLVER_CACHE_GB`). A run
+  that finishes after a switch goes to its dataset. The fast-acbf app shows the dataset
+  on screen in the viewer
+- Plugin host API: `datasets_changed`, `dataset_closed(datacube)`; `set_virtual_image`
+  / `set_result_image` take `datacube=`; `signal_datacube_changed` also fires on a switch
+- `tools/bench_viewer_tabs.py`; notes in `notes/data_viewer_tabs.md`
+### Changed
+- Data viewer ribbon: one *Dataset* group (Open, Close ▾ Close all, Info, Calibration);
+  *Close dataset* is *Close*
+- Opening several files: every one opens (the older request was dropped before)
+- The inspector's tabs, files panel and run labels are shared widgets
+  (`gui/widgets/doc_tabs.py`, `gui/widgets/files_panel.py`, `gui/open_items.py`)
+### Fixed
+- Closing a dataset did not free it: finished workers kept their callbacks (and their
+  arguments), and every fast-acbf run stayed alive with its data and solver
 
 ## [0.3.0] - 2026-10-19
 ### Added

@@ -425,3 +425,33 @@ def test_finished_worker_drops_its_callbacks(qtbot):
     qtbot.wait(10)
     gc.collect()
     assert ref() is None
+
+
+def test_dropping_several_datasets_opens_them_all(shell, qtbot, tmp_path):  # noqa: F811
+    paths = []
+    for i in range(2):
+        p = tmp_path / f"d{i}.npy"
+        np.save(p, np.full((3, 4, 8, 6), i, np.float32))
+        paths.append(str(p))
+    shell.open_paths(paths)  # what a drop of both files does
+    qtbot.waitUntil(lambda: len(shell.viewer.open_datasets) == 2, timeout=10000)
+    assert shell.current_app is shell.viewer
+
+
+def test_ctrl_tab_key_switches_datasets(shell, qtbot):  # noqa: F811
+    from PySide6 import QtCore
+
+    win = shell.viewer
+    a, b = disk_datacube()[0], cube(1)
+    win.set_datacube(a)
+    win.set_datacube(b)
+    settle(qtbot, win)
+    shell.activateWindow()
+    win.virtual_pane.view.setFocus()
+    qtbot.keyClick(win.virtual_pane.view, QtCore.Qt.Key.Key_Tab,
+                   QtCore.Qt.KeyboardModifier.ControlModifier)
+    assert win.datacube is a
+    qtbot.keyClick(win.virtual_pane.view, QtCore.Qt.Key.Key_Backtab,
+                   QtCore.Qt.KeyboardModifier.ControlModifier
+                   | QtCore.Qt.KeyboardModifier.ShiftModifier)
+    assert win.datacube is b

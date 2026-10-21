@@ -18,15 +18,15 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 8, 2026-10-19; last release v0.3.0)
+## 1. Start here (state at the end of session 9, 2026-10-21; last release v0.3.0)
 
 | item | state |
 |------|-------|
 | version | **`0.3.0`** (tag `v0.3.0`, several runs open in the inspector; `main`, `dev` and the tag pushed; GitHub release → PyPI). `0.2.0` = tag `v0.2.0`, the result inspector, GitHub release → PyPI. `0.1.1` = tag `v0.1.1`, pushed, not released. `0.1.0` = tag `v0.1.0`, pushed, not released. `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag. **`feat/inspector-multirun`** = session 8 core (from `dev`), with three switcher designs branched from it (`-dropdown`, `-tabs`, `-explorer`; kept for reference, not merged); the chosen **`feat/inspector-multirun-tabs-explorer`** (tabs + files panel hidden by default) was fast-forwarded into `dev` and `main` as `v0.3.0` |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag. **`feat/inspector-multirun`** = session 8 core (from `dev`), with three switcher designs branched from it (`-dropdown`, `-tabs`, `-explorer`; kept for reference, not merged); the chosen **`feat/inspector-multirun-tabs-explorer`** (tabs + files panel hidden by default) was fast-forwarded into `dev` and `main` as `v0.3.0`. **`feat/viewer-tabs`** = session 9 (from `dev` = v0.3.0): several datasets open in the data viewer (tabs, files panel), fast-acbf per dataset, the leak fixes; not merged |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 570 pass in ~140 s CPU-only (session 8: +42 for several runs open and the tabs / files panel; session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 610 (607 pass, 1 skipped, 2 fail on `~/scratch` data: the tBL v2 run folder `ptyrad_plotting/tBL_WSe2/final/2026*` now holds 1 saved iteration where `test_real_runs` / `test_real_v2_folder_with_figures` expect ≥ 10; the same before session 9) in ~155 s CPU-only (session 9: +40 for several datasets, the files panel, fast-acbf per dataset and the leaks; session 8: +42 for several runs open and the tabs / files panel; session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -61,7 +61,9 @@ per app under a ptydy-only main menu). Three apps so far:
   page; diffraction | virtual image, result pane on demand under the virtual image;
   per-pane controls, statistics and histogram; virtual detectors incl. CoM/iCoM; readers
   for EMPAD raw, py4DSTEM/emdfile, HDF5/MATLAB/Zarr/NumPy and RosettaSciIO formats;
-  flexible loader, calibration dialog, export, close dataset).
+  flexible loader, calibration dialog, export, close). Several datasets open (session
+  9): one tab each, switching recomputes nothing, a files panel with a folder browser;
+  notes in [notes/data_viewer_tabs.md](notes/data_viewer_tabs.md).
 - **fast-acbf**: tcBF/acBF with the everyday controls in the viewer's ribbon and the
   advanced dashboard as its own app (reconstruction logic from py4D-browser-fast-acbf,
   verified identical to a direct fast-acbf run).
@@ -134,6 +136,13 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       files panel's thumbnails, Ctrl+Tab. Does the carried-over iteration / zoom /
       contrast help or surprise? Open questions in
       [notes/result_inspector.md](notes/result_inspector.md).
+- [ ] **Several datasets open in the viewer (session 9), with a display.** Tabs with
+      EMPAD datasets from a real session (names, widths), Ctrl+Tab, the files panel's
+      folder browser on a network drive (it lists in the background), a fast-acbf run
+      finishing after a switch. Is keeping the colour map / levels per dataset right, or
+      should they carry over as in the inspector? Is the solver budget (25 % of RAM, ≤ 4)
+      right on the old Windows machine? Open questions in
+      [notes/data_viewer_tabs.md](notes/data_viewer_tabs.md).
 - [ ] **Inspector conventions.** Fourier phase as −arg ψ(k); object depth sum = summed
       phase and multiplied amplitude; "scanned area" = PtyRAD's `*_crop` box; v1 position
       refinement measured against the first saved model.
@@ -234,7 +243,10 @@ src/ptydy/
                        pages, status bar + progress, drag and drop, themes
     apps.py            PipelineApp base (page widget + its Ribbon, activated/shutdown)
     viewer.py          DataViewer app: start page, panes, selectors, ribbon, loading,
-                       background virtual images, close dataset, plugin host API, export
+                       background virtual images, several datasets (OpenDataset, tabs,
+                       save / restore view), close, plugin host API, export
+    viewer_files.py    the viewer's files panel (dataset cards, folder browser)
+    open_items.py      files open side by side: order and names (viewer, inspector)
     dataset_info.py    dataset details (ribbon Info popup) and the ribbon summary line
     plugins.py         entry-point discovery (ptydy.plugins), requires / install_hint
     export.py          TIFF (image or stack) / PNG / clipboard
@@ -244,6 +256,7 @@ src/ptydy/
     widgets/image_pane.py  pane: header tools, stats/cursor row, footer controls,
                        mini histogram (pg.HistogramLUTWidget, horizontal), colour maps
     widgets/selectors.py, scalebar.py
+    widgets/doc_tabs.py, files_panel.py   tab strip and files panel (viewer, inspector)
     dialogs/           flexloader (ported), raw frames, calibration
   recon/               PtyRAD outputs, no Qt (session 7): model.py (v1 / v2 readers ->
                        ReconModel), folder.py (ReconFolder, live status, find_runs), cache.py,
@@ -291,6 +304,8 @@ tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 | Result inspector reads PtyRAD files itself (h5py), detects v1 / v2 from the groups | v2 is still changing and cannot be installed next to v1; reads equal direct h5py reads and are as fast as `load_ptyrad` (2–4× faster once a run's params are shared). Details and the other session-7 decisions: notes/result_inspector.md |
 | The inspector is a built-in app, after the plugins' apps on the rail | it is a pipeline step other apps drive (`MainWindow.inspect`); its tabs are built on first use so start-up stays within a few ms |
 | PtyRAD outputs dropped on the window go to the inspector, datasets to the viewer | one drop target for the whole window; `classify()` decides (model file / run / folder of runs) |
+| Several datasets in the viewer: one set of panes, a saved view per dataset (selectors, images, display, zoom, task images); the layout (result pane, controls, files) is the window's | a switch is ~15–20 ms and recomputes nothing; plugins keep one `virtual_pane` / `detector`; a dataset comes back as it was left (datasets differ in shape and kind, unlike the inspector's runs) (session 9; notes/data_viewer_tabs.md) |
+| fast-acbf state per dataset (`DatasetState`), switched from the viewer only; background solvers within 25 % of RAM, ≤ 4 | the user: toggling datasets must not rebuild; a solver holds a float32 copy of its dataset (measured), so a budget replaces session 4's "one solver at a time" |
 | Plugins may live in other packages (entry points `ptydy.plugins`), with their own icons (`theme.register_icon`) | plugins that are not ready to publish, or that depend on unpublished code, are developed and installed separately; ptydy tests must pass with or without them installed |
 
 ## 6. Working patterns
@@ -401,6 +416,19 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
 - **Unicode media symbols (⏮ ⏭ ▶) render as emoji on Windows:** draw icons (SVG via
   `theme.icon_path`) instead. `tool_button()` makes *text-only* buttons: set
   `ToolButtonIconOnly` / `TextBesideIcon` or the icon is not drawn.
+- **A finished `run_async` worker kept its callbacks** (its signals' connections) and so
+  their arguments: a closed dataset never left memory. The cleanup slot runs last (slots
+  run in connection order), drops `fn` / `args` and `deleteLater`s the signals. A
+  `QThread` made with `parent=` lives as long as its parent: delete it when it finishes
+  (the fast-acbf runners kept data, job state and solver for good).
+- **`processEvents()` does not run `deleteLater`**; the event loop (or `qtbot.wait`)
+  does. A benchmark that checks what is freed calls
+  `QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)` first.
+- **Do not probe a pixel boundary in tests.** The cursor test used view x = 5.5 on an
+  image placed at 0.25 view units per pixel (col 25.0 exactly); a different layout gave
+  24.999… and the neighbouring pixel.
+- **A test that ends while a worker runs** can see the worker's progress reach the next
+  test's deleted window ("QProgressBar already deleted"); settle before the end.
 - **PtyRAD's log "in N sec" is compute time,** not the time between iterations; ETAs use
   the line time stamps.
 
@@ -564,6 +592,22 @@ ruff clean. Decisions, benchmarks (switching
 20 – 44 ms median, no file read twice) and the compatibility matrix in
 [notes/result_inspector.md](notes/result_inspector.md). Tests 528 → 551 (base), +7 – 8
 per design. Not merged.
+
+**Session 9 (2026-10-21): several datasets open in the data viewer.** Branch
+`feat/viewer-tabs` (from `dev` = v0.3.0), at the user's request (the feature workflow:
+branch, commits as we go, tests first, real benchmarks, compatibility matrix, artifact
+report). One *Dataset* ribbon group (*Close* ▾ *Close all*); the inspector's tabs, files
+panel and labels moved to shared widgets; the viewer keeps several datasets (a saved
+view each, nothing recomputed on a switch, late results to their dataset), tabs, a files
+panel with a folder browser; fast-acbf keeps settings, results and solver per dataset
+(budget for background solvers), switched from the viewer only. Benchmarks on four real
+datasets (local NVMe, GPU): switching 13–20 ms median (≤ 24 ms), 0 virtual images and 0
+solver builds; a C10 step after a switch 118 ms against 0.37–0.82 s with a rebuild; no
+regression on the one-dataset paths (opening is faster: no solver release and no second
+virtual image per open). Found and fixed on the way (pre-existing): a closed dataset
+was never freed (finished workers' callbacks; fast-acbf runners kept alive); 6.5 GB →
+1.4 GB after *Close all*. Tests 570 → 610. Decisions, benchmarks, matrix and open
+questions: [notes/data_viewer_tabs.md](notes/data_viewer_tabs.md). Not merged.
 
 ---
 

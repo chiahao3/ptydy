@@ -87,7 +87,8 @@ KEYMAP = """\
 <tr><td><b>Shift</b> + key</td><td>move 5 pixels at a time</td></tr>
 <tr><td><b>Ctrl+O</b></td><td>open a dataset</td></tr>
 <tr><td><b>Ctrl+Shift+O</b></td><td>open with the flexible loader</td></tr>
-<tr><td><b>Ctrl+W</b></td><td>close the dataset</td></tr>
+<tr><td><b>Ctrl+W</b></td><td>close the dataset on screen</td></tr>
+<tr><td><b>Ctrl+Tab</b>, <b>Ctrl+Shift+Tab</b></td><td>the next / previous open dataset</td></tr>
 <tr><td><b>Ctrl+K</b></td><td>calibration</td></tr>
 <tr><td><b>Ctrl+R</b></td><td>show or hide the result pane</td></tr>
 <tr><td><b>Ctrl+1, 2, …</b></td><td>switch between the apps on the rail</td></tr>
