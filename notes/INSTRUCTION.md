@@ -39,7 +39,8 @@
 - Every dataset you open (drop several files at once if you like) gets a **tab** above
   the images; the tab says what tells it apart from the others (EMPAD's
   `scan_x128_y128.raw` is named with its folder), its tooltip has the path, shape, size and
-  whether it is in memory or memory-mapped. Click a tab, or **Ctrl+Tab** /
+  whether it is in memory or memory-mapped (a transformed dataset is named
+  `… · T1`, `… · T2`). Click a tab, or **Ctrl+Tab** /
   **Ctrl+Shift+Tab**, to switch; drag tabs to reorder them; **×** or **Close** (Ctrl+W)
   closes one, **Close ▸ Close all** all of them. The **+** after the tabs has the open
   menu.
@@ -47,7 +48,7 @@
   images, zoom, colour map and levels, what the result pane shows, and a task's image
   (e.g. a tcBF in the virtual-image pane). Switching shows them again without
   recomputing anything (about 15–20 ms). Whether the result pane and the controls are
-  shown is the window's, not the dataset's. A new dataset starts with a Point detector.
+  shown is the window's, not the dataset's. A new dataset starts with a Point detector and the scan point in the middle.
 - Opening a file that is open already switches to its tab; the flexible loader and the
   raw-frames dialog read it again in place of the open one. Something still being
   computed when you switch (a virtual image, a fast-acbf run) goes to its own dataset.
@@ -61,6 +62,36 @@
   RAM or memory map from the memory free at the time).
 - **Info** shows the shape, memory use, calibration and what the reader assumed ("Reader
   notes"); the right end of the ribbon summarises the dataset.
+
+## Transforming a dataset
+
+**Transform…** in the ribbon's *Dataset* group (Ctrl+T) crops, slices, sub-samples, bins,
+flips, transposes or reorders the axes of the dataset on screen. The file on disk is never
+changed.
+
+- The dialog stays open next to the images. A **dashed box** on the virtual image (scan)
+  and one on the diffraction pattern (detector) show the crop: drag the box or its
+  handles, or type the ranges. Each axis has a **Slice** field that takes Python slices
+  (`:`, `10:100`, `::2`, a single index such as `5`) and **Start / Stop / Step / Bin**.
+  With a step or bin, **dots** mark the positions kept, one per pixel of the result (at
+  the centre of its bin). *Bin* sums neighbours; a remainder that does not fill a bin is
+  dropped.
+- **Flip and transpose**: flip ↕ (rows), flip ↔ (columns) and transpose, for the scan and
+  for the detector. **Axis order** (applied last) fixes data loaded with the axes in the
+  wrong order (e.g. detector axes first).
+- Everything refers to the dataset as it is now, applied in that order: crop / step / bin,
+  then flips, then the axis order. The dialog shows the result's shape, type and size, and
+  what could not be carried over to the calibration.
+- **The original**: *Keep it open* (the default) puts the result in a new tab next to the
+  original, so you can go back or compare (it costs the result's memory); *Replace it*
+  gives the result the original's tab and frees the original's memory. After a replace,
+  opening the file again reads it afresh.
+- The calibration follows: the scan step and detector pixel grow with step × bin when
+  rows and columns change alike (otherwise they are left as they were and the dialog says
+  so); the detector orientation (rotation, transpose) follows flips and transposes, so
+  CoM, iCoM and fast-acbf see the same physics. Info lists the transform under *Reader
+  notes*.
+- A transformed dataset exists only in memory (ptydy cannot save a dataset yet).
 
 ## Browsing
 

@@ -25,8 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plugin host API: `datasets_changed`, `dataset_closed(datacube)`; `set_virtual_image`
   / `set_result_image` take `datacube=`; `signal_datacube_changed` also fires on a switch
 - `tools/bench_viewer_tabs.py`; notes in `notes/data_viewer_tabs.md`
+- Data viewer: **Dataset ▸ Transform…** (Ctrl+T): crop, slice, sub-sample, bin, flip,
+  transpose and reorder the axes of a dataset. Dashed boxes on the virtual-image (scan)
+  and diffraction (detector) panes crop by dragging; dots mark the positions kept with a
+  step or bin; ranges can be typed as Python slices (`10:100`, `::2`). The original stays
+  open in its tab (the default; the result opens next to it) or the result replaces it.
+  The calibration follows: pixel sizes with step × bin, and the detector orientation
+  (`QR_rotation` / `QR_flip`) through flips and transposes (checked with CoM, iCoM and
+  fast-acbf on real data). `ptydy.core.transform`; `tools/bench_transform.py`; notes in
+  `notes/data_viewer_transform.md`
 ### Changed
-- Data viewer ribbon: one *Dataset* group (Open, Close ▾ Close all, Info, Calibration);
+- Data viewer ribbon: one *Dataset* group (Open, Close ▾ Close all, Info, Calibration,
+  Transform);
   *Close dataset* is *Close*
 - Opening several files: every one opens (the older request was dropped before)
 - The inspector's tabs, files panel and run labels are shared widgets
@@ -34,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Closing a dataset did not free it: finished workers kept their callbacks (and their
   arguments), and every fast-acbf run stayed alive with its data and solver
+- A newly shown dataset's detector and scan point start in the middle of its images (they
+  kept the previous dataset's position, off a smaller image)
 
 ## [0.3.0] - 2026-10-19
 ### Added
