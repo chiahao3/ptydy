@@ -259,10 +259,16 @@ def main() -> int:
         if cuda:
             res["gpu_end_mb"] = (torch.cuda.memory_allocated() - gpu0) / 2**20
     det.virtual_image = real_vi
+    entries.clear()  # the benchmark's own references to the datasets
+    steps = None  # noqa: F841
+    import gc
+
     t = time.perf_counter()
     v.close_all()
     idle()
     res["close_all_s"] = time.perf_counter() - t
+    app.processEvents()
+    gc.collect()
     res["rss_after_close_mb"] = rss_mb()
     print(f"  RSS: {res['rss_after_open_mb']:.0f} MB with the datasets open, "
           f"{res.get('rss_end_mb', 0):.0f} MB with every solver, "
