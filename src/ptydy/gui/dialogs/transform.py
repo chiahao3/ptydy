@@ -180,6 +180,7 @@ class TransformDialog(QtWidgets.QDialog):
         assert dc is not None
         self.setWindowTitle(f"Transform — {dc.name}")
         self.setModal(False)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)  # a child of the viewer
         self._syncing = False
         self._closed = False
         self._error: str | None = None
@@ -421,7 +422,9 @@ class TransformDialog(QtWidgets.QDialog):
             self.viewer.apply_transform(self.transform(), keep_original=self.keep_original)
 
     def _cleanup(self) -> None:
+        """Take the boxes off the panes and let go of the dataset (it may be closed next)."""
         self._closed = True
+        self.datacube = None
         for box in self.boxes.values():
             try:
                 box.remove()

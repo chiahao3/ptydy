@@ -250,3 +250,29 @@ def test_transform_notes_reach_the_info(win, dialog, qtbot):
     dialog.apply_button.click()
     finish(qtbot, win)
     assert any("Transformed" in n for n in win.datacube.notes)
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_the_original_is_freed_once_closed(win, qtbot, keep):
+    """Neither the closed dialog, its boxes nor the worker keep the original alive: after
+    *Replace* it is gone; after *Keep*, once its tab is closed."""
+    import gc
+    import weakref
+
+    win.set_datacube(cube())
+    settle(qtbot, win)
+    ref = weakref.ref(win.datacube)
+    win.open_transform()
+    win.transform_dialog.set_transform(Transform(crop=(AxisCrop(step=2), AxisCrop(step=2),
+                                                       AxisCrop(), AxisCrop())))
+    (win.transform_dialog.keep_button if keep else
+     win.transform_dialog.replace_button).setChecked(True)
+    win.transform_dialog.apply_button.click()
+    finish(qtbot, win)
+    if keep:
+        win.close_dataset(win.open_datasets[0])
+        settle(qtbot, win)
+    qtbot.wait(10)  # deleteLater of the dialog and of the finished workers' signals
+    gc.collect()
+    assert ref() is None
+    assert len(win.open_datasets) == 1
