@@ -226,6 +226,11 @@ def lazy_view(data: np.ndarray, t: Transform) -> tuple[np.ndarray, tuple[int, ..
     return np.transpose(view, p), tuple(bins[i] for i in p)
 
 
+def result_dtype(dtype, t: Transform) -> np.dtype:
+    """The type of the transformed data: binned integers widen to (at least) 32 bits."""
+    return _binned_dtype(np.dtype(dtype), any(c.bin > 1 for c in t.crop))
+
+
 def _binned_dtype(dtype: np.dtype, binned: bool) -> np.dtype:
     if not binned:
         return dtype

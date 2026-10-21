@@ -42,7 +42,7 @@ from ..core.datacube import DataCube
 from ..core.detectors import DetectorMode, DetectorShape
 from ..core.imaging import Scaling, ewpc, image_fft
 from ..io import NeedsSelection, ScanShapeRequired, file_filter, open_datacube
-from ..io.base import is_memmap
+from ..io.base import available_memory, is_memmap
 from . import theme
 from .apps import PipelineApp
 from .dataset_info import DatasetInfo, summary
@@ -90,6 +90,7 @@ KEYMAP = """\
 <tr><td><b>Ctrl+W</b></td><td>close the dataset on screen</td></tr>
 <tr><td><b>Ctrl+Tab</b>, <b>Ctrl+Shift+Tab</b></td><td>the next / previous open dataset</td></tr>
 <tr><td><b>Ctrl+K</b></td><td>calibration</td></tr>
+<tr><td><b>Ctrl+T</b></td><td>transform: crop, sub-sample, bin, flip, reorder axes</td></tr>
 <tr><td><b>Ctrl+R</b></td><td>show or hide the result pane</td></tr>
 <tr><td><b>Ctrl+1, 2, …</b></td><td>switch between the apps on the rail</td></tr>
 </table>
@@ -267,6 +268,10 @@ class DataViewer(PipelineApp):
         """The dataset whose image is in the virtual-image pane (until a new dataset's
         first image arrives, the previous one's is still drawn)."""
         self._progress_fallback = QtWidgets.QProgressBar()
+        self.transform_dialog = None
+        """Dataset ▸ Transform, while open (:class:`~.dialogs.transform.TransformDialog`)."""
+        self.transform_busy = False
+        self._transform_count = 0
 
         self._build_panes()
         self.empty = EmptyState(self)
@@ -300,6 +305,7 @@ class DataViewer(PipelineApp):
         self._build_shortcuts()
         self._refresh_recent()
         self.set_result_visible(False)
+        self.signal_datacube_changed.connect(self._close_stale_transform)
 
     # ================================================================== layout
     def _build_panes(self) -> None:
@@ -422,6 +428,11 @@ class DataViewer(PipelineApp):
                                         tip="Shape, memory, calibration and reader notes")
         self.calibration_action = self._action("Calibration…", self.open_calibration, "Ctrl+K")
         self.calibration_button = g.add_button("", action=self.calibration_action)
+        self.transform_action = self._action("Transform…", self.open_transform, "Ctrl+T")
+        self.transform_action.setToolTip("Crop, slice, sub-sample, bin, flip, transpose or "
+                                         "reorder the axes of the dataset (Ctrl+T); the "
+                                         "original can stay open next to the result")
+        self.transform_button = g.add_button("", action=self.transform_action)
 
         # ---- View
         g = self.ribbon.add_group("view", "View")
@@ -445,7 +456,7 @@ class DataViewer(PipelineApp):
         b = g.add_button("", action=self.files_action)
         b.setObjectName("chipButton")
         self._dataset_actions = (self.close_action, self.close_all_action,
-                                 self.calibration_action)
+                                 self.calibration_action, self.transform_action)
         self._update_dataset_actions()
 
     def _action(self, text: str, slot, shortcut: str | None = None) -> QtGui.QAction:
@@ -703,9 +714,14 @@ class DataViewer(PipelineApp):
         old = self.session.find_key(entry.key)
         if old is None:
             return self.session.add(entry)
+        return self._replace_dataset(old, entry)
+
+    def _replace_dataset(self, old: OpenDataset, entry: OpenDataset) -> OpenDataset:
+        """``entry`` takes the tab of ``old``, which is closed."""
         items = self.session.items
         items[items.index(old)] = entry
         self.session.labels()
+        old.view = None
         if old is self.current:
             self.current = None  # nothing to save: the tab now holds the new data
         self.dataset_closed.emit(old.datacube)
@@ -923,6 +939,95 @@ class DataViewer(PipelineApp):
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             dialog.apply()
             self.set_calibration_changed()
+
+    # ================================================================== transform
+    def open_transform(self) -> None:
+        """Dataset ▸ Transform for the dataset on screen (a dialog next to the panes)."""
+        from .dialogs.transform import TransformDialog
+
+        if self.datacube is None:
+            QtWidgets.QMessageBox.information(self, "Transform", "Open a dataset first.")
+            return
+        d = self.transform_dialog
+        if d is not None and d.datacube is not self.datacube:
+            d.close()
+            d = None
+        if d is None:
+            d = self.transform_dialog = TransformDialog(self)
+        d.show()
+        d.raise_()
+
+    def shutdown(self) -> None:
+        if self.transform_dialog is not None:
+            self.transform_dialog.close()
+
+    def _close_stale_transform(self) -> None:
+        d = self.transform_dialog
+        if d is not None and d.datacube is not self.datacube:
+            d.close()
+
+    def apply_transform(self, t, keep_original: bool = True) -> None:
+        """Transform the dataset on screen (:mod:`ptydy.core.transform`) in the background.
+        The result opens in a new tab next to the original (``keep_original``) or takes
+        the original's tab (closing it)."""
+        from ..core.transform import apply, result_dtype
+
+        entry = self.current
+        if entry is None or self.transform_busy:
+            return
+        dc = entry.datacube
+        nbytes = int(np.prod(t.output_shape(dc.shape))) * result_dtype(dc.data.dtype, t).itemsize
+        avail = available_memory()
+        if avail is not None and nbytes > 0.8 * avail:
+            answer = QtWidgets.QMessageBox.question(
+                self, "Transform",
+                f"The result needs {nbytes / 1e9:.2f} GB and {avail / 1e9:.2f} GB of memory "
+                "is available. Go on?")
+            if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+                return
+        self.transform_busy = True
+        self.start_progress()
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.BusyCursor)
+        self.statusBar().showMessage(f"Transforming {dc.name}…")
+        run_async(apply, dc, t,
+                  on_done=lambda out: self._transformed(out, entry, keep_original),
+                  on_error=self._transform_failed, on_progress=self.set_progress)
+
+    def _transform_finished(self) -> None:
+        self.transform_busy = False
+        self.stop_progress()
+        QtWidgets.QApplication.restoreOverrideCursor()
+
+    def _transformed(self, dc: DataCube, source: OpenDataset, keep_original: bool) -> None:
+        self._transform_finished()
+        if source not in self.session.items:  # closed meanwhile
+            self.statusBar().showMessage("Transform dropped: its dataset was closed", 5000)
+            return
+        if self.transform_dialog is not None:
+            self.transform_dialog.close()
+        self._transform_count += 1
+        key = f"transform:{self._transform_count}:{source.key}"
+        if keep_original:
+            dc.name = f"{source.datacube.name} · T{self._transform_count}"
+            path = source.path.with_name(f"{source.path.name} · T{self._transform_count}")
+            entry = OpenDataset(dc, key=key, path=path)
+            entry.label_depth = source.label_depth
+            self.session.add(entry)
+        else:
+            # a key of its own: opening the file again reads it afresh
+            entry = OpenDataset(dc, key=key, path=source.path)
+            entry.label_depth = source.label_depth
+            self._replace_dataset(source, entry)
+        self._show(entry)
+        self.statusBar().showMessage(f"Transformed {source.datacube.name}"
+                                     + (" (the original is still open)" if keep_original
+                                        else ""), 5000)
+
+    def _transform_failed(self, tb: str) -> None:
+        self._transform_finished()
+        last = tb.strip().splitlines()[-1]
+        self.statusBar().showMessage("Transform failed", 8000)
+        QtWidgets.QMessageBox.critical(self, "Transform failed", last)
 
     # ================================================================== detectors
     def set_detector_shape(self, shape: DetectorShape | str) -> None:
