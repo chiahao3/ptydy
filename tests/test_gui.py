@@ -85,6 +85,7 @@ def test_shape_switch_keeps_centre_and_radius(loaded, qtbot):
     g = win.get_diffraction_detector()["geometry"]
     assert (g["row"], g["col"]) == pytest.approx((10, 12), abs=1e-6)
     assert g["R_outer"] == pytest.approx(5, abs=1e-6) and g["R_inner"] < g["R_outer"]
+    settle(qtbot, win)  # the annulus' image: not after the window is gone
 
 
 def test_com_mode_forces_linear_scaling(loaded, qtbot):
@@ -447,8 +448,9 @@ def test_placed_task_image_keeps_the_scan_grid(loaded, qtbot):
     assert pane.view_pixel_size() == pytest.approx(0.5)  # Å per scan pixel
     assert pane.scale_bar.pixel_size == pytest.approx(0.5)
     # the cursor gives the scan position and the image value there
-    pane._mouse_moved(pane.vb.mapViewToScene(QtCore.QPointF(5.5, 3.5)))
-    r, c = int((3.5 + 0.75) * 4), int((5.5 + 0.75) * 4)
+    # (inside an image pixel: x = 5.5 is on the boundary of two, and rounding picks one)
+    pane._mouse_moved(pane.vb.mapViewToScene(QtCore.QPointF(5.6, 3.6)))
+    r, c = int((3.6 + 0.75) * 4), int((5.6 + 0.75) * 4)
     assert pane.readout.text() == f"scan [y, x] = [3, 5]   {img[r, c]:.5g}"
     # the scan selector still picks scan positions
     win.scan_selector.set_geometry(det.point(3, 5))

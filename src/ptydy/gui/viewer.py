@@ -42,10 +42,12 @@ from ..core.datacube import DataCube
 from ..core.detectors import DetectorMode, DetectorShape
 from ..core.imaging import Scaling, ewpc, image_fft
 from ..io import NeedsSelection, ScanShapeRequired, file_filter, open_datacube
+from ..io.base import is_memmap
 from . import theme
 from .apps import PipelineApp
 from .dataset_info import DatasetInfo, summary
 from .open_items import OpenItems, path_key
+from .widgets.doc_tabs import DocumentTabs, TabItem
 from .widgets.image_pane import ImagePane, Segmented
 from .widgets.ribbon import RibbonGroup, menu_widget, tool_button
 from .widgets.selectors import Selector
@@ -267,8 +269,19 @@ class DataViewer(PipelineApp):
         self.stack.addWidget(self.splitter)
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(self.stack)
+        lay.setSpacing(0)
+        self.body = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
+        self.body.setChildrenCollapsible(False)
+        self.body.addWidget(self.stack)
+        lay.addWidget(self.body, 1)
         self._build_ribbon()
+        self.tabs = DocumentTabs(self.open_menu, "Open another dataset next to these")
+        self.tabs.current_requested.connect(lambda k: self.switch_to(self.session.find_key(k)))
+        self.tabs.close_requested.connect(lambda k: self.close_dataset(self.session.find_key(k)))
+        self.tabs.moved.connect(self.session.move)
+        self.tabs.hide()
+        lay.insertWidget(0, self.tabs)
+        self.datasets_changed.connect(self._refresh_tabs)
         self._build_shortcuts()
         self._refresh_recent()
         self.set_result_visible(False)
@@ -354,6 +367,9 @@ class DataViewer(PipelineApp):
         menu.addAction(self.flex_action)
         menu.addAction(self.raw_action)
         self.recent_menu = menu.addMenu("Open recent")
+        self.open_menu = menu
+        """The loaders, recent files and load options (the ribbon's *Open* arrow, the tabs'
+        and the files panel's *+*)."""
         menu.addSeparator()
         mem = menu.addMenu("Load into memory")
         self.memory_group = QtGui.QActionGroup(self)
@@ -790,6 +806,12 @@ class DataViewer(PipelineApp):
         (x0, x1), (y0, y1) = rng
         pane.vb.setRange(xRange=(x0, x1), yRange=(y0, y1), padding=0)
 
+    def _refresh_tabs(self) -> None:
+        short = self.session.short_labels()
+        self.tabs.set_items(
+            [TabItem(d.key, short.get(d, d.label), dataset_tooltip(d)) for d in self.session],
+            self.current.key if self.current is not None else None)
+
     def _entry_of(self, dc: DataCube | None) -> OpenDataset | None:
         return next((d for d in self.session if d.datacube is dc), None)
 
@@ -1164,6 +1186,12 @@ def _file_size_text(path: str) -> str:
     except OSError:
         return ""
     return f" ({size / 1e9:.1f} GB)" if size >= 1e8 else ""
+
+
+def dataset_tooltip(d: OpenDataset) -> str:
+    dc = d.datacube
+    kind = "memory-mapped" if is_memmap(dc.data) else "in memory"
+    return f"{d.path}\n{summary(dc)} · {kind}"
 
 
 def _or(value, default):

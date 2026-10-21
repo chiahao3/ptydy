@@ -285,3 +285,42 @@ def test_keyboard_moves_only_the_dataset_on_screen(win, two, qtbot):
     win.nudge_scan(1, 0)
     settle(qtbot, win)
     assert win.open_datasets[1].view["scan"] == before
+
+
+# ---------------------------------------------------------------------- tabs
+def test_tabs_mirror_the_open_datasets(win, two):
+    a, b = two
+    tabs = win.tabs.tabs
+    assert win.tabs.isVisible() and tabs.count() == 2
+    assert tabs.currentIndex() == 1
+    assert "scan 24 × 28" in tabs.tabToolTip(0)  # the path and the summary
+    tabs.setCurrentIndex(0)  # the user clicks the first tab
+    assert win.datacube is a
+    win.cycle_dataset(1)
+    assert tabs.currentIndex() == 1
+
+
+def test_tabs_close_and_move(win, two):
+    a, b = two
+    win.tabs.tabs.tabCloseRequested.emit(0)
+    assert [d.datacube for d in win.open_datasets] == [b] and win.tabs.tabs.count() == 1
+    win.set_datacube(cube(5))
+    win.tabs.tabs.moveTab(1, 0)
+    assert win.open_datasets[1].datacube is b  # the order follows the tabs
+    win.close_all()
+    assert win.tabs.isHidden() and win.tabs.tabs.count() == 0
+
+
+def test_tab_texts_tell_the_datasets_apart(win, tmp_path):
+    for folder in ("mos2", "pso"):
+        dc = cube(3, name="scan_x7_y6.raw")
+        dc.source = tmp_path / folder / "scan_x7_y6.raw"
+        win.set_datacube(dc)
+    texts = [win.tabs.tabs.tabText(i) for i in range(2)]
+    assert texts == ["mos2", "pso"]  # what differs; the tooltip has the whole path
+
+
+def test_plus_button_opens_the_open_menu(win):
+    menu = win.tabs.add_button.menu()
+    assert menu is win.open_menu
+    assert {a.text() for a in menu.actions()} >= {"Open…", "Open with flexible loader…"}
