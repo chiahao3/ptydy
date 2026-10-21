@@ -259,20 +259,26 @@ def main() -> int:
         if cuda:
             res["gpu_end_mb"] = (torch.cuda.memory_allocated() - gpu0) / 2**20
     det.virtual_image = real_vi
-    entries.clear()  # the benchmark's own references to the datasets
-    steps = None  # noqa: F841
     import gc
+    import weakref
+
+    alive = [weakref.ref(x.datacube) for x in entries]
+    entries.clear()  # the benchmark's own references to the datasets
+    steps = e = None  # noqa: F841
 
     t = time.perf_counter()
     v.close_all()
     idle()
     res["close_all_s"] = time.perf_counter() - t
-    app.processEvents()
+    app.processEvents()  # (deleteLater: as the event loop would)
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
     gc.collect()
+    res["alive_after_close"] = sum(r() is not None for r in alive)
     res["rss_after_close_mb"] = rss_mb()
     print(f"  RSS: {res['rss_after_open_mb']:.0f} MB with the datasets open, "
           f"{res.get('rss_end_mb', 0):.0f} MB with every solver, "
-          f"{res['rss_after_close_mb']:.0f} MB after Close all ({1e3 * res['close_all_s']:.0f} ms)")
+          f"{res['rss_after_close_mb']:.0f} MB after Close all ({1e3 * res['close_all_s']:.0f} ms, "
+          f"{res['alive_after_close']} datasets still referenced)")
     _write(out, res)
     w.close()
     return 0

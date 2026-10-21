@@ -208,15 +208,20 @@ class DatasetFilesPanel(FilesPanel):
 
     def refresh(self) -> None:
         v = self.viewer
-        self._note_current()
-        if not self.isVisible():
-            return
         entries = v.open_datasets
+        # closed datasets go even while hidden: a card (or a source) would keep one alive
         keep = {id(c.entry): c for c in self.cards if c.entry in entries}
         for c in self.cards:
             if keep.get(id(c.entry)) is not c:
                 c.hide()
                 c.deleteLater()
+        self.cards = [c for c in self.cards if keep.get(id(c.entry)) is c]
+        for key in list(self._sources):
+            if key not in {e.key for e in entries}:
+                del self._sources[key]
+        self._note_current()
+        if not self.isVisible():
+            return
         self.cards = []
         for entry in entries:
             card = keep.get(id(entry))
@@ -230,9 +235,6 @@ class DatasetFilesPanel(FilesPanel):
 
             card.update_card(v.session.label_segments(entry), caption(entry.datacube),
                              entry is v.current, dataset_tooltip(entry))
-        for key in list(self._sources):
-            if key not in {e.key for e in entries}:
-                del self._sources[key]
         self.open_title.setText(f"Open · {len(entries)}")
         self.browser.set_open({e.key for e in entries if e.datacube.source})
         if v.current is not None and v.current.datacube.source:

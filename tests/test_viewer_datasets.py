@@ -385,17 +385,21 @@ def test_folder_browser_lists_datasets_and_opens_them(win, qtbot, tmp_path):
 
 
 # ---------------------------------------------------------------------- memory
-def test_closing_frees_the_dataset(win, qtbot):
-    """Nothing keeps a closed dataset: not the viewer, not a finished worker's callback."""
+@pytest.mark.parametrize("files_panel", ["shown then hidden", "never shown"])
+def test_closing_frees_the_dataset(win, qtbot, files_panel):
+    """Nothing keeps a closed dataset: not the viewer, not a finished worker's callback,
+    not a card of the files panel (hidden when the datasets are closed)."""
     import gc
     import weakref
 
+    win.files_action.setChecked(files_panel == "shown then hidden")
     win.set_datacube(cube(7))
     win.set_detector_shape(DetectorShape.ANNULUS)  # a worker whose callback holds it
     settle(qtbot, win)
     win.set_datacube(cube(8))
     settle(qtbot, win)
     refs = [weakref.ref(d.datacube) for d in win.open_datasets]
+    win.files_action.setChecked(False)
     win.close_dataset(win.open_datasets[0])  # one in the background
     win.close_all()
     settle(qtbot, win)
