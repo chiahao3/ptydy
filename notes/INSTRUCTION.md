@@ -20,7 +20,8 @@
 - EMPAD `.raw` files open directly when the file name contains the scan size
   (`..._x<cols>_y<rows>...`). Otherwise the **raw frames** dialog asks for the detector size,
   data type, header and per-frame gap (the *EMPAD preset* fills them in) and the scan shape.
-- py4DSTEM / emdfile `.h5` / `.hdf5` / `.emd` files open with their calibration.
+- py4DSTEM / emdfile `.h5` / `.hdf5` / `.emd` files open with their calibration, and so do
+  files ptydy exported (see *Exporting a dataset*).
 - Other HDF5, MATLAB v7.3 `.mat`, Zarr and NumPy files open directly when they hold exactly
   one 4D array. Otherwise the **flexible loader** opens (also: Open ▸ Open with flexible
   loader, Ctrl+Shift+O): pick the array on the left, give each axis a role (scan Y/X,
@@ -91,7 +92,39 @@ changed.
   so); the detector orientation (rotation, transpose) follows flips and transposes, so
   CoM, iCoM and fast-acbf see the same physics. Info lists the transform under *Reader
   notes*.
-- A transformed dataset exists only in memory (ptydy cannot save a dataset yet).
+- A transformed dataset exists only in memory until you export it (below).
+
+## Exporting a dataset
+
+**Export** in the ribbon's *Dataset* group (Ctrl+E) saves the dataset on screen (a
+transformed one too) as an HDF5 file: click it and choose where (the name starts as the
+dataset's, e.g. `scan_x128_y128_T1.hdf5`). The file of an open dataset cannot be
+overwritten. The progress bar runs while it writes; you can keep browsing.
+
+- **The arrow** has the options (kept for next time): **Shape** 4D (scan rows × columns ×
+  detector, the default) or 3D (the scan flattened row by row); **Compression** none (the
+  default; fastest, and the file is memory-mapped when opened) or gzip 1 / 4 / 9;
+  **Dataset key** (where the data go in the file, `/dataset` by default); and **Include
+  fast-acbf aberrations and orientation** (on by default).
+- **Compression** pays only for counted data: on an EMPAD dataset (float32, 1 GB) gzip
+  saves ~17 % while writing takes 15–18 s instead of 0.4 s and reading ~4 s instead of
+  0.5 s; electron counts stored as integers shrink ~4× at gzip 1–4. gzip 9 is barely
+  smaller than 4 and 4–14× slower to write.
+- **What is saved:** the data (in their own type), the calibration (scan step, detector
+  pixel, rotation and transpose, voltage, convergence angle), the reader notes, the
+  transforms applied, and — when fast-acbf ran on the dataset — its aberrations (Å,
+  PtyRAD's names and signs: C10 = −defocus), orientation (flips, transpose, rotation),
+  maximum order and BF disk. **Opening the file** in ptydy gives the dataset back with
+  its calibration; Info's reader notes say where it came from; fast-acbf starts from the
+  saved aberrations (C10 in the ribbon).
+- **PtyRAD** reads the file directly: `meas_params: {path: <file>, key: /dataset}`; with a
+  4D file add `meas_reshape: [N_scans, Npix, Npix]` for PtyRAD 1.x (PtyRAD 2 reads 4D
+  files as they are, without loading them). The file's `/ptydy/ptyrad` group lists the
+  params the dataset determines (`meas_Npix`, `pos_N_scan_slow` / `_fast`,
+  `pos_scan_step_size`, `meas_calibration`, `probe_kv`, `probe_conv_angle`); PtyRAD 1.x
+  and 2 build the same measurements from the file as from the original `.raw`. The
+  orientation and aberrations are not translated into PtyRAD params yet (`meas_flipT`,
+  the scan rotation and the frame of the coefficients are still to be checked).
 
 ## Browsing
 

@@ -30,7 +30,9 @@ appear in the ribbon under the main menu.
 - **Files:** EMPAD `.raw` (memory-mapped), py4DSTEM / emdfile HDF5 with its calibration,
   any HDF5 / MATLAB v7.3 / Zarr / NumPy array through a flexible loader that maps the axes
   (fixed indices, flattened scans), and DigitalMicrograph / Medipix / blockfile through
-  RosettaSciIO. Large files are memory-mapped when they don't fit in RAM.
+  RosettaSciIO. Large files are memory-mapped when they don't fit in RAM. **Export** saves
+  a dataset (e.g. after a crop or bin) as HDF5 with its calibration and fast-acbf's
+  aberrations and orientation; ptydy reopens it as it was and PtyRAD reads it as it is.
 - **fast-acbf:** GPU tcBF / acBF reconstruction. The everyday steps (tcBF, acBF, orientation,
   defocus search, C10) are in the data viewer's ribbon; the fast-acbf app has the
   dashboard: per-aberration values, automated refinement with a restorable history, the

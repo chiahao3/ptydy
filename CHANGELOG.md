@@ -34,9 +34,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`QR_rotation` / `QR_flip`) through flips and transposes (checked with CoM, iCoM and
   fast-acbf on real data). `ptydy.core.transform`; `tools/bench_transform.py`; notes in
   `notes/data_viewer_transform.md`
+- Data viewer: **Dataset ▸ Export** (Ctrl+E) saves the dataset on screen (e.g. after a
+  transform) as HDF5: the data under `/dataset`, the calibration, reader notes and
+  transforms under `/ptydy`, and the PtyRAD params the dataset determines
+  (`/ptydy/ptyrad`: `meas_Npix`, scan shape and step, `meas_calibration`, kV,
+  convergence angle). The button asks for the file; its arrow sets the shape (4D, or the
+  scan flattened), compression (none, or gzip 1 / 4 / 9 with one pattern per chunk) and
+  the dataset key, kept in the settings. ptydy reopens the file with its calibration
+  (memory-mapped when uncompressed); PtyRAD 1.x and 2 build the same measurements from it
+  as from the original EMPAD `.raw`. `ptydy.io.save_datacube`, `PtydyReader`;
+  `tools/bench_export.py`; notes in `notes/dataset_export.md`
+- fast-acbf: its aberrations, orientation, maximum order and BF disk are saved with an
+  exported dataset (`/ptydy/fast_acbf`; a switch in the Export menu), and a dataset
+  opened from such a file starts from them
+- Plugin host API: `add_export_metadata(name, label, provider)`
 ### Changed
 - Data viewer ribbon: one *Dataset* group (Open, Close ▾ Close all, Info, Calibration,
-  Transform);
+  Transform, Export);
   *Close dataset* is *Close*
 - Opening several files: every one opens (the older request was dropped before)
 - The inspector's tabs, files panel and run labels are shared widgets

@@ -26,7 +26,8 @@ dataset is closed), ``calibration_changed``, ``get_diffraction_detector()``,
 ``get_virtual_image_detector()``, ``set_virtual_image()``, ``set_diffraction_image()``,
 ``set_result_image()``, ``set_result_scaling()``, ``set_detector_shape()``,
 ``open_calibration()``, ``set_calibration_changed()``, ``add_ribbon_group()``,
-``add_app()``, ``show_app()``, ``plugin_settings()`` and ``statusBar()``.
+``add_app()``, ``show_app()``, ``plugin_settings()``, ``add_export_metadata()`` (save what
+the task found with an exported dataset) and ``statusBar()``.
 
 Set ``PTYDY_NO_PLUGINS=1`` to start without plugins.
 """

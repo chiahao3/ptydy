@@ -18,15 +18,15 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state at the end of session 10, 2026-10-21; last release v0.3.0)
+## 1. Start here (state at the end of session 11, 2026-10-22; last release v0.3.0)
 
 | item | state |
 |------|-------|
 | version | **`0.3.0`** (tag `v0.3.0`, several runs open in the inspector; `main`, `dev` and the tag pushed; GitHub release → PyPI). `0.2.0` = tag `v0.2.0`, the result inspector, GitHub release → PyPI. `0.1.1` = tag `v0.1.1`, pushed, not released. `0.1.0` = tag `v0.1.0`, pushed, not released. `0.0.4` = tag `v0.0.4`, local only (its commits are on `main` / `dev`). `0.0.3` = tag `v0.0.3`, GitHub release → PyPI. `0.0.2` was only tagged locally, never published; `0.0.1` on PyPI is an empty placeholder (name reservation) |
-| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag. **`feat/inspector-multirun`** = session 8 core (from `dev`), with three switcher designs branched from it (`-dropdown`, `-tabs`, `-explorer`; kept for reference, not merged); the chosen **`feat/inspector-multirun-tabs-explorer`** (tabs + files panel hidden by default) was fast-forwarded into `dev` and `main` as `v0.3.0`. **`feat/viewer-tabs`** = session 9 (from `dev` = v0.3.0): several datasets open in the data viewer (tabs, files panel), fast-acbf per dataset, the leak fixes; not merged. **`feat/viewer-transform`** = session 10 (from `dev` = session 9's head): Dataset ▸ Transform; not merged |
+| branches | `main` = releases; `dev` = integration; `feat/viewer` = session 1; `feat/pipeline-shell` = session 2 (= `v0.0.2`); `feat/acbf-dashboard` = session 3 (fast-acbf dashboard) and `feat/acbf-dashboard-feedback` = the user's two feedback rounds on it. At the end of session 3, `main`, `dev` and `feat/acbf-dashboard` were fast-forwarded to the `v0.0.3` commit and `main`, `dev` and the tag pushed. `perf/load-and-bfsolver` = session 4 (performance), from `feat/acbf-dashboard-feedback`; at its end `main` and `dev` were fast-forwarded to the `v0.0.4` commit (local only). `feat/scan-placement` = session 5 (task images over the scan grid, icons for external plugins), from `dev` (= v0.0.4); `main` and `dev` were then fast-forwarded to it and to the `v0.1.0` release commit, and pushed with the tag. Session 6 (3D stack export) was committed on `dev` directly; `main` and `dev` fast-forwarded to the `v0.1.1` commit and pushed with the tag. **`feat/result-inspector`** = session 7 (result inspector, from `dev` = v0.1.1) and its two feedback rounds; `main` and `dev` fast-forwarded to it and to the `v0.2.0` release commit, and pushed with the tag. **`feat/inspector-multirun`** = session 8 core (from `dev`), with three switcher designs branched from it (`-dropdown`, `-tabs`, `-explorer`; kept for reference, not merged); the chosen **`feat/inspector-multirun-tabs-explorer`** (tabs + files panel hidden by default) was fast-forwarded into `dev` and `main` as `v0.3.0`. **`feat/viewer-tabs`** = session 9 (from `dev` = v0.3.0): several datasets open in the data viewer (tabs, files panel), fast-acbf per dataset, the leak fixes; not merged. **`feat/viewer-transform`** = session 10 (from `dev` = session 9's head): Dataset ▸ Transform; not merged. **`feat/dataset-export`** = session 11 (from `fix/display-negatives-depth-mean`, c074da2): Dataset ▸ Export; not merged |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.8.0 editable from `../fast-acbf`, ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
-| tests | 763 (760 pass, 1 skipped, 2 fail on `~/scratch` data: the tBL v2 run folder `ptyrad_plotting/tBL_WSe2/final/2026*` now holds 1 saved iteration where `test_real_runs` / `test_real_v2_folder_with_figures` expect ≥ 10; the same before session 9) in ~170 s CPU-only (session 10: +153 for the transforms, 96 of them orientation cases; session 9: +40 for several datasets, the files panel, fast-acbf per dataset and the leaks; session 8: +42 for several runs open and the tabs / files panel; session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
+| tests | 809 (806 pass, 1 skipped, 2 fail on `~/scratch` data: the tBL v2 run folder `ptyrad_plotting/tBL_WSe2/final/2026*` now holds 1 saved iteration where `test_real_runs` / `test_real_v2_folder_with_figures` expect ≥ 10; the same before session 9) in ~180 s CPU-only (session 11: +40 for the export, its reader, the menu and fast-acbf's metadata; session 10: +153 for the transforms, 96 of them orientation cases; session 9: +40 for several datasets, the files panel, fast-acbf per dataset and the leaks; session 8: +42 for several runs open and the tabs / files panel; session 7: +102 for `ptydy.recon` and the inspector, +15 in the feedback rounds; before: 395 + 2 in 31 s). Real PtyRAD outputs for the inspector's data tests are read from `~/scratch` (`ptydy_inspector/runs/v1_tBL_small`, `ptyrad_plotting`, `ptyrad_validate`, `ptyrad_reps`); each skips if absent. Real-data tests (`-m data`) read `../phaser/sample_data`, `../+data/20260825_120kV_C60_zone1`, `../ptyrad/data/PSO` and `../fast-acbf/data/Figure 4`; each skips if its file is absent. `-m gpu` needs CUDA |
 | GUI verification | **offscreen only** (no display in the Claude environment). The human checklist in §2 is open |
 | performance | timed in session 4 on this Linux box (§8); `PTYDY_NO_PRELOAD=1` turns off the fast-acbf warm-up (the tests set it). The workspace is on sshfs (~110 MB/s): copy a dataset to local disk before timing loads |
 
@@ -208,7 +208,10 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    coefficients, flags (as `meas_flipT`), rotation and calibration into the project file
    (see #1), not a probe array (§7). Decide whether the dashboard should always show the
    detector-frame probe. *Done when* a PtyRAD run started from the exported settings
-   builds the same probe as `make_stem_probe` from those coefficients.
+   builds the same probe as `make_stem_probe` from those coefficients. Session 11: an
+   exported dataset already carries fast-acbf's coefficients, flags and rotation
+   (`/ptydy/fast_acbf`) and the unambiguous PtyRAD params (`/ptydy/ptyrad`); the
+   translation into `meas_flipT` / `pos_scan_affine` / `probe_aberrations` is this item.
 4. **P1 Viewer follow-ups from session 2.** Ribbon overflow on narrow windows (collapse
    group captions, then a » menu); remember per-pane colour map / scaling in QSettings;
    a per-pane collapse of the footer (with the result pane open, two ~140 px footers
@@ -216,10 +219,10 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    viewer for detector presets and calibration); restyle the dashboard page (its preview
    panes still use `pg.ImageView` with the vertical histogram) with the viewer's
    `ImagePane`. *Done when* the checklist item "Session 2 layout" passes.
-5. **P2 Save a datacube.** py4DGUI could save py4DSTEM HDF5; ptydy only reads. Since
-   session 10 a transformed dataset lives only in memory, so this is what saves it. Write the
-   emdfile layout (so py4DSTEM and ptydy both read it) including the calibration.
-   *Done when* save + reopen round-trips data and calibration.
+5. **P2 Save a datacube.** **Done in session 11** as ptydy's own HDF5 layout (Dataset ▸
+   Export; `/dataset` + `/ptydy/...`, PtyRAD reads it as it is), not emdfile, at the user's
+   request ([notes/dataset_export.md](notes/dataset_export.md)). Open: an emdfile /
+   py4DSTEM exporter if someone needs py4DSTEM to read the calibration.
 6. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
    `register_result_callback`), sinogram, ptyrad (transform: built in, session 10). *Done when* each is a ptydy
    task or consciously dropped.
@@ -318,6 +321,7 @@ tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 | PtyRAD outputs dropped on the window go to the inspector, datasets to the viewer | one drop target for the whole window; `classify()` decides (model file / run / folder of runs) |
 | Several datasets in the viewer: one set of panes, a saved view per dataset (selectors, images, display, zoom, task images); the layout (result pane, controls, files) is the window's | a switch is ~15–20 ms and recomputes nothing; plugins keep one `virtual_pane` / `detector`; a dataset comes back as it was left (datasets differ in shape and kind, unlike the inspector's runs) (session 9; notes/data_viewer_tabs.md) |
 | fast-acbf state per dataset (`DatasetState`), switched from the viewer only; background solvers within 25 % of RAM, ≤ 4 | the user: toggling datasets must not rebuild; a solver holds a float32 copy of its dataset (measured), so a budget replaces session 4's "one solver at a time" |
+| Dataset export: ptydy's own HDF5 (`/dataset` + `/ptydy/{calibration,source,ptyrad,<task>}` as plain attributes), uncompressed and contiguous by default, gzip + shuffle with one pattern per chunk when asked; tasks add groups via `add_export_metadata` | the user: data under `/dataset`, PtyRAD-ready, extendable; PtyRAD 1.x / 2 build identical measurements from it; float32 EMPAD data gain ~1.2× from gzip at ~10× slower reads; per-pattern chunks read random batches 10× faster than per-row (session 11; notes/dataset_export.md) |
 | Plugins may live in other packages (entry points `ptydy.plugins`), with their own icons (`theme.register_icon`) | plugins that are not ready to publish, or that depend on unpublished code, are developed and installed separately; ptydy tests must pass with or without them installed |
 
 ## 6. Working patterns
@@ -637,6 +641,20 @@ switch. Found and fixed on the way: a new dataset's selectors kept the old centr
 smaller image); the closed dialog kept the original alive after *Replace*. Tests 610 →
 763. Notes, matrix, open questions:
 [notes/data_viewer_transform.md](notes/data_viewer_transform.md). Not merged.
+
+**Session 11 (2026-10-22): dataset export.** Branch `feat/dataset-export` (from
+`fix/display-negatives-depth-mean`), at the user's request (an Export split button in
+the Dataset group: click asks for the file, the arrow has key, compression, 3D / 4D;
+HDF5 with the data under `/dataset`; keep the calibration and fast-acbf's aberrations
+and orientation; PtyRAD-ready; reopens in ptydy). `ptydy.io.writers.save_datacube`
+(blocked copy into a `.part` file, renamed when complete), `PtydyReader` (memory-maps
+uncompressed files again), Dataset ▸ Export (Ctrl+E) with Shape / Compression / Dataset
+key / per-task switches kept in the settings, host API `add_export_metadata`, fast-acbf's
+provider and restore. Validated on PSO (1.07 GB): PtyRAD 1.0.0 and 2.0-dev build
+identical measurements from the 4D, 4D + gzip and 3D exports as from the `.raw`, and
+identical 3-iteration losses; PtyRAD 2 reads the 4D file lazily. Tests 763 → 809. Notes,
+benchmarks, matrix, open questions: [notes/dataset_export.md](notes/dataset_export.md).
+Not merged.
 
 ---
 
