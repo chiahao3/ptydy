@@ -55,13 +55,35 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
   the lattice" when PtyRAD started from it). Started at 250–300 Å, or from PtyRAD's values,
   it lands in the sharpest one, which agrees with PtyRAD. Sharpness separates them only by
   5 %: refine from a few C10 starts and keep the sharpest.
-- **Magnitudes are not reliable for odd orders.** On the synthetic data fast-acbf's tcBF
-  reads |C21| at 45 % and |C23| at 65 % of the truth (C10, C12 within 2–3 %), with or
-  without more iterations: the parallax model takes a vBF shift as ∇χ, which drops χ's
-  third-order term at high spatial frequencies. On FeReO4 fast-acbf's |C12|, |C21|, |C23|
-  are 1.6–1.8× PtyRAD's (a thick, 250 Å sample; PtyRAD's C21 also moved from −116° to +90°
-  during its run, coma being degenerate with position and source shifts). Magnitudes do
-  not depend on the frame; the frame verdict rests on the azimuths.
+- **Magnitudes are not reliable for odd orders from tcBF.** For a weak phase object the vBF
+  image at detector pixel k has, at spatial frequency q,
+
+      I_k(q) ∝ i Φ(q) [A(k−q) e^{i(χ(k)−χ(k−q))} − A(k+q) e^{i(χ(k+q)−χ(k))}].
+
+  tcBF assumes I_k(q) = G(q) Φ(q) e^{i q·∇χ(k)}: every vBF image a shifted copy of one image.
+  Expanding, χ(k)−χ(k∓q) = q·∇χ(k) ∓ ½ qᵀH(k)q + ⅙ T[q,q,q] ∓ … (H the Hessian, T the third
+  derivative of χ), so the bracket is e^{i q·∇χ(k)} times a factor that depends on k only
+  through the aperture terms **iff H is the same at every k and T = 0**, i.e. χ is at most
+  quadratic (C10, C12). Any term of degree ≥ 3 (C21, C23 and up) makes H(k) vary across the
+  disk: each vBF image then has its own contrast transfer (amplitude, zeros, and a phase
+  where only one sideband is in the aperture), plus a common cubic phase no shift removes.
+  Shift-and-sum is then a misspecified model, and the coefficients that maximise its
+  contrast are not the true ones. Measured (synthetic, flipT 101,
+  `~/scratch/ptydy_parity/odd_bias.py`; recovered / truth):
+
+  | refinement | object | C10 | \|C12\| | \|C21\| | \|C23\| |
+  |---|---|---|---|---|---|
+  | tcBF | atoms σ 0.35 Å | 0.98 | 0.98 | 0.43 | 0.64 |
+  | tcBF | σ 0.7 Å | 1.04 | 0.93 | 0.66 | 0.81 |
+  | tcBF | σ 1.4 Å | 1.19 | 0.93 | 0.65 (azimuth −17°) | 0.81 |
+  | tcBF, then acBF | σ 0.35 Å | 1.01 | 0.99 | 0.86 (+8°) | 1.13 |
+
+  acBF models the bracket itself (both sidebands, exact χ(k)−χ(k∓q): `core/acbf.py`
+  `compute_transfer`) and recovers the odd orders much better; a smoother object helps tcBF
+  only partly (and conditions C10 worse). On FeReO4 fast-acbf's tcBF |C12|, |C21|, |C23| are
+  1.6–1.8× PtyRAD's: the bias need not be low, and a 250 Å sample is also beyond the
+  single-slice weak-phase picture both tcBF and acBF assume. Magnitudes do not depend on the
+  frame; the frame verdict rests on the azimuths.
 - **A shift fit by cross-correlation does not work on crystals**: on FeReO4 the vBF images
   correlate at lattice-period aliases (C10 came out 14 Å instead of ~255 Å).
 
