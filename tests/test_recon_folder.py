@@ -230,3 +230,25 @@ def test_classify_reads_no_model_files(tmp_path, monkeypatch):
     assert fo.classify(tmp_path / "out" / "run_0") == "run"
     assert fo.classify(tmp_path / "empty") is None
     assert reads == []
+
+
+def test_files_deleted_while_polled(tmp_path):
+    """Runs get pruned while the inspector polls them: a params file replaced, a log or
+    the whole folder deleted. refresh() and status() keep working."""
+    import shutil
+
+    run = write_recon_folder(tmp_path / "run", iterations=(5, 10))
+    rf = fo.ReconFolder(run, settle_s=0)
+    assert rf.params_path is not None
+    old_params = rf.params_path
+    (run / "other.yaml").write_text(old_params.read_text())
+    old_params.unlink()
+    rf.refresh()
+    assert rf.params_path == run / "other.yaml"
+    rf.log.path.unlink()
+    rf.refresh()
+    rf.status()
+    shutil.rmtree(run)
+    rf.refresh()
+    st = rf.status()
+    assert st.state in (fo.STALLED, fo.FINISHED, fo.SAVED)

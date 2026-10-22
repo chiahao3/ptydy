@@ -386,7 +386,8 @@ class ReconFolder:
                 logs.append(p)
                 continue
             if suffix in (".yaml", ".yml"):
-                if self.params_path is None or p.stat().st_mtime > self.params_path.stat().st_mtime:
+                if self.params_path is None or (_mtime(e) or 0.0) > (
+                        _mtime(self.params_path) or -1.0):  # -1: deleted meanwhile
                     self.params_path = p
                 continue
             parts = split_iter(p)
@@ -412,7 +413,7 @@ class ReconFolder:
                 stem, it = parts
                 self.tiffs.setdefault(stem, {})[it] = p
         if logs:
-            newest = max(logs, key=lambda q: q.stat().st_mtime)
+            newest = max(logs, key=lambda q: _mtime(q) or 0.0)
             if self.log.path != newest:
                 self.log = LogState(path=newest)
             ch.log = self.log.read_more()
@@ -482,9 +483,8 @@ class ReconFolder:
         return min(nxt, planned) if planned else nxt
 
     def newest_mtime(self) -> float | None:
-        times = [p.stat().st_mtime for p in self.models.values() if p.exists()]
-        if self.log.path is not None and self.log.path.exists():
-            times.append(self.log.path.stat().st_mtime)
+        paths = [*self.models.values(), *([self.log.path] if self.log.path else [])]
+        times = [t for t in map(_mtime, paths) if t is not None]
         return max(times) if times else None
 
     def status(self, now: float | None = None, stale_after: float | None = None) -> RunStatus:
@@ -508,9 +508,13 @@ class ReconFolder:
             msg = self.log.error.strip().splitlines()[-1] if self.log.error.strip() else ""
         else:
             limit = stale_after if stale_after is not None else max(120.0, 10 * (spi or 0))
-            age = now - self.log.path.stat().st_mtime
-            state = RUNNING if age <= limit else STALLED
-            msg = "" if state == RUNNING else f"no new log line for {age / 60:.0f} min"
+            mtime = _mtime(self.log.path)
+            if mtime is None:  # deleted (the run was cleaned up)
+                state, msg = STALLED, "the log file is gone"
+            else:
+                age = now - mtime
+                state = RUNNING if age <= limit else STALLED
+                msg = "" if state == RUNNING else f"no new log line for {age / 60:.0f} min"
         eta = None
         if planned and it is not None:
             if state == FINISHED:
@@ -529,6 +533,14 @@ class ReconFolder:
             return open_model(self.models[iteration], arrays=False).loss
         except Exception:
             return None
+
+
+def _mtime(p) -> float | None:
+    """Modification time of a path or ``os.DirEntry``; ``None`` if it is gone."""
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return None
 
 
 def read_params(params_path: Path) -> dict:
