@@ -201,3 +201,22 @@ def test_shared_params_are_not_read_again(tmp_path, monkeypatch):
                    params=a.params)
     assert "/params" not in calls and b.params is a.params
     assert b.kv == 80.0 and b.param("niter") == 20
+
+
+@pytest.mark.parametrize("ndim", [2, 3])
+def test_a_2d_or_3d_object_reads_as_4d_lazily_too(tmp_path, ndim):
+    """Older or hand-made v1 files store the object without the mode (and slice) axes;
+    the lazy path (``arrays=False`` then ``load``) must give the same (omode, Nz, Ny, Nx)."""
+    path = write_v1_model(tmp_path / "model_iter0010.hdf5")
+    with h5py.File(path, "r+") as f:
+        for name in ("obja", "objp"):
+            a = f[f"optimizable_tensors/{name}"][()]
+            del f[f"optimizable_tensors/{name}"]
+            f[f"optimizable_tensors/{name}"] = a[0, 0] if ndim == 2 else a[0]
+    eager = open_model(path)
+    lazy = open_model(path, arrays=False)
+    assert lazy.object_shape == eager.object_shape and len(eager.object_shape) == 4
+    assert (lazy.n_omodes, lazy.n_slices) == (eager.n_omodes, eager.n_slices)
+    lazy.load()
+    assert lazy.obj_phase.shape == eager.obj_phase.shape
+    np.testing.assert_array_equal(lazy.obj_phase, eager.obj_phase)

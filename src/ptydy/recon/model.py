@@ -191,8 +191,11 @@ class ReconModel:
 
     @property
     def object_shape(self) -> tuple[int, ...]:
+        """``(omode, Nz, Ny, Nx)``, read or not (see :func:`_as_4d`)."""
         a = self.obj_phase if self.obj_phase is not None else self.obj_amp
-        return tuple(a.shape) if a is not None else ()
+        if a is None:
+            return ()
+        return (1,) * (4 - len(a.shape)) + tuple(a.shape)
 
     @property
     def probe_shape(self) -> tuple[int, int]:
@@ -241,7 +244,7 @@ class ReconModel:
             for attr in ("obj_amp", "obj_phase"):
                 v = getattr(self, attr)
                 if isinstance(v, h5.ArrayInfo):
-                    setattr(self, attr, np.asarray(f[v.path][()], dtype=np.float32))
+                    setattr(self, attr, _as_4d(np.asarray(f[v.path][()], dtype=np.float32)))
         return self
 
     def object_complex(self) -> np.ndarray:
@@ -545,8 +548,13 @@ def _object_array(f: h5py.File, path: str, read: bool):
         return None
     if not read:
         return h5.ArrayInfo(path, tuple(ds.shape), str(ds.dtype))
-    a = np.asarray(ds[()], dtype=np.float32)
-    while a.ndim < 4:  # (Ny, Nx) or (Nz, Ny, Nx) from older or hand-made files
+    return _as_4d(np.asarray(ds[()], dtype=np.float32))
+
+
+def _as_4d(a: np.ndarray) -> np.ndarray:
+    """``(omode, Nz, Ny, Nx)``: ``(Ny, Nx)`` or ``(Nz, Ny, Nx)`` from older or hand-made
+    files get the missing leading axes."""
+    while a.ndim < 4:
         a = a[None]
     return a
 
