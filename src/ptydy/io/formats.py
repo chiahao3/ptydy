@@ -1,4 +1,4 @@
-"""Built-in readers: EMPAD raw, py4DSTEM/emdfile HDF5, generic HDF5 / MATLAB / Zarr, NumPy,
+"""Built-in readers: EMPAD raw, ptydy's own HDF5, py4DSTEM/emdfile HDF5, generic HDF5 / MATLAB / Zarr, NumPy,
 and anything RosettaSciIO reads (DigitalMicrograph, Medipix ``.mib``, ...), when installed.
 
 Every reader returns a :class:`~ptydy.core.datacube.DataCube` in the order
@@ -284,6 +284,76 @@ class EmdfileReader:
         return Calibration()
 
 
+class PtydyReader:
+    """Datasets saved by ptydy (:mod:`.writers`): the data, the calibration, and the
+    metadata (reader notes, what tasks added) under ``metadata["export"]``."""
+
+    name = "ptydy HDF5"
+    suffixes = (".h5", ".hdf5")
+
+    def can_read(self, path: Path) -> bool:
+        from .writers import FORMAT
+
+        if path.suffix.lower() not in HDF5_SUFFIXES or not _is_hdf5(path):
+            return False
+        with _h5py().File(path, "r") as f:
+            return _plain(f.attrs.get("ptydy_format")) == FORMAT
+
+    def read(self, path: Path, options: ReadOptions, progress: Progress | None = None) -> DataCube:
+        import json
+
+        from .writers import META_GROUP, read_tree
+
+        if options.selection is not None:  # the flexible loader: as any HDF5 file
+            return HDF5Reader().read(path, options, progress)
+        h5py = _h5py()
+        with h5py.File(path, "r") as f:
+            key = options.dataset or _plain(f.attrs["dataset"])
+            dset = f[key]
+            scan_shape = tuple(int(n) for n in dset.attrs["scan_shape"])
+            saved = read_tree(f[META_GROUP]) if META_GROUP in f else {}
+            created = _plain(f.attrs.get("created", ""))
+            version = _plain(f.attrs.get("ptydy_version", ""))
+            notes: list[str] = []
+            array = h5_memmap(dset)
+            if array is not None and dset.ndim == 3:
+                array = array.reshape(*scan_shape, *dset.shape[1:])
+            elif array is None and dset.ndim == 3:
+                array = _ScanRows(dset, scan_shape)
+            data = finish_array(dset if array is None else array, options, progress, notes)
+        cal = Calibration(**saved.pop("calibration", {}))
+        if options.bin_detector > 1:
+            cal.set_Q_pixel_size(cal.get_Q_pixel_size() * options.bin_detector)
+        source = saved.get("source", {})
+        try:
+            meta = json.loads(source.get("metadata") or "{}")
+        except ValueError:
+            meta = {}
+        meta.update({"format": "ptydy", "dataset": key, "export": saved})
+        header = (f"ptydy export of {source.get('name') or 'a dataset'}"
+                  + (f", saved {created}" if created else "")
+                  + (f" by ptydy {version}" if version else ""))
+        notes = [header, *source.get("notes", []), *notes]
+        return DataCube(data, cal, name=path.name, notes=notes, metadata=meta)
+
+
+class _ScanRows:
+    """A 3D ``(scan, ky, kx)`` HDF5 dataset seen as 4D, sliced by scan rows (what
+    :func:`~.base.finish_array` needs)."""
+
+    def __init__(self, dset, scan_shape: tuple[int, int]):
+        self.dset = dset
+        self.cols = int(scan_shape[1])
+        self.shape = (*scan_shape, *dset.shape[1:])
+        self.dtype = dset.dtype
+        self.chunks = None
+
+    def __getitem__(self, rows: slice) -> np.ndarray:
+        r0, r1, _ = rows.indices(self.shape[0])
+        block = self.dset[r0 * self.cols : r1 * self.cols]
+        return block.reshape(r1 - r0, self.cols, *self.shape[2:])
+
+
 class HDF5Reader:
     """Any HDF5 (incl. MATLAB v7.3 ``.mat``): the unique 4D array, or a selected one."""
 
@@ -443,11 +513,12 @@ class RsciioReader:
 
 
 # default registration order: specific formats before generic ones
-BUILTIN_READERS = (EmdfileReader(), HDF5Reader(), ZarrReader(), RawFramesReader(),
+BUILTIN_READERS = (PtydyReader(), EmdfileReader(), HDF5Reader(), ZarrReader(), RawFramesReader(),
                    NumpyReader(), RsciioReader())
 
 __all__ = [
-    "BUILTIN_READERS", "EmdfileReader", "HDF5Reader", "NumpyReader", "RawFramesReader",
+    "BUILTIN_READERS", "EmdfileReader", "HDF5Reader", "NumpyReader", "PtydyReader",
+    "RawFramesReader",
     "RsciioReader", "RSCIIO_PLUGINS", "ZarrReader", "default_scan_shape", "read_from_source",
     "scan_shape_from_name",
 ]
