@@ -178,11 +178,15 @@ class NumpyReader:
             array = np.load(path, mmap_mode="r")
             key = None
         else:
+            from .hierarchy import npz_headers
+
+            keys = [k for k, (shape, _) in npz_headers(path).items() if len(shape) in (3, 4)]
+            # the flexible loader names arrays as paths ("/key")
+            key = options.dataset.lstrip("/") if options.dataset else \
+                (keys[0] if len(keys) == 1 else None)
+            if key is None:
+                raise NeedsSelection(path, f"{path.name} holds several arrays", keys)
             with np.load(path) as npz:
-                keys = [k for k in npz.files if npz[k].ndim in (3, 4)]
-                key = options.dataset or (keys[0] if len(keys) == 1 else None)
-                if key is None:
-                    raise NeedsSelection(path, f"{path.name} holds several arrays", keys)
                 array = npz[key]
         array = _to_4d(path, array, options, notes)
         data = finish_array(array, options, progress, notes)

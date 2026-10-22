@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import h5py
+import numpy as np
 
 
 @dataclass
@@ -58,29 +59,55 @@ def open_source(filepath: str) -> DataSource:
     return HDF5Source(filepath)
 
 
+def npz_headers(path) -> dict[str, tuple[tuple[int, ...], np.dtype]]:
+    """``{key: (shape, dtype)}`` of the arrays in an ``.npz``, from their headers: no
+    array is read (``np.load(...)[key]`` decompresses one whole)."""
+    import zipfile
+
+    from numpy.lib import format as npy_format
+
+    out = {}
+    with zipfile.ZipFile(path) as z:
+        for name in z.namelist():
+            if not name.endswith(".npy"):
+                continue
+            with z.open(name) as f:
+                version = npy_format.read_magic(f)
+                read = (npy_format.read_array_header_1_0 if version == (1, 0)
+                        else npy_format.read_array_header_2_0)
+                shape, _, dtype = read(f)
+            out[name[: -len(".npy")]] = (tuple(int(n) for n in shape), np.dtype(dtype))
+    return out
+
+
 class NumpySource(DataSource):
-    """A ``.npy`` file (one array, memory-mapped) or ``.npz`` archive (one array per key)."""
+    """A ``.npy`` file (one array, memory-mapped) or ``.npz`` archive (one array per key,
+    listed from the headers and read when asked for)."""
 
     backend = "NumPy"
 
     def scan(self) -> DataNode:
-        import numpy as np
-
         self._arrays.clear()
         path = Path(self.filepath)
         root = DataNode(path="/", name=path.name, kind="group", backend=self.backend)
         if path.suffix.lower() == ".npy":
-            arrays = {"/" + path.stem: np.load(path, mmap_mode="r")}
+            arr = np.load(path, mmap_mode="r")
+            self._arrays["/" + path.stem] = arr
+            headers = {path.stem: (arr.shape, arr.dtype)}
         else:
-            with np.load(path) as npz:
-                arrays = {f"/{k}": npz[k] for k in npz.files}
-        for key, arr in arrays.items():
-            self._arrays[key] = arr
-            root.children.append(DataNode(path=key, name=key[1:], kind="array",
+            headers = npz_headers(path)
+        for key, (shape, dtype) in headers.items():
+            root.children.append(DataNode(path=f"/{key}", name=key, kind="array",
                                           backend=self.backend,
-                                          shape=tuple(int(n) for n in arr.shape),
-                                          dtype=str(arr.dtype)))
+                                          shape=tuple(int(n) for n in shape),
+                                          dtype=str(dtype)))
         return root
+
+    def get_array(self, path: str):
+        if path not in self._arrays:  # an .npz array: read now (once)
+            with np.load(self.filepath) as npz:
+                self._arrays[path] = npz[path.lstrip("/")]
+        return self._arrays[path]
 
 
 class HDF5Source(DataSource):

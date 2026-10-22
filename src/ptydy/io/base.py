@@ -218,6 +218,8 @@ def finish_array(array: Any, options: ReadOptions, progress: Progress | None = N
     first axis (``h5py.Dataset``, Zarr array). Non-numpy sources are always copied.
     """
     factor = max(1, int(options.bin_detector))
+    if factor == 1 and _owns_memory(array) and array.flags.c_contiguous:
+        return array  # in RAM already (a reader built it): a copy would only double it
     lazy_ok = isinstance(array, np.ndarray)
     shape = tuple(int(n) for n in array.shape)
     itemsize = np.dtype(array.dtype).itemsize
@@ -248,6 +250,18 @@ def finish_array(array: Any, options: ReadOptions, progress: Progress | None = N
     if notes is not None and factor > 1:
         notes.append(f"Detector binned {factor}×{factor} while loading")
     return out
+
+
+def _owns_memory(array: Any) -> bool:
+    """An in-memory ndarray that is all of its buffer (not a memory map, nor a view of a
+    larger array that a copy would let go)."""
+    if not isinstance(array, np.ndarray):
+        return False
+    base = array
+    while isinstance(base.base, np.ndarray):
+        base = base.base
+    return base.base is None and not isinstance(base, np.memmap) \
+        and base.nbytes == array.nbytes
 
 
 def is_memmap(array: Any) -> bool:

@@ -15,9 +15,11 @@ from ptydy.io.selection import (
     ROLE_DETECTOR_X,
     ROLE_DETECTOR_Y,
     ROLE_FIXED,
+    ROLE_FLATTENED_SCAN,
     ROLE_SCAN_X,
     ROLE_SCAN_Y,
     DimensionSelection,
+    default_roles,
 )
 
 RNG = np.random.default_rng(0)
@@ -224,3 +226,69 @@ def test_chunked_sources_are_read_in_whole_chunks():
     out = finish_array(source, ReadOptions(in_memory=True))
     np.testing.assert_array_equal(out, data)
     assert all(start % 5 == 0 for start in source.starts)
+
+
+def _npz_reads(monkeypatch) -> list[str]:
+    """The arrays read from any ``.npz`` from now on (each read decompresses it whole)."""
+    reads: list[str] = []
+    real = np.lib.npyio.NpzFile.__getitem__
+
+    def getitem(self, key):
+        reads.append(key)
+        return real(self, key)
+
+    monkeypatch.setattr(np.lib.npyio.NpzFile, "__getitem__", getitem)
+    return reads
+
+
+def test_npz_reads_only_the_array_it_opens(tmp_path, monkeypatch):
+    a = np.random.default_rng(0).random((3, 4, 5, 6)).astype(np.float32)
+    path = tmp_path / "two.npz"
+    np.savez(path, a=a, other=np.zeros(1000), scan=np.zeros((2, 3)))
+    reads = _npz_reads(monkeypatch)
+    dc = open_datacube(path)
+    np.testing.assert_array_equal(dc.data, a)
+    assert reads == ["a"] and dc.name == "two.npz:a"
+
+
+def test_npz_with_several_stacks_needs_selection_then_opens_from_the_loader(tmp_path,
+                                                                          monkeypatch):
+    """The flexible loader names arrays as paths ("/a"); the reader takes them."""
+    from ptydy.io.hierarchy import open_source
+
+    a = np.arange(3 * 4 * 5 * 6, dtype=np.float32).reshape(3, 4, 5, 6)
+    b = np.arange(12 * 5 * 6, dtype=np.uint16).reshape(12, 5, 6)
+    path = tmp_path / "two.npz"
+    np.savez(path, a=a, b=b)
+    with pytest.raises(NeedsSelection) as e:
+        open_datacube(path)
+    assert sorted(e.value.candidates) == ["a", "b"]
+    reads = _npz_reads(monkeypatch)
+    source = open_source(str(path))
+    root = source.scan()
+    assert {(c.path, c.shape, c.dtype) for c in root.children} == \
+        {("/a", (3, 4, 5, 6), "float32"), ("/b", (12, 5, 6), "uint16")}
+    assert reads == []  # listing the archive reads no array
+    np.testing.assert_array_equal(source.get_array("/b"), b)
+    sel = DimensionSelection(tuple(default_roles(4)), (0, 0, 0, 0))
+    np.testing.assert_array_equal(open_datacube(path, dataset="/a", selection=sel).data, a)
+    sel = DimensionSelection((ROLE_FLATTENED_SCAN, ROLE_DETECTOR_Y, ROLE_DETECTOR_X),
+                             (0, 0, 0), ((3, 4), None, None))
+    dc = open_datacube(path, dataset="/b", selection=sel)
+    np.testing.assert_array_equal(dc.data, b.reshape(3, 4, 5, 6))
+
+
+def test_in_memory_arrays_are_not_copied_again():
+    """A reader's freshly built in-memory array (an .npz array, mapped axes) is the
+    dataset: copying it again doubled the memory while loading."""
+    from ptydy.io.base import ReadOptions, finish_array
+
+    a = np.zeros((4, 5, 6, 7), np.float32)
+    for in_memory in (None, True, False):
+        assert finish_array(a, ReadOptions(in_memory=in_memory)) is a
+    part = a[:2]  # a view of a larger array: copied, so the larger one can go
+    assert not np.shares_memory(finish_array(part, ReadOptions(in_memory=True)), a)
+    view = a.transpose(1, 0, 2, 3)  # not C-contiguous: copied into a contiguous array
+    out = finish_array(view, ReadOptions(in_memory=True))
+    assert out.flags.c_contiguous and not np.shares_memory(out, a)
+    np.testing.assert_array_equal(out, view)
