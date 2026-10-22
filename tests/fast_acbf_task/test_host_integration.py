@@ -272,3 +272,26 @@ def test_dataset_controls_wait_for_a_dataset(shell, qtbot):
     wait_all(10000)
     qtbot.wait(10)
     assert not any(w.isEnabled() for w in needs) and not shell.viewer.info_button.isEnabled()
+
+
+def test_a_refused_run_leaves_the_settings_alone(shell, monkeypatch):
+    """The defocus searches set the mode and search method, then asked _run, which
+    refused while a job was running: the settings had changed for nothing."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from ptydy.testing import disk_datacube
+
+    plugin = _plugin(shell)
+    shell.viewer.set_datacube(disk_datacube()[0])
+    told = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: told.append(a[2]))
+    plugin.config.mode, plugin.config.defocus_method = "acBF", "golden"
+    plugin.runner = SimpleNamespace(isRunning=lambda: True)
+    for run in (plugin._run_simple_menu_coarse_defocus, plugin._run_simple_menu_refine_defocus,
+                lambda: plugin._run_simple_menu("tcBF")):
+        run()
+    assert (plugin.config.mode, plugin.config.defocus_method) == ("acBF", "golden")
+    assert told == ["A fast-acbf job is already running."] * 3
+    plugin.runner = None

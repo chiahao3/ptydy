@@ -474,16 +474,10 @@ class FastAcbfPlugin(QWidget):
 
     def _run_set_c10(self, value: float) -> None:
         """Set C10 to an absolute value and update the current reconstruction."""
-        if not self._has_datacube():
+        if not self._can_run():
             return
         if self.job_state.solver is None:
             self._status("Run a reconstruction first before adjusting defocus.", 0)
-            return
-        if self.live_view_session is not None:
-            QMessageBox.information(self.host, "fast-acbf", "Stop Live View before running fast-acbf.")
-            return
-        if self.runner is not None and self.runner.isRunning():
-            QMessageBox.information(self.host, "fast-acbf", "A fast-acbf job is already running.")
             return
 
         cfg = self.config.copy()
@@ -495,21 +489,7 @@ class FastAcbfPlugin(QWidget):
 
     def _run_reset_aberrations(self) -> None:
         """Zero all active and already-known aberrations, then update the preview."""
-        if not self._has_datacube():
-            return
-        if self.live_view_session is not None:
-            QMessageBox.information(
-                self.host,
-                "fast-acbf",
-                "Stop Live View before running fast-acbf.",
-            )
-            return
-        if self.runner is not None and self.runner.isRunning():
-            QMessageBox.information(
-                self.host,
-                "fast-acbf",
-                "A fast-acbf job is already running.",
-            )
+        if not self._can_run():
             return
 
         cfg = self.config.copy()
@@ -526,6 +506,19 @@ class FastAcbfPlugin(QWidget):
         self._status("Aberrations reset to zero.")
         self._run(PreviewJob())
 
+    def _can_run(self) -> bool:
+        """A dataset is open, Live View is off and no job is running; otherwise says
+        why. Checked before a run changes the settings it is asked with."""
+        if not self._has_datacube():
+            return False
+        if self.live_view_session is not None:
+            QMessageBox.information(self.host, "fast-acbf",
+                                    "Stop Live View before running fast-acbf.")
+            return False
+        if self._runner_busy():
+            QMessageBox.information(self.host, "fast-acbf", "A fast-acbf job is already running.")
+            return False
+        return True
 
     def _has_datacube(self) -> bool:
         if getattr(self.host, "datacube", None) is None:
@@ -752,10 +745,7 @@ class FastAcbfPlugin(QWidget):
     # ---- Simple Menu (the viewer's ribbon group)
 
     def _run_simple_menu_coarse_defocus(self) -> None:
-        if not self._has_datacube():
-            return
-        if self.live_view_session is not None:
-            QMessageBox.information(self.host, "fast-acbf", "Stop Live View before running fast-acbf.")
+        if not self._can_run():
             return
 
         cfg = self.config.copy()
@@ -769,10 +759,7 @@ class FastAcbfPlugin(QWidget):
         self._run(job)
 
     def _run_simple_menu_refine_defocus(self) -> None:
-        if not self._has_datacube():
-            return
-        if self.live_view_session is not None:
-            QMessageBox.information(self.host, "fast-acbf", "Stop Live View before running fast-acbf.")
+        if not self._can_run():
             return
 
         cfg = self.config.copy()
@@ -786,10 +773,7 @@ class FastAcbfPlugin(QWidget):
         self._run(job)
 
     def _run_simple_menu(self, mode: str) -> None:
-        if not self._has_datacube():
-            return
-        if self.live_view_session is not None:
-            QMessageBox.information(self.host, "fast-acbf", "Stop Live View before running fast-acbf.")
+        if not self._can_run():
             return
         # acBF's phase-based aberration correction genuinely needs real calibration
         # (it depends on wavelength nonlinearly, unlike tcBF's pure shift-and-add), so
@@ -895,13 +879,7 @@ class FastAcbfPlugin(QWidget):
         )
         if generation != self._dataset_generation:
             return
-        if not self._has_datacube():
-            return
-        if self.live_view_session is not None:
-            QMessageBox.information(self.host, "fast-acbf", "Stop Live View before running fast-acbf.")
-            return
-        if self.runner is not None and self.runner.isRunning():
-            QMessageBox.information(self.host, "fast-acbf", "A fast-acbf job is already running.")
+        if not self._can_run():
             return
         if self._wait_for_mean_diffraction(
                 lambda: self._run(job, dataset_generation=generation)):
