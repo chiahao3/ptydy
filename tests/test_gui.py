@@ -299,13 +299,14 @@ def test_shell_menu_rail_and_empty_page(shell):
 
 
 def test_ribbon_has_one_dataset_group(win):
-    """Open, Close, Info, Calibration and Transform are one *Dataset* group (no *Data*)."""
+    """Open, Close, Info, Calibration, Transform and Export are one *Dataset* group (no
+    *Data*)."""
     from PySide6 import QtWidgets
 
     assert list(win.ribbon.groups)[:2] == ["dataset", "view"]
     group = win.ribbon.groups["dataset"]
     texts = [b.text() for b in group.findChildren(QtWidgets.QToolButton)]
-    assert texts == ["Open", "Close", "Info", "Calibration", "Transform"]
+    assert texts == ["Open", "Close", "Info", "Calibration", "Transform", "Export"]
     assert win.close_action.text() == "Close"
     assert win.close_button.menu() is not None  # Close all
 
