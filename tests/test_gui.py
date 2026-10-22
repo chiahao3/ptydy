@@ -41,7 +41,8 @@ def settle(qtbot, win):
     for _ in range(200):
         wait_all(10000)
         qtbot.wait(5)
-        if not win._vi_busy and win._vi_pending is None:
+        if not (win._vi_busy or win._dp_busy) and win._vi_pending is None \
+                and win._dp_pending is None:
             return
     raise AssertionError("virtual image never settled")
 
@@ -112,6 +113,69 @@ def test_nudge_moves_selections(loaded, qtbot):
     s1 = win.get_virtual_image_detector()["geometry"]
     assert (s1["row"], s1["col"]) == (s0["row"] - 1, s0["col"] + 3)
     np.testing.assert_array_equal(win.diffraction_pane.raw, dc.data[s1["row"], s1["col"]])
+
+
+def _count(monkeypatch, name: str) -> list:
+    """Calls of ``ptydy.core.detectors.<name>`` from now on (the viewer's computations)."""
+    calls = []
+    real = getattr(det, name)
+    monkeypatch.setattr(det, name, lambda *a, **k: calls.append(a[1]) or real(*a, **k))
+    return calls
+
+
+def test_a_selection_is_computed_once(loaded, qtbot, monkeypatch):
+    """A drag ends with ``finished`` on the geometry its last ``changed`` computed, and a
+    nudge emits both: the same image was computed twice."""
+    win, dc, _ = loaded
+    vi, dp = _count(monkeypatch, "virtual_image"), _count(monkeypatch, "virtual_diffraction")
+    win.nudge_detector(1, 0)
+    settle(qtbot, win)
+    win.nudge_scan(0, 1)
+    settle(qtbot, win)
+    assert len(vi) == 1 and len(dp) == 1
+    win.detector.finished.emit()  # a click on the detector without a move
+    win.scan_selector.finished.emit()
+    settle(qtbot, win)
+    assert len(vi) == 1 and len(dp) == 1
+    win.set_detector_mode(DetectorMode.COM)  # another response: a new image
+    settle(qtbot, win)
+    assert len(vi) == 2
+    win.set_virtual_image(np.ones(dc.scan_shape))  # a task's image is on screen:
+    win.detector.finished.emit()  # a click on the detector brings back the virtual image
+    settle(qtbot, win)
+    assert len(vi) == 3 and win.virtual_pane.title.text() == "Virtual image"
+
+
+def test_a_failed_image_runs_the_request_queued_behind_it(loaded, qtbot, monkeypatch):
+    win, dc, _ = loaded
+    real, calls = det.virtual_image, []
+
+    def first_fails(*a, **k):
+        calls.append(a[1])
+        if len(calls) == 1:
+            raise RuntimeError("disk hiccup")
+        return real(*a, **k)
+
+    monkeypatch.setattr(det, "virtual_image", first_fails)
+    win.nudge_detector(1, 0)  # starts the job that fails
+    win.nudge_detector(0, 1)  # queued behind it
+    settle(qtbot, win)
+    assert len(calls) == 2
+    np.testing.assert_allclose(win.virtual_pane.raw, real(dc.data, win.detector.info()))
+
+
+def test_icom_follows_the_rotation(loaded, qtbot, monkeypatch):
+    win, dc, _ = loaded
+    win.set_detector_shape(DetectorShape.CIRCLE)
+    win.set_detector_mode(DetectorMode.ICOM)
+    settle(qtbot, win)
+    vi = _count(monkeypatch, "virtual_image")
+    dc.calibration.set_QR_rotation(0.3)
+    win.set_calibration_changed()
+    settle(qtbot, win)
+    assert len(vi) == 1
+    np.testing.assert_allclose(
+        win.virtual_pane.raw, det.virtual_image(dc.data, win.detector.info(), qr_rotation=0.3))
 
 
 def test_keyboard_nudge(loaded, qtbot):

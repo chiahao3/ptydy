@@ -268,7 +268,12 @@ class DataViewer(PipelineApp):
         self._vi_token = 0
         self._vi_busy = False
         self._vi_pending: bool | None = None  # None: nothing queued; else the queued reset
+        self._vi_key: tuple | None = None
+        """The virtual image last asked for (:func:`_request_key`): asking again is a no-op."""
         self._dp_token = 0
+        self._dp_busy = False
+        self._dp_pending: bool | None = None
+        self._dp_key: tuple | None = None
         self._load_token = 0
         self._shown_load = 0
         """The newest open that came on screen (an older one finishing later stays behind)."""
@@ -832,6 +837,7 @@ class DataViewer(PipelineApp):
             if self._vi_pending is not None:  # a request queued on prev: redo it there
                 prev.view["virtual_stale"] = True
         self._vi_pending = None
+        self._vi_key = self._dp_key = None
         self.current = entry
         dc = self.datacube = entry.datacube
         self.stack.setCurrentWidget(self.splitter)
@@ -983,6 +989,7 @@ class DataViewer(PipelineApp):
         self._vi_token += 1  # results still on their way are dropped
         self._dp_token += 1
         self._vi_pending = None
+        self._vi_key = self._dp_key = None
         self._virtual_from_plugin = False
         self.virtual_of = None
         for pane in self.panes.values():
@@ -1010,6 +1017,8 @@ class DataViewer(PipelineApp):
             self.virtual_pane.set_image(self.virtual_pane.raw,
                                         pixel_size=cal.get_R_pixel_size(),
                                         units=cal.get_R_pixel_units())
+            if self.detector.mode is DetectorMode.ICOM:  # integrated in the scan frame
+                self.update_virtual_image()
         self.update_result()
         self.dataset_info.refresh()
         self.calibration_changed.emit()
@@ -1150,13 +1159,17 @@ class DataViewer(PipelineApp):
         """Recompute the virtual image in the background (newest request wins)."""
         if self.datacube is None:
             return
+        dc = self.datacube
+        info = self.detector.info()
+        cal = dc.calibration
+        key = _request_key(dc, info, cal.get_QR_rotation(), cal.get_QR_flip())
+        if key == self._vi_key and not reset and not self._virtual_from_plugin:
+            return  # on screen or on its way (a drag's release, a nudge's two signals)
         if self._vi_busy:
             self._vi_pending = bool(self._vi_pending) or reset
             return
-        dc = self.datacube
-        info = self.detector.info()
+        self._vi_key = key
         self.virtual_pane.info.setText(det.describe(info))
-        cal = dc.calibration
         self._vi_token += 1
         token = self.current.vi_token = self._vi_token
         self._vi_busy = True
@@ -1190,24 +1203,37 @@ class DataViewer(PipelineApp):
                     raw=img, pixel_size=cal.get_R_pixel_size(), units=cal.get_R_pixel_units(),
                     title="Virtual image", transform=None)
                 entry.view["virtual_from_plugin"] = False
+        self._run_pending_virtual()
+
+    def _run_pending_virtual(self) -> None:
         if self._vi_pending is not None:
             pending, self._vi_pending = self._vi_pending, None
             self.update_virtual_image(reset=pending)
 
     def _virtual_failed(self, tb: str, shows_progress: bool) -> None:
         self._vi_busy = False
-        self._vi_pending = None
+        self._vi_key = None  # asking again tries again
         if shows_progress:
             self.stop_progress()
         self.statusBar().showMessage("Virtual image failed: " + tb.strip().splitlines()[-1],
                                      8000)
         print(tb)
+        self._run_pending_virtual()  # e.g. the first image of a dataset switched to
 
     def update_diffraction(self, reset: bool = False) -> None:
+        """The pattern(s) under the scan selector: a point at once, a rectangle in the
+        background (newest request wins, as :meth:`update_virtual_image`)."""
         if self.datacube is None:
             return
         dc = self.datacube
         info = self.scan_selector.info()
+        key = _request_key(dc, info)
+        if key == self._dp_key and not reset:
+            return
+        if self._dp_busy and info["shape"] is not DetectorShape.POINT:
+            self._dp_pending = bool(self._dp_pending) or reset
+            return
+        self._dp_key = key
         cal = dc.calibration
         self._dp_token += 1
         token = self.current.dp_token = self._dp_token
@@ -1229,9 +1255,28 @@ class DataViewer(PipelineApp):
 
         if info["shape"] is DetectorShape.POINT:
             show(det.virtual_diffraction(dc.data, info))
-        else:
-            run_async(det.virtual_diffraction, dc.data, info, on_done=show,
-                      on_error=lambda tb: print(tb))
+            return
+        self._dp_busy = True
+
+        def done(dp):
+            self._dp_busy = False
+            show(dp)
+            self._run_pending_diffraction()
+
+        def failed(tb: str) -> None:
+            self._dp_busy = False
+            self._dp_key = None
+            self.statusBar().showMessage(
+                "Diffraction pattern failed: " + tb.strip().splitlines()[-1], 8000)
+            print(tb)
+            self._run_pending_diffraction()
+
+        run_async(det.virtual_diffraction, dc.data, info, on_done=done, on_error=failed)
+
+    def _run_pending_diffraction(self) -> None:
+        if self._dp_pending is not None:
+            pending, self._dp_pending = self._dp_pending, None
+            self.update_diffraction(reset=pending)
 
     def set_result_source(self, source: str) -> None:
         self.result_source = source
@@ -1505,6 +1550,12 @@ def export_stem(dc: DataCube) -> str:
     parts += [t.strip() for t in tags if t.strip()]
     stem = re.sub(r"[^\w.+-]+", "_", "_".join(parts)).strip("_")
     return stem or "dataset"
+
+
+def _request_key(dc: DataCube, info: det.DetectorInfo, *extra) -> tuple:
+    """What an image computed from ``dc`` under selection ``info`` depends on."""
+    return (id(dc), info["shape"], info["mode"], tuple(sorted(info["geometry"].items())),
+            *extra)
 
 
 def _file_size_text(path: str) -> str:
