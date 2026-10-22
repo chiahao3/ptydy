@@ -60,13 +60,14 @@ SAMPLE_COLOR = "#bbbbbb"
 
 def _probe_display(key) -> dict:
     """Defaults per (space, quantity): phases wrapped (cyclic in real space, gray 2π in
-    Fourier space, where it reads as χ), everything linear with Auto over the full range."""
+    Fourier space, where it reads as χ) and linear only (an angle takes no Log / Sqrt,
+    whatever its colour map), everything linear with Auto over the full range."""
     space, quantity = key
     cmap = "inferno"
     if quantity == "phase":
         cmap = CYCLIC if space == "real" else GRAY_2PI
     return {"scaling": Scaling.LINEAR, "cmap": cmap, "autoscale": True,
-            "percentiles": (0.0, 100.0)}
+            "percentiles": (0.0, 100.0), "linear_only": quantity == "phase"}
 
 
 def aperture_box(support: np.ndarray, margin: float = 0.2) -> tuple[slice, slice]:

@@ -553,10 +553,32 @@ def test_cyclic_colormap_wraps_phase(pane):
     assert pane.image_item.image.min() < 0 and pane.scale_buttons.isEnabled()
 
 
+def test_scaling_clips_negative_values(pane):
+    """Log / Sqrt clip negative values (e.g. a background-subtracted diffraction pattern)
+    instead of falling back to linear: the chosen scaling is drawn and stays offered."""
+    from ptydy.core.imaging import LOG_FLOOR, Scaling
+
+    rng = np.random.default_rng(1)
+    pane.set_image(rng.random((16, 16)), reset=True)
+    pane.set_scaling(Scaling.SQRT)
+    signed = rng.random((16, 16)) - 0.5
+    pane.set_image(signed)
+    assert pane.effective_scaling() is Scaling.SQRT
+    assert pane.scale_buttons.current() is Scaling.SQRT
+    assert pane.scale_buttons.buttons[Scaling.LOG].isEnabled()
+    np.testing.assert_allclose(pane.image_item.image, np.sqrt(np.maximum(signed, 0)))
+    assert "clip" in pane.scale_buttons.toolTip()
+    pane.set_scaling(Scaling.LOG)
+    np.testing.assert_allclose(pane.image_item.image,
+                               np.log10(np.maximum(signed, LOG_FLOOR)))
+    assert np.all(np.isfinite(pane.image_item.getLevels()))
+    pane.set_image(rng.random((16, 16)))  # nothing to clip: no note
+    assert "clip" not in pane.scale_buttons.toolTip()
+
+
 def test_scaling_buttons_show_the_scaling_drawn(pane):
-    """Log / Sqrt clamp negative values: a signed image is drawn linearly and the buttons
-    say so; a wrapped colour map or a complex image draws no scaling either. The choice
-    comes back with a non-negative image."""
+    """A linear-only quantity (a probe phase), a wrapped colour map or a complex image is
+    drawn linearly and the buttons say so; the choice comes back afterwards."""
     from ptydy.core.imaging import Scaling
     from ptydy.gui.widgets.image_pane import CYCLIC
 
@@ -564,18 +586,25 @@ def test_scaling_buttons_show_the_scaling_drawn(pane):
     pane.set_image(rng.random((16, 16)), reset=True)
     pane.set_scaling(Scaling.SQRT)
     assert pane.effective_scaling() is Scaling.SQRT
-    signed = rng.random((16, 16)) - 0.5
-    pane.set_image(signed)
+    state = pane.display_state()
+    assert state["linear_only"] is False
+    pane.apply_display({**state, "linear_only": True})
+    phase = rng.random((16, 16)) * 6 - 3
+    pane.set_image(phase)
     assert pane.effective_scaling() is Scaling.LINEAR
     assert pane.scale_buttons.current() is Scaling.LINEAR
     assert not pane.scale_buttons.buttons[Scaling.SQRT].isEnabled()
-    np.testing.assert_allclose(pane.image_item.image, signed)  # drawn linearly
+    np.testing.assert_allclose(pane.image_item.image, phase)  # drawn linearly
+    assert pane.display_state()["linear_only"] is True
     pane.set_colormap(CYCLIC)
     assert pane.scale_buttons.current() is Scaling.LINEAR
     pane.set_colormap("gray")
+    pane.apply_display(state)  # no longer linear-only: the choice comes back
     pane.set_image(rng.random((16, 16)))
     assert pane.scaling is Scaling.SQRT and pane.scale_buttons.current() is Scaling.SQRT
     assert pane.scale_buttons.buttons[Scaling.SQRT].isEnabled()
+    pane.set_image(rng.random((16, 16)) + 1j * rng.random((16, 16)))
+    assert pane.effective_scaling() is Scaling.LINEAR
 
 
 def test_display_state_round_trip(pane):
@@ -669,3 +698,16 @@ def test_window_build_does_not_import_matplotlib():
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
     run = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
     assert run.returncode == 0, run.stderr[-2000:]
+
+
+def test_segmented_hidden_items_keep_the_rounded_ends(qtbot):
+    from ptydy.gui.widgets.image_pane import Segmented
+
+    seg = Segmented([("A", "a"), ("B", "b"), ("C", "c")])
+    qtbot.addWidget(seg)
+    seg.set_item_visible("a", False)
+    assert seg.buttons["a"].isHidden()
+    assert seg.buttons["b"].property("first") and not seg.buttons["b"].property("last")
+    assert seg.buttons["c"].property("last")
+    seg.set_item_visible("a", True)
+    assert seg.buttons["a"].property("first") and not seg.buttons["b"].property("first")

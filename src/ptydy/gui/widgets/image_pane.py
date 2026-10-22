@@ -18,11 +18,14 @@ whole stack instead (one range for every slice; for a complex stack, one magnitu
 range). The wrapped colour maps (offered to panes that list them, e.g. for phases), gray
 or cyclic, draw the value modulo 2π over a fixed 0 – 2π range.
 
-The scaling buttons show the scaling that is drawn: Log and Sqrt clamp negative values,
-so a signed image (a phase, a difference, a CoM image) is drawn linearly and offers
-Linear only, and a wrapped colour map or a complex image draws no scaling at all; the
-choice comes back with the next non-negative image. :meth:`ImagePane.display_state` /
-:meth:`ImagePane.apply_display` let a view keep one display per quantity it shows.
+The scaling buttons show the scaling that is drawn. Log and Sqrt clip negative values
+(e.g. of a background-subtracted diffraction pattern): Sqrt at 0, Log at ``LOG_FLOOR``,
+and the scaling tooltip says so. A quantity where they make no sense (a probe phase, an
+angle) is set *linear only* (``linear_only`` in the display state): it is drawn linearly
+and offers Linear only; a wrapped colour map or a complex image draws no scaling at
+all. The choice comes back with the next image that can take it.
+:meth:`ImagePane.display_state` / :meth:`ImagePane.apply_display` let a view keep one
+display per quantity it shows.
 
 The footer keeps its height when the histogram is hidden (complex images), and the
 cursor readout has a fixed width, so neither makes the pane jump. A pane can show a
@@ -46,6 +49,7 @@ import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...core.imaging import (
+    LOG_FLOOR,
     Scaling,
     complex_to_rgb,
     fill_mask,
@@ -161,6 +165,18 @@ class Segmented(QtWidgets.QWidget):
     def set_item_enabled(self, data, on: bool) -> None:
         self.buttons[data].setEnabled(on)
 
+    def set_item_visible(self, data, on: bool) -> None:
+        """Show or hide one choice; the first and last shown keep the rounded ends."""
+        self.buttons[data].setVisible(on)
+        shown = [b for b in self.buttons.values() if not b.isHidden()]
+        for b in self.buttons.values():
+            first, last = bool(shown) and b is shown[0], bool(shown) and b is shown[-1]
+            if (b.property("first"), b.property("last")) != (first, last):
+                b.setProperty("first", first)
+                b.setProperty("last", last)
+                b.style().unpolish(b)
+                b.style().polish(b)
+
 
 class ImagePane(QtWidgets.QWidget):
     exportRequested = QtCore.Signal(str)
@@ -196,7 +212,9 @@ class ImagePane(QtWidgets.QWidget):
         """Name of the view coordinates in the cursor readout of a placed image."""
         self._setting_levels = False
         self._signed = False
-        """The real image on screen has negative values (Log / Sqrt do not apply)."""
+        """The real image on screen has negative values (Log / Sqrt clip them)."""
+        self.linear_only = False
+        """The quantity shown takes no Log / Sqrt (e.g. a probe phase): drawn linearly."""
         self.value_units = ""
         """Unit appended to the value in the cursor readout (e.g. "rad")."""
         self.colorbar: pg.ColorBarItem | None = None
@@ -518,9 +536,9 @@ class ImagePane(QtWidgets.QWidget):
         return lut[np.round(np.nan_to_num(norm) * 255).astype(int)]
 
     def effective_scaling(self) -> Scaling:
-        """The scaling drawn: the chosen one, or linear for a signed image (Log and Sqrt
-        would clamp its negative values), a wrapped colour map or a complex image."""
-        if self.cmap in WRAPPED or self._signed or np.iscomplexobj(self.raw):
+        """The scaling drawn: the chosen one, or linear for a linear-only quantity, a
+        wrapped colour map or a complex image."""
+        if self.cmap in WRAPPED or self.linear_only or np.iscomplexobj(self.raw):
             return Scaling.LINEAR
         return self.scaling
 
@@ -624,18 +642,20 @@ class ImagePane(QtWidgets.QWidget):
         self._update_colorbar()
 
     def display_state(self) -> dict:
-        """Scaling, colour map, Auto, percentiles and (Auto off) the levels, for
-        :meth:`apply_display`."""
+        """Scaling, colour map, linear only, Auto, percentiles and (Auto off) the levels,
+        for :meth:`apply_display`."""
         state = {"scaling": self.scaling, "cmap": self.cmap, "autoscale": self.autoscale,
-                 "percentiles": self.percentiles}
+                 "percentiles": self.percentiles, "linear_only": self.linear_only}
         if not self.autoscale and self.image_item.levels is not None:
             state["levels"] = tuple(float(v) for v in self.image_item.getLevels())
         return state
 
     def apply_display(self, state: dict) -> None:
         """Take a :meth:`display_state` (keys may be missing) for the next image; the
-        image on screen is not redrawn (the caller sets the next one)."""
+        image on screen is not redrawn (the caller sets the next one). A state without
+        ``linear_only`` allows every scaling."""
         self.scaling = state.get("scaling", self.scaling)
+        self.linear_only = bool(state.get("linear_only", False))
         self.cmap = state.get("cmap", self.cmap)
         self.hist.item.gradient.setColorMap(colormap(self.cmap))
         self.percentiles = tuple(state.get("percentiles", self.percentiles))
@@ -674,11 +694,14 @@ class ImagePane(QtWidgets.QWidget):
         self.scale_buttons.set_current(drawn)
         self.scale_buttons.setEnabled(not np.iscomplexobj(self.raw) and self.cmap not in WRAPPED)
         for mode in (Scaling.LOG, Scaling.SQRT):
-            self.scale_buttons.set_item_enabled(mode, not self._signed)
-        self.scale_buttons.setToolTip(
-            "Intensity scaling (display only)" + (
-                "; the image has negative values, which Log and Sqrt would clamp: drawn "
-                "linearly" if self._signed else ""))
+            self.scale_buttons.set_item_enabled(mode, not self.linear_only)
+        note = ""
+        if self.linear_only:
+            note = "; this quantity is drawn linearly (Log and Sqrt do not apply)"
+        elif self._signed:
+            note = ("; the image has negative values: Sqrt clips them at 0, Log at "
+                    f"{LOG_FLOOR:g}")
+        self.scale_buttons.setToolTip("Intensity scaling (display only)" + note)
         self.cmap_combo.blockSignals(True)
         self.cmap_combo.setCurrentIndex(self.cmap_combo.findData(self.cmap))
         self.cmap_combo.blockSignals(False)
