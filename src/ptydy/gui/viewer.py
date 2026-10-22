@@ -41,7 +41,14 @@ from ..core import detectors as det
 from ..core.datacube import DataCube
 from ..core.detectors import DetectorMode, DetectorShape
 from ..core.imaging import Scaling, ewpc, image_fft
-from ..io import NeedsSelection, ScanShapeRequired, file_filter, open_datacube
+from ..io import (
+    ExportOptions,
+    NeedsSelection,
+    ScanShapeRequired,
+    file_filter,
+    open_datacube,
+    save_datacube,
+)
 from ..io.base import available_memory, is_memmap
 from . import theme
 from .apps import PipelineApp
@@ -79,6 +86,11 @@ LIVE_LIMIT_BYTES = 512 * 2**20
 MAX_RECENT = 10
 FILES_PANEL_KEY = "viewer/files_panel"
 """Whether the files panel is shown (hidden until the user shows it)."""
+EXPORT_SHAPES = (("4D: scan rows × columns × detector", "4d"),
+                 ("3D: scan flattened row by row × detector", "3d"))
+EXPORT_LEVELS = ((0, "None (fastest; memory-mapped when opened)"), (1, "gzip 1"),
+                 (4, "gzip 4"), (9, "gzip 9 (smallest, slowest)"))
+EXPORT_FILTER = "HDF5 (*.hdf5 *.h5)"
 
 KEYMAP = """\
 <table cellpadding=3>
@@ -91,6 +103,7 @@ KEYMAP = """\
 <tr><td><b>Ctrl+Tab</b>, <b>Ctrl+Shift+Tab</b></td><td>the next / previous open dataset</td></tr>
 <tr><td><b>Ctrl+K</b></td><td>calibration</td></tr>
 <tr><td><b>Ctrl+T</b></td><td>transform: crop, sub-sample, bin, flip, reorder axes</td></tr>
+<tr><td><b>Ctrl+E</b></td><td>export the dataset (HDF5, with its calibration)</td></tr>
 <tr><td><b>Ctrl+R</b></td><td>show or hide the result pane</td></tr>
 <tr><td><b>Ctrl+1, 2, …</b></td><td>switch between the apps on the rail</td></tr>
 </table>
@@ -272,6 +285,10 @@ class DataViewer(PipelineApp):
         """Dataset ▸ Transform, while open (:class:`~.dialogs.transform.TransformDialog`)."""
         self.transform_busy = False
         self._transform_count = 0
+        self.export_busy = False
+        self._export_providers: dict[str, object] = {}
+        """Task name -> ``provider(datacube) -> dict | None`` (:meth:`add_export_metadata`)."""
+        self.export_metadata_actions: dict[str, QtGui.QAction] = {}
 
         self._build_panes()
         self.empty = EmptyState(self)
@@ -433,6 +450,10 @@ class DataViewer(PipelineApp):
                                          "reorder the axes of the dataset (Ctrl+T); the "
                                          "original can stay open next to the result")
         self.transform_button = g.add_button("", action=self.transform_action)
+        self._build_export_menu()
+        self.export_button = g.add_button("", action=self.export_action, menu=self.export_menu)
+        self.export_button.setToolTip("Save the dataset as HDF5 with its calibration "
+                                      "(Ctrl+E); the arrow has the options")
 
         # ---- View
         g = self.ribbon.add_group("view", "View")
@@ -456,8 +477,70 @@ class DataViewer(PipelineApp):
         b = g.add_button("", action=self.files_action)
         b.setObjectName("chipButton")
         self._dataset_actions = (self.close_action, self.close_all_action,
-                                 self.calibration_action, self.transform_action)
+                                 self.calibration_action, self.transform_action,
+                                 self.export_action)
         self._update_dataset_actions()
+
+    def _build_export_menu(self) -> None:
+        """Dataset ▸ Export: the action (asks for the file) and its options, kept in the
+        settings; tasks add a switch each (:meth:`add_export_metadata`)."""
+        self.export_action = self._action("Export…", self.export_dataset_dialog, "Ctrl+E")
+        menu = self.export_menu = QtWidgets.QMenu(self)
+        menu.setToolTipsVisible(True)
+        menu.addAction(self.export_action)
+        menu.addSeparator()
+        groups = {}
+        for title, key, items, default in (
+                ("Shape", "export/shape", [(v, label) for label, v in EXPORT_SHAPES], "4d"),
+                ("Compression", "export/compression", EXPORT_LEVELS, 0)):
+            sub = menu.addMenu(title)
+            group = groups[key] = QtGui.QActionGroup(self)
+            current = self.settings.value(key, default)
+            for value, label in items:
+                a = sub.addAction(label)
+                a.setCheckable(True)
+                a.setData(value)
+                group.addAction(a)
+                a.setChecked(str(value) == str(current))
+            group.triggered.connect(lambda a, k=key: self.settings.setValue(k, a.data()))
+        self.export_shape_group = groups["export/shape"]
+        self.export_compression_group = groups["export/compression"]
+        self.export_key_action = menu.addAction("")
+        self.export_key_action.triggered.connect(lambda *_: self.ask_export_key())
+        self.export_key_action.setToolTip("Path of the data in the file (PtyRAD's "
+                                          "meas_params key)")
+        self._show_export_key()
+        menu.addSeparator()
+
+    def export_options(self) -> ExportOptions:
+        """The options set in the Export menu."""
+        try:
+            key = ExportOptions(key=self.settings.value("export/key", "/dataset")) \
+                .normalized_key()
+        except ValueError:
+            key = ExportOptions.key
+        return ExportOptions(key=key,
+                             flatten_scan=self.settings.value("export/shape", "4d") == "3d",
+                             compression=int(self.settings.value("export/compression", 0)))
+
+    def ask_export_key(self) -> None:
+        text, ok = QtWidgets.QInputDialog.getText(
+            self, "Dataset key", "Path of the data in the HDF5 file:",
+            text=self.export_options().key)
+        if ok:
+            self.set_export_key(text)
+
+    def set_export_key(self, key: str) -> None:
+        try:
+            key = ExportOptions(key=key).normalized_key()
+        except ValueError as e:
+            QtWidgets.QMessageBox.warning(self, "Dataset key", str(e))
+            return
+        self.settings.setValue("export/key", key)
+        self._show_export_key()
+
+    def _show_export_key(self) -> None:
+        self.export_key_action.setText(f"Dataset key: {self.export_options().key}…")
 
     def _action(self, text: str, slot, shortcut: str | None = None) -> QtGui.QAction:
         """An action whose shortcut works while this app is on screen."""
@@ -516,6 +599,8 @@ class DataViewer(PipelineApp):
     def _update_dataset_actions(self) -> None:
         for a in self._dataset_actions:
             a.setEnabled(self.datacube is not None)
+        if self.export_busy:  # one export at a time
+            self.export_action.setEnabled(False)
         self.ribbon.status.setText(summary(self.datacube) if self.datacube else "")
         self.ribbon.status.setToolTip(str(self.datacube.source or "") if self.datacube
                                       else "")
@@ -1274,6 +1359,23 @@ class DataViewer(PipelineApp):
         """The app settings; plugins keep their keys under ``<plugin_id>/``."""
         return self.settings
 
+    def add_export_metadata(self, name: str, label: str, provider) -> QtGui.QAction:
+        """Let a task save what it found with an exported dataset: ``provider(datacube)``
+        returns a dict (nested dicts, numbers, strings, booleans, lists; ``None`` values
+        are left out), written to the file's ``/ptydy/<name>`` group, or ``None`` when it
+        has nothing for that dataset. A dataset read back from the file has it in
+        ``datacube.metadata["export"][name]``. The Export menu gets a switch, ``label``,
+        on by default."""
+        a = QtGui.QAction(f"Include {label}", self)
+        a.setCheckable(True)
+        key = f"export/include/{name}"
+        a.setChecked(self.settings.value(key, True, type=bool))
+        a.toggled.connect(lambda on: self.settings.setValue(key, on))
+        self.export_menu.addAction(a)
+        self.export_metadata_actions[name] = a
+        self._export_providers[name] = provider
+        return a
+
     # ================================================================== export
     def export_dialog(self, key: str, fmt: str) -> None:
         pane = self.panes[key]
@@ -1297,6 +1399,83 @@ class DataViewer(PipelineApp):
             save_png(path, pane.displayed())
         self.statusBar().showMessage(f"Saved {path}", 5000)
 
+    def export_dataset_dialog(self) -> None:
+        """Dataset ▸ Export: ask where, then :meth:`export_dataset`."""
+        dc = self.datacube
+        if dc is None or self.export_busy:
+            return
+        folder = self.settings.value("export/last_dir", "") or (
+            str(Path(dc.source).parent) if dc.source else self.settings.value("last_dir", ""))
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Export dataset", os.path.join(folder, f"{export_stem(dc)}.hdf5"),
+            EXPORT_FILTER)
+        if not path:
+            return
+        path = Path(path)
+        if path.suffix.lower() not in (".hdf5", ".h5"):
+            path = path.with_name(path.name + ".hdf5")
+            if path.exists() and QtWidgets.QMessageBox.question(
+                    self, "Export", f"{path.name} exists. Replace it?") \
+                    != QtWidgets.QMessageBox.StandardButton.Yes:
+                return
+        self.export_dataset(path)
+
+    def export_dataset(self, path, options: ExportOptions | None = None) -> None:
+        """Save the dataset on screen to ``path`` (in the background; see
+        :func:`ptydy.io.save_datacube`), with what the tasks switched on in the Export
+        menu add."""
+        dc = self.datacube
+        if dc is None or self.export_busy:
+            return
+        path = Path(path)
+        target = path_key(path)
+        if any(d.datacube.source and path_key(Path(d.datacube.source)) == target
+               for d in self.session):
+            QtWidgets.QMessageBox.warning(
+                self, "Export", f"{path.name} is open in ptydy. Choose another file.")
+            return
+        options = options or self.export_options()
+        extra = {}
+        for name, provider in self._export_providers.items():
+            if not self.export_metadata_actions[name].isChecked():
+                continue
+            try:
+                values = provider(dc)
+            except Exception:
+                import traceback
+
+                traceback.print_exc()
+                self.statusBar().showMessage(f"Export: {name} metadata left out (error)", 5000)
+                continue
+            if values:
+                extra[name] = values
+        self.export_busy = True
+        self._update_dataset_actions()
+        self.start_progress()
+        self.statusBar().showMessage(f"Exporting {dc.name} to {path.name}…")
+        self.settings.setValue("export/last_dir", str(path.parent))
+        run_async(save_datacube, dc, path, options, extra=extra,
+                  on_done=lambda out: self._exported(out, dc),
+                  on_error=lambda tb: self._export_failed(tb, path),
+                  on_progress=self.set_progress)
+
+    def _export_finished(self) -> None:
+        self.export_busy = False
+        self.stop_progress()
+        self._update_dataset_actions()
+
+    def _exported(self, path: Path, dc: DataCube) -> None:
+        self._export_finished()
+        size = Path(path).stat().st_size
+        self.statusBar().showMessage(f"Exported {dc.name} to {path} ({size / 1e9:.2f} GB)",
+                                     8000)
+
+    def _export_failed(self, tb: str, path: Path) -> None:
+        self._export_finished()
+        last = tb.strip().splitlines()[-1]
+        self.statusBar().showMessage("Export failed", 8000)
+        QtWidgets.QMessageBox.critical(self, "Export failed", f"{path.name}\n\n{last}")
+
     def copy_image(self, key: str) -> None:
         from .export import to_qimage
 
@@ -1312,6 +1491,20 @@ class DataViewer(PipelineApp):
         self.tabs.restyle()
         self.files.restyle()
         self.detector.set_color(theme.current().accent)
+
+
+def export_stem(dc: DataCube) -> str:
+    """File name (without suffix) for exporting ``dc``: its name without the file's
+    suffix, an array's path or tab tags joined with ``_`` (``scan_x128_y128.raw · T2`` ->
+    ``scan_x128_y128_T2``, ``run.h5:/data/dp`` -> ``run_dp``)."""
+    base, *tags = (dc.name or "").split(" · ")
+    base, _, array = base.partition(":")
+    parts = [Path(base).stem] if base else []
+    if array.strip("/"):
+        parts.append(array.strip("/").split("/")[-1])
+    parts += [t.strip() for t in tags if t.strip()]
+    stem = re.sub(r"[^\w.+-]+", "_", "_".join(parts)).strip("_")
+    return stem or "dataset"
 
 
 def _file_size_text(path: str) -> str:
