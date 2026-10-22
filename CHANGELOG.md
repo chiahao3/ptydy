@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- fast-acbf: a run on an uncalibrated dataset no longer writes its placeholders (1 Å scan
+  step, 1 Å⁻¹ detector pixel) into the dataset's calibration, which then showed Å scale
+  bars on pixel data; such a reconstruction is shown in pixels
+- fast-acbf and the export's PtyRAD hints read µm (RosettaSciIO's `um`) and pm lengths
+  (fast-acbf took a µm scan step as Å); one table in `ptydy.core.units`
+- fast-acbf: a run refused because a job is running no longer changes the settings
+- Calibration dialog: units it does not list (e.g. `um`) are kept instead of becoming
+  "pixels"; OK writes only the fields that changed (no rounding to 5 decimals); "not set"
+  clears the voltage
+- `.npz`: arrays chosen in the flexible loader open (they failed with `KeyError`); only
+  the array opened is read (the others were decompressed too); a reader's in-memory array
+  is not copied again (a 256 MB array: 0.72 → 0.23 s, peak memory 550 → 298 MB)
+- Data viewer: each selection's image is computed once (a drag's release and a keyboard
+  nudge computed it twice); scan rectangles are coalesced like the virtual image; a
+  failed virtual image runs the request queued behind it; iCoM follows a new detector
+  rotation; an empty pane draws nothing; failed TIFF / PNG exports are reported
+- The FFT of a non-square image (result pane, object FFT) is padded to a square, so both
+  axes have one k step (a 64 × 128 scan's FFT was stretched 2× along y)
+- A drop of datasets and PtyRAD outputs together opens each in its app
+- Without a dataset, Info and fast-acbf's tcBF / acBF / C10 are disabled
+- Inspector: `classify` / `can_open` read no model file (40 runs: 360 ms → <1 ms);
+  polling survives a run's files being deleted; the probe's focus search runs in the
+  background (0.26 s and more on the GUI thread); 2D / 3D objects read as 4D when loaded
+  lazily
+- Rebuilt rows (the dashboard's aberration form, the flexible loader, ...) leave no old
+  widgets on screen
+- README status line: 0.4.0; `tools/check_release.py` checks it
 
 ## [0.4.0] - 2026-10-22
 ### Added
