@@ -211,3 +211,22 @@ def test_whole_log_is_kept(tmp_path):
     (run / "20261013_ptyrad_log.txt").write_text("\n".join(log_line(i, 0.5) for i in range(1, 2001)) + "\n")
     log = fo.ReconFolder(run, settle_s=0).log
     assert len(log.lines) == 2000 and log.lines[0].endswith("in 1.250 sec")
+
+
+def test_classify_reads_no_model_files(tmp_path, monkeypatch):
+    """classify() answers "are there runs here?" on every drop and open; it must not read
+    each run's model (find_runs does, for the loss of runs without a log)."""
+    import ptydy.recon.model as rm
+
+    for i in range(3):
+        write_recon_folder(tmp_path / "out" / f"run_{i}", iterations=(5,), log=False,
+                           figures=False)
+    (tmp_path / "empty" / "a" / "b").mkdir(parents=True)
+    reads = []
+    real = rm.open_model
+    monkeypatch.setattr(rm, "open_model", lambda *a, **k: reads.append(a) or real(*a, **k))
+    assert fo.classify(tmp_path / "out") == "runs"
+    assert fo.classify(tmp_path) == "runs"  # runs two levels down
+    assert fo.classify(tmp_path / "out" / "run_0") == "run"
+    assert fo.classify(tmp_path / "empty") is None
+    assert reads == []

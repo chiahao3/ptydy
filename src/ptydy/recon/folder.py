@@ -625,6 +625,21 @@ def _has_sub_runs(d: Path) -> bool:
         return False
 
 
+def has_runs(root: str | os.PathLike, max_depth: int = 2) -> bool:
+    """Whether ``root`` or a folder under it (to ``max_depth``) is a recon folder; stops at
+    the first, and reads no file (:func:`find_runs` reads each run's state)."""
+    d = Path(root)
+    if is_recon_folder(d):
+        return True
+    if max_depth <= 0:
+        return False
+    try:
+        subs = [e.path for e in os.scandir(d) if e.is_dir()]
+    except OSError:
+        return False
+    return any(has_runs(s, max_depth - 1) for s in subs)
+
+
 def classify(path: str | os.PathLike) -> str | None:
     """``"model"`` (a PtyRAD model file), ``"run"`` (a recon folder), ``"runs"`` (a folder
     holding recon folders, possibly a run itself, as a hypertune study) or ``None``."""
@@ -635,6 +650,6 @@ def classify(path: str | os.PathLike) -> str | None:
         return "model" if is_model_file(p) else None
     if is_recon_folder(p):
         return "runs" if _has_sub_runs(p) else "run"
-    if p.is_dir() and find_runs(p, max_depth=2):
+    if p.is_dir() and has_runs(p, max_depth=2):
         return "runs"
     return None
