@@ -135,7 +135,7 @@ def test_result_pane_source_per_dataset(win, two):
     win.switch_to(win.open_datasets[0])
     assert win.result_visible  # the layout is the window's
     assert win.result_source == "Virtual image FFT"  # a never had a task result
-    assert win.result_pane.raw.shape == win.virtual_pane.raw.shape
+    assert win.result_pane.raw.shape == (max(win.virtual_pane.raw.shape),) * 2  # square FFT
     win.switch_to(win.open_datasets[1])
     assert win.result_source == "Plugin"
     np.testing.assert_array_equal(win.result_pane.raw, np.ones((3, 3)))
