@@ -541,6 +541,22 @@ def test_dataset_still_goes_to_the_viewer(shell, ins, tmp_path):
     assert shell.current_app is shell.viewer
 
 
+@pytest.mark.parametrize("dataset_first", [True, False])
+def test_a_mixed_drop_opens_each_file_in_its_app(shell, ins, tmp_path, qtbot, dataset_first):
+    """Datasets and PtyRAD outputs dropped together: each goes to the app that reads it
+    (the first path used to decide for all: the others were dropped or failed)."""
+    data = tmp_path / "data.npy"
+    np.save(data, np.zeros((4, 4, 8, 8), np.float32))
+    run = write_recon_folder(tmp_path / "r", version="v2")
+    paths = [str(data), str(run)] if dataset_first else [str(run), str(data)]
+    shell.open_paths(paths)
+    qtbot.waitUntil(lambda: shell.viewer.datacube is not None, timeout=10000)
+    settle(qtbot, ins)
+    assert len(ins.open_runs) == 1 and len(shell.viewer.open_datasets) == 1
+    # the app of the last kind of file opened is on screen
+    assert shell.current_app is (ins if dataset_first else shell.viewer)
+
+
 def test_not_ptyrad_is_reported(ins, tmp_path):
     p = tmp_path / "x.txt"
     p.write_text("hi")

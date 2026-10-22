@@ -155,13 +155,10 @@ class MainWindow(QtWidgets.QMainWindow):
             self.open_paths(paths)
 
     def open_paths(self, paths: list[str]) -> None:
-        if can_open(paths[0]):
-            for p in paths:  # each PtyRAD output opens next to the others
-                if can_open(p):
-                    self.inspect(p)
-        else:
-            self.show_app(self.viewer.app_id)
-            self.viewer.open_paths(paths)
+        """Open each path in the app that reads it, next to what is open there; the app of
+        the last one stays on screen."""
+        for p in paths:
+            self.open_path(p)
 
     def open_path(self, path: str, **options) -> None:
         """Open ``path`` in the app that reads it: a PtyRAD model file or output folder in
