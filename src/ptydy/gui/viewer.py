@@ -54,6 +54,7 @@ from . import theme
 from .apps import PipelineApp
 from .dataset_info import DatasetInfo, summary
 from .open_items import OpenItems, path_key
+from .widgets import clear_layout
 from .widgets.doc_tabs import DocumentTabs, TabItem
 from .widgets.image_pane import ImagePane, Segmented
 from .widgets.ribbon import RibbonGroup, menu_widget, tool_button
@@ -208,10 +209,7 @@ class EmptyState(QtWidgets.QWidget):
         outer.addStretch(3)
 
     def refresh(self, recent: list[str]) -> None:
-        while self.recent_box.count():
-            w = self.recent_box.takeAt(0).widget()
-            if w is not None:
-                w.deleteLater()
+        clear_layout(self.recent_box)
         for p in recent[:5]:
             b = QtWidgets.QToolButton()
             b.setObjectName("recentLink")

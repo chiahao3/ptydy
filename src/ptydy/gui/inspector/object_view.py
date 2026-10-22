@@ -22,6 +22,7 @@ from PySide6 import QtWidgets
 from ...core.imaging import Scaling, image_fft
 from ...recon import views
 from ...recon.model import ReconModel
+from ..widgets import clear_layout
 from ..widgets.image_pane import ImagePane, Segmented
 from ..widgets.ortho import OrthoView
 from ..widgets.slice_slider import SliceSlider
@@ -214,10 +215,7 @@ class ObjectView(View):
         occ = self.model.occupancies() if self.model is not None else [1.0]
         for holder in self.mode_buttons:
             lay = holder.layout()
-            while lay.count():
-                w = lay.takeAt(0).widget()
-                if w is not None:
-                    w.deleteLater()
+            clear_layout(lay)
             if nm > 1:
                 items = [("Σ weighted", None)] + [(f"{i} ({100 * occ[i]:.0f}%)", i)
                                                    for i in range(nm)]

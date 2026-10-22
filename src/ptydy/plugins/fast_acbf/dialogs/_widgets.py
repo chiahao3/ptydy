@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ptydy.gui.widgets import clear_layout
+
 from ..config import labels_for_order
 
 # Combo labels <-> FastAcbfConfig.focus_sign values. "None" is the default.
@@ -102,11 +104,7 @@ class AberrationForm(QWidget):
         return button
 
     def _clear(self) -> None:
-        while self._form.count():
-            item = self._form.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
+        clear_layout(self._form)
         self.aberration_inputs = {}
 
 

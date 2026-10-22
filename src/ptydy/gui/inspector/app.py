@@ -38,6 +38,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...recon import folder as fo
 from ..apps import PipelineApp
+from ..widgets import clear_layout
 from ..widgets.ribbon import RibbonGroup
 from ..workers import run_async
 from .common import Context
@@ -109,10 +110,7 @@ class InspectorEmpty(QtWidgets.QWidget):
         self.app = app
 
     def refresh(self, recent: list[str]) -> None:
-        while self.recent_box.count():
-            w = self.recent_box.takeAt(0).widget()
-            if w is not None:
-                w.deleteLater()
+        clear_layout(self.recent_box)
         for p in recent[:MAX_RECENT]:
             b = QtWidgets.QToolButton()
             b.setObjectName("recentLink")

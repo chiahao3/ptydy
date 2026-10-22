@@ -171,3 +171,20 @@ def test_dialogs_package_re_exports_existing_classes():
 
     assert ConfigurationDialog is not None
     assert FastAcbfDashboard is not None
+
+
+def test_aberration_form_rebuild_leaves_no_old_rows_on_screen():
+    """The old rows were only deleteLater()'d: until the event loop deleted them they were
+    still drawn, under and past the new ones (a stray "0" row in the dashboard)."""
+    from PySide6.QtWidgets import QLineEdit
+
+    from ptydy.plugins.fast_acbf.config import labels_for_order
+
+    _app()
+    form = AberrationForm()
+    form.show()
+    form.set_max_order(3)
+    form.set_max_order(2)
+    _app().processEvents()  # shows the new rows (deleteLater waits for the event loop)
+    shown = [w for w in form.findChildren(QLineEdit) if w.isVisible()]
+    assert len(shown) == len(form.aberration_inputs) == len(labels_for_order(2))

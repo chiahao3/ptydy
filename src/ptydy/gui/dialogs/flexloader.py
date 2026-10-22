@@ -25,6 +25,7 @@ from ...io.selection import (
     load_preview_arrays,
     validate_selection,
 )
+from ..widgets import clear_layout
 
 USER_ROLE = QtCore.Qt.ItemDataRole.UserRole
 
@@ -221,10 +222,7 @@ class FlexLoaderDialog(QtWidgets.QDialog):
         self._update_axis_control_states()
 
     def _clear_mapping_controls(self) -> None:
-        while self.mapping_layout.count():
-            item = self.mapping_layout.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
+        clear_layout(self.mapping_layout)
         self.role_boxes.clear()
         self.index_boxes.clear()
         self.scan_y_boxes.clear()
