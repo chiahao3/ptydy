@@ -92,7 +92,7 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    object gray 0.5 – 99.5 %; probe inferno 0 – 100 %, its phase cyclic in real space and
    gray 2π in Fourier space. Separately, `ImagePane` draws a signed image linearly
    (Log / Sqrt clamp at `max(x, 0)` / `1e-…`: a phase in Sqrt lost its negative half)
-   and its buttons show the scaling drawn. Cost: the sign check is `np.any(raw < 0)`
+   and its buttons show the scaling drawn. *Superseded for signed images by 12.* Cost: the sign check is `np.any(raw < 0)`
    per `set_image`, 0.18 ms on 1024², 4.5 ms on 4096² (1–2 % of `set_image`).
 11. **How small is the residual (feedback round 2).** The residual map is drawn on a
    fixed symmetric range with a diverging map (CET-D1, white = 0), never on its own
@@ -106,6 +106,25 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    the parts of the phase no low-order χ can explain (mode mixing, partial coherence).
    On real runs: v2 tBL σ = 0.111 rad (100 % within ±π/4), v2 PSO σ = 0.195 rad
    (99.7 %): both "below Maréchal".
+12. **Log / Sqrt clip negatives; only the probe phase is linear only (2026-10-21).**
+   Decision 10's rule (any negative pixel → drawn linearly, Log / Sqrt greyed) made
+   background-subtracted diffraction patterns, which have a few negative pixels, lose
+   Sqrt / Log in the data viewer. `ImagePane` now draws the chosen scaling on any real
+   image (`scale()` clips: Sqrt at 0, Log at `LOG_FLOOR` = 1e-3) and says so in the
+   scaling tooltip. A quantity that takes no Log / Sqrt is marked `linear_only` in its
+   display state: the probe phase (both spaces, whatever colour map). Wrapped colour
+   maps and complex images stay linear. The object phase is *not* linear only (the user
+   named the probe phase; an unwrapped projected phase is mostly positive and Sqrt can
+   be a useful stretch). The sign check stays (tooltip only).
+13. **Object depth projections follow the quantity (2026-10-21).** Phase: *Depth sum*.
+   Amplitude: *Depth mean* / *Depth product*, PtyRAD's own `obja_zmean` / `obja_zprod`
+   (`ptyrad/io/save.py`); a "sum" of amplitudes means nothing. Complex: *Depth product*
+   (the transmissions multiply; what "Depth sum" already computed). The amplitude
+   defaults to the product (unchanged; what the beam sees) and its choice is kept while
+   the phase or complex is shown (`ObjectView.amplitude_projection`). The product gets
+   its own display memory (its range is far below a slice's on a thick sample); the mean
+   shares the slice's. Δ previous save: sum and mean of the difference are exact, the
+   product projects both iterations, then subtracts. `views.PROJECTIONS`.
 
 ## Compatibility matrix
 

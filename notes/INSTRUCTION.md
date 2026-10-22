@@ -110,8 +110,8 @@ changed.
   pane).
 - **Under each image:** mean, min, max and std of the image, the value under the cursor,
   and the **Display** row: scaling (Linear, Log, Sqrt; the diffraction pane starts in
-  Sqrt; an image with negative values is always drawn linearly, since Log and Sqrt would
-  clamp them, and the row then shows Linear with Log / Sqrt greyed), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
+  Sqrt; on an image with negative values, e.g. a background-subtracted pattern, Sqrt
+  clips them at 0 and Log at 0.001), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
   (this turns Auto off); the arrow next to Auto sets the percentile range and autoscales
   once. **View ▸ Controls** in the ribbon hides all of this to give the images the space.
 - **Header of each image:** **Fit** shows the whole image, **Copy** copies it as displayed,
@@ -262,8 +262,9 @@ Tabs:
   far (dots: saved iterations; click to go to one), and the run's facts. **Open ›** on a
   tile goes to its tab.
 - **Object:** *Show* phase / amplitude / complex (hue = phase); *Mode* Σ weighted (by the
-  occupancies) or one mode; *Depth* sum (phase summed, amplitude multiplied: what the
-  beam sees) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
+  occupancies) or one mode; *Depth* projection (phase: sum; amplitude: mean or
+  product, what the beam sees, as PtyRAD's `obja_zmean` / `obja_zprod`; complex:
+  product) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
   handles). Slice and Ortho add a **Slice** slider with the slice's depth from the
   entrance (z = i·dz to (i+1)·dz); it and the ortho handles follow each other. *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
   **Δ previous save** (what changed since the iteration saved before).

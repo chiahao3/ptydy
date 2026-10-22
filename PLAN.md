@@ -155,7 +155,7 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       flip, see open question 1 in
       [notes/data_viewer_transform.md](notes/data_viewer_transform.md)).
 - [ ] **Inspector conventions.** Fourier phase as −arg ψ(k); object depth sum = summed
-      phase and multiplied amplitude; "scanned area" = PtyRAD's `*_crop` box; v1 position
+      phase, amplitude depth mean or product (obja_zmean / obja_zprod); "scanned area" = PtyRAD's `*_crop` box; v1 position
       refinement measured against the first saved model.
 
 ## 3. Next actions (prioritized; each has "done when")

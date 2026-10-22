@@ -41,7 +41,7 @@ appear in the ribbon under the main menu.
 - **Result inspector:** PtyRAD model files of **v1 and v2** (read without PtyRAD), a run's
   output folder or a folder of runs. A dashboard first (object, probe modes, the loss of
   every iteration, the run's facts, state and time left), then tabs: object (phase /
-  amplitude / complex, modes, depth sum / slice / orthogonal sections, FFT, change since
+  amplitude / complex, modes, depth sum, mean or product / slice / orthogonal sections, FFT, change since
   the previous save), probe (real / Fourier, amplitude / phase, modes, propagation through
   z with the focus, **aberration fit** with PtyRAD params to copy and the coefficients over
   iterations), positions, PtyRAD's figures (saved, or redrawn by PtyRAD's plotting

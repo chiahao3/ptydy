@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening several files: every one opens (the older request was dropped before)
 - The inspector's tabs, files panel and run labels are shared widgets
   (`gui/widgets/doc_tabs.py`, `gui/widgets/files_panel.py`, `gui/open_items.py`)
+- Image panes draw Log and Sqrt on images with negative values (e.g. a
+  background-subtracted diffraction pattern), clipping them at 0 / 0.001, instead of
+  falling back to Linear; only the inspector's probe phase stays Linear only
+- Inspector object tab: the amplitude's depth projection is *Depth mean* or *Depth
+  product* (PtyRAD's `obja_zmean` / `obja_zprod`) instead of *Depth sum*; the phase
+  keeps *Depth sum*, the complex shows *Depth product*
 ### Fixed
 - Closing a dataset did not free it: finished workers kept their callbacks (and their
   arguments), and every fast-acbf run stayed alive with its data and solver
