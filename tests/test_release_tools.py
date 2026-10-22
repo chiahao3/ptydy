@@ -38,3 +38,16 @@ def test_main_fails_on_a_mismatch_and_on_a_published_version(cr, capsys):
     assert cr.main(["--tag", f"v{version}", "--pypi"], published=lambda v: True) == 1
     assert "already on PyPI" in capsys.readouterr().out
     assert cr.main([], published=lambda v: True) == 0  # no tag, no PyPI check: nothing to do
+
+
+def test_readme_status_names_the_version(cr, tmp_path):
+    """The README's status line said 0.3.0 in the 0.4.0 release."""
+    version = cr.package_version(ROOT / "src" / "ptydy" / "__init__.py")
+    assert cr.readme_problem(version, ROOT / "README.md") is None
+    readme = tmp_path / "README.md"
+    readme.write_text("> **Status: early development (0.3.0).** The data viewer ...\n")
+    assert cr.readme_problem("0.3.0", readme) is None
+    msg = cr.readme_problem("0.4.0", readme)
+    assert "0.3.0" in msg and "0.4.0" in msg
+    readme.write_text("# ptydy\n")  # no status line: nothing to check
+    assert cr.readme_problem("0.4.0", readme) is None
