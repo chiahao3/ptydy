@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- Data viewer: a **segfault when switching datasets** (annulus detectors, result pane
+  open; 2 runs in 3 of `tools/bench_viewer_tabs.py --part multi`): removed selector and
+  crop-box ROIs were freed by the garbage collector mid-way through building new ones;
+  they are now deleted when removed (`ptydy.gui.widgets.destroy_item`)
 - fast-acbf: a run on an uncalibrated dataset no longer writes its placeholders (1 Å scan
   step, 1 Å⁻¹ detector pixel) into the dataset's calibration, which then showed Å scale
   bars on pixel data; such a reconstruction is shown in pixels
