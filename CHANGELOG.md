@@ -6,7 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-10-22
 ### Added
+- Tests: fast-acbf ↔ PtyRAD aberration parity (`tests/fast_acbf_task/test_ptyrad_parity.py`):
+  with fast-acbf's flips set to PtyRAD's `meas_flipT`, its detector-frame coefficients are
+  PtyRAD's `probe_aberrations` as they are; checked on the χ (8 flips), on data simulated
+  with PtyRAD's forward model (signs and azimuths of C12, C21, C23), and on a real
+  dataset against a PtyRAD 2 aberration probe (`data`, `gpu`). Notes in
+  `notes/acbf_ptyrad_parity.md`, including why tcBF misreads odd-order magnitudes
 - Data viewer: **several datasets open at once**, one tab each (what tells them apart,
   path / shape / size / RAM or memory map in the tooltip; close, move, "+" to open
   more). Each dataset keeps its detector and scan point, images, zoom, display, result

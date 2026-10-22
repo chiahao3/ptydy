@@ -95,7 +95,8 @@ own that can grow, without over-engineering; 4D by default.
    so no wavelength conversion is involved, kV, convergence angle (the calibration's,
    else fast-acbf's calibrated BF disk). Left out: `meas_Npix` of a non-square detector,
    anything uncalibrated. **Not translated** (open question 1): the orientation into
-   `meas_flipT` / `pos_scan_affine` and the aberrations into `probe_aberrations`.
+   `meas_flipT` / `pos_scan_affine` and the aberrations into `probe_aberrations` (the
+   frame has been verified since: see open question 1).
 7. **Plugins provide their metadata; the viewer stays task-agnostic** (`add_export_metadata`),
    as with the other host API. fast-acbf's orientation is saved twice on purpose: as its
    flags (what fast-acbf showed) and in the calibration (`QR_rotation` / `QR_flip`, which
@@ -185,12 +186,14 @@ export-meas` / `ptyrad run` in the `ptydy` (1.0.0) and `ptyrad` (2.0-dev) envs).
 
 ## Open questions
 
-1. **Orientation and aberrations → PtyRAD params** (PLAN item 3). fast-acbf's χ is
-   evaluated on detector k after its flips / transpose, and in the scan frame the
-   coefficients are rotated too, so whether its C12/C21/... angles equal PtyRAD's
-   `probe_aberrations` depends on how the flags map to `meas_flipT` and the residual
-   rotation to `pos_scan_affine` (or not). Saved as fast-acbf's values; not translated.
-   C10 (rotation-invariant) is directly usable as `probe_aberrations: {C10: ...}`.
+1. **Orientation and aberrations → PtyRAD params** (PLAN item 3). **The frame is verified**
+   ([acbf_ptyrad_parity.md](acbf_ptyrad_parity.md), 2026-10-22): with `meas_flipT` =
+   fast-acbf's flags [flipud, fliplr, transpose], its detector-frame coefficients (what
+   `/ptydy/fast_acbf/aberrations` holds) are PtyRAD's `probe_aberrations` as they are,
+   checked in code, on PtyRAD-simulated data and on FeReO4 against a PtyRAD 2 aberration
+   probe. Still to do: write `meas_flipT` and `probe_aberrations` into `/ptydy/ptyrad`
+   (after checking the sign of `rotation_deg` against `pos_scan_affine`), and note that
+   tcBF misreads odd-order magnitudes (refine them with acBF).
 2. **emdfile export** for py4DSTEM users (decision 1): a second writer if needed.
 3. **Data type option** (e.g. float32 → uint16 electron counts with a counts-per-electron
    factor) would make gzip worthwhile (~4× smaller); not asked for, not built.

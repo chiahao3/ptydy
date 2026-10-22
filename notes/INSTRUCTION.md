@@ -122,9 +122,11 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
   files as they are, without loading them). The file's `/ptydy/ptyrad` group lists the
   params the dataset determines (`meas_Npix`, `pos_N_scan_slow` / `_fast`,
   `pos_scan_step_size`, `meas_calibration`, `probe_kv`, `probe_conv_angle`); PtyRAD 1.x
-  and 2 build the same measurements from the file as from the original `.raw`. The
-  orientation and aberrations are not translated into PtyRAD params yet (`meas_flipT`,
-  the scan rotation and the frame of the coefficients are still to be checked).
+  and 2 build the same measurements from the file as from the original `.raw`.
+  fast-acbf's saved aberrations (`/ptydy/fast_acbf/aberrations`) go into PtyRAD's
+  `probe_aberrations` as they are when `meas_flipT` is set to fast-acbf's flips
+  (`orientation`: [flipud, fliplr, transpose]); they are not written as PtyRAD params
+  yet, and the scan rotation is not translated.
 
 ## Browsing
 
@@ -202,6 +204,12 @@ In the **data viewer's ribbon** (FAST-ACBF group):
   ago goes first, and is rebuilt when needed; `PTYDY_ACBF_SOLVER_CACHE_GB` sets the
   amount, 0 keeps none). One run at a time: while one runs the controls stay off, on
   any tab; its result goes to its own dataset.
+- **Using the aberrations in PtyRAD.** fast-acbf shows the aberrations in the detector
+  frame: with PtyRAD's `meas_flipT` set to its flips [flipud, fliplr, transpose], they are
+  PtyRAD's `probe_aberrations` as they are (checked against PtyRAD 1.x and 2). tcBF
+  measures C10, C12 and the azimuths of C21 / C23 well but misreads odd-order magnitudes
+  (about half of them in tests); refine those in acBF mode. The refinement can end in a
+  different optimum depending on the starting C10: try a few and keep the sharpest.
 
 **Advanced ›** (or the fast-acbf icon on the rail) opens the **fast-acbf app**. It has
 no tabs of its own: it shows the dataset on screen in the data viewer.

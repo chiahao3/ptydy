@@ -1,6 +1,7 @@
 # fast-acbf ↔ PtyRAD aberration parity (2026-10-22)
 
-Branch `test/acbf-ptyrad-parity` (from c074da2). The question: can the aberrations fast-acbf
+On `dev` since v0.4.0 (developed on the local branch `test/acbf-ptyrad-parity`, from
+c074da2). The question: can the aberrations fast-acbf
 reports go into PtyRAD unchanged? The hypothesis: fast-acbf reports them in the detector
 frame (flips and transpose act on its k grid only; the rotation on the scan), and PtyRAD
 takes `probe_aberrations` in the detector frame after `meas_flipT` (it flips the data and
