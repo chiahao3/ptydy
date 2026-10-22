@@ -283,6 +283,34 @@ def test_probe_propagation_slider_and_markers(ins, run, qtbot):
     assert any(r.isVisible() for r in pv.sample_regions)
 
 
+def test_probe_focus_search_runs_in_the_background(ins, run, qtbot, monkeypatch):
+    """The automatic z range searches the focus over ~160 planes (0.26 s for a 6-mode
+    128² probe, seconds for larger ones): in the propagation job, not the GUI thread."""
+    import threading
+
+    from ptydy.recon import probe as pr
+
+    threads, real = [], pr.default_z_range
+    monkeypatch.setattr(pr, "default_z_range",
+                        lambda *a, **k: threads.append(threading.current_thread()) or real(*a, **k))
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("probe")
+    pv = ins.views["probe"]
+    pv.set_depth("propagate")
+    settle(qtbot, ins)
+    assert threads and threading.main_thread() not in threads
+    m = ins.model
+    lo, hi = real(m.probe, m.dx, m.lambd, (m.slice_thickness or 0) * max(m.n_slices, 1),
+                  m.conv_angle)
+    assert (pv.prop.z0.value(), pv.prop.z1.value()) == pytest.approx((lo, hi), abs=0.06)
+    assert pv.prop_z[0] == pytest.approx(lo) and pv.prop_z[-1] == pytest.approx(hi)
+    n = len(threads)
+    pv.set_depth("propagate")  # the same model and mode: no new search
+    settle(qtbot, ins)
+    assert len(threads) == n
+
+
 def test_probe_display_follows_the_quantity(ins, run, qtbot):
     from ptydy.core.imaging import Scaling
     from ptydy.gui.widgets.image_pane import CYCLIC, GRAY_2PI

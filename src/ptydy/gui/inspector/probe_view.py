@@ -433,6 +433,9 @@ class ProbeView(View):
         self.ctx = Context()
         self._prop_key = None
         self._prop_busy = False
+        self._prop_pending = False
+        self._auto_key = None
+        """The model and mode whose automatic z range is set."""
         self._auto_mode = False
         self.focus_z: float | None = None
         self.prop_z: np.ndarray | None = None
@@ -639,39 +642,54 @@ class ProbeView(View):
 
     # ------------------------------------------------------------------ propagation
     def _propagate(self, force: bool = False) -> None:
+        """Propagate the probe over the z range in the background. With *Auto*, a new
+        model or mode first needs its range (a focus search over ~160 planes), found in
+        the same job."""
         m = self.model
         if m is None or not m.dx or not m.lambd:
-            return
-        modes = m.probe if self.mode is None else m.probe[self.mode:self.mode + 1]
-        thickness = (m.slice_thickness or 0.0) * max(m.n_slices, 1)
-        if self.prop.auto.isChecked():
-            key_auto = (m.path, self.mode, "auto")
-            if key_auto != getattr(self, "_auto_key", None):
-                lo, hi = pr.default_z_range(modes, m.dx, m.lambd, thickness, m.conv_angle)
-                self._auto_key = key_auto
-                self.prop.set_range(lo, hi)
-        z = self.prop.z()
-        key = (m.path, self.mode, float(z[0]), float(z[-1]), len(z))
-        if key == self._prop_key and not force:
             return
         if self._prop_busy:
             self._prop_pending = True
             return
-        self._prop_key = key
+        modes = m.probe if self.mode is None else m.probe[self.mode:self.mode + 1]
+        thickness = (m.slice_thickness or 0.0) * max(m.n_slices, 1)
+        key_auto = (m.path, self.mode, "auto")
+        find_range = self.prop.auto.isChecked() and key_auto != self._auto_key
+        z = self.prop.z()
+        key = (m.path, self.mode, float(z[0]), float(z[-1]), len(z))
+        if key == self._prop_key and not force and not find_range:
+            return
         self._prop_busy = True
         self._prop_pending = False
         self.focus_label.setText("Propagating…")
-        run_async(pr.propagate, modes, m.dx, m.lambd, z,
-                  on_done=lambda amp, z=z, t=thickness: self._propagated(amp, z, t),
-                  on_error=self._prop_failed)
+        n, dx, lambd, alpha = len(z), m.dx, m.lambd, m.conv_angle
+
+        def work() -> tuple:
+            rng = pr.default_z_range(modes, dx, lambd, thickness, alpha) if find_range \
+                else None
+            zz = np.linspace(rng[0], rng[1], n) if rng is not None else z
+            return rng, zz, pr.propagate(modes, dx, lambd, zz)
+
+        def done(out: tuple) -> None:
+            rng, zz, amp = out
+            if rng is not None:
+                self._auto_key = key_auto
+                self.prop.set_range(*rng)
+            self._prop_key = (key_auto[0], key_auto[1], float(zz[0]), float(zz[-1]), len(zz))
+            self._propagated(amp, zz, thickness)
+
+        run_async(work, on_done=done, on_error=self._prop_failed)
 
     def _prop_failed(self, msg: str) -> None:
         self._prop_busy = False
         self.focus_label.setText("Propagation failed: " + msg.strip().splitlines()[-1])
+        if self._prop_pending:  # asked for since: try that
+            self._prop_pending = False
+            self._propagate(force=True)
 
     def _propagated(self, amp: np.ndarray, z: np.ndarray, thickness: float) -> None:
         self._prop_busy = False
-        if getattr(self, "_prop_pending", False):
+        if self._prop_pending:
             self._prop_pending = False
             self._propagate(force=True)
             return
