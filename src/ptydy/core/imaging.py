@@ -51,12 +51,23 @@ def image_fft(image: np.ndarray, complex_output: bool = False) -> np.ndarray:
     Returns ``sqrt(|F|)`` for display, or the complex transform with
     ``complex_output=True``. Complex input images use their magnitude; pixels without
     data (NaN, e.g. outside a stitched image's support) count as the mean.
+
+    The windowed image is zero-padded to a square of its longer side ``N`` first, so the
+    result is ``N × N`` with one k step, ``1 / (N dx)``, on both axes: the k steps of a
+    non-square image differ (``1 / (Ny dx)`` and ``1 / (Nx dx)``), and drawn with square
+    pixels its FFT would be stretched. The window already takes the edges to zero, so the
+    padding adds no edge.
     """
     img = np.asarray(image)
     img = np.abs(img) if np.iscomplexobj(img) else img.astype(np.float64)
     finite = np.isfinite(img)
     mean = img[finite].mean() if finite.any() else 0.0
     windowed = (np.where(finite, img, mean) - mean) * hann2d(img.shape)
+    n = max(windowed.shape)
+    if windowed.shape != (n, n):
+        (ny, nx), padded = windowed.shape, np.zeros((n, n))
+        padded[(n - ny) // 2:(n - ny) // 2 + ny, (n - nx) // 2:(n - nx) // 2 + nx] = windowed
+        windowed = padded
     if complex_output:
         return np.fft.fftshift(np.fft.fft2(np.fft.ifftshift(windowed)))
     return np.sqrt(np.abs(np.fft.fftshift(np.fft.fft2(windowed))))

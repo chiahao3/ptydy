@@ -301,7 +301,7 @@ class ObjectView(View):
         if self.fft:
             img = image_fft(img)
             title = f"FFT of the object {q}"
-            units, dx = "A^-1", 1.0 / (dx * img.shape[1])  # k step along x (the bar)
+            units, dx = "A^-1", 1.0 / (dx * img.shape[1])  # square: one k step
         self.pane.set_image(img, reset=reset, pixel_size=dx, units=units, title=title)
         self.pane.info.setText(" · ".join(s for s in (f"iter {m.niter}", where, mode,
                                                       "scanned area" if self.fov == "scan"

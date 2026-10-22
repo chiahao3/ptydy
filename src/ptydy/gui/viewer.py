@@ -1301,9 +1301,9 @@ class DataViewer(PipelineApp):
             return
         complex_out = self.result_source.endswith("(complex)")
         pane = self.virtual_pane  # its own calibration (a task's image may differ from R)
-        self.result_pane.set_image(image_fft(vi, complex_output=complex_out), reset=reset,
-                                   title=self.result_source,
-                                   pixel_size=1.0 / (pane.pixel_size * vi.shape[1]),
+        fft = image_fft(vi, complex_output=complex_out)  # square: one k step
+        self.result_pane.set_image(fft, reset=reset, title=self.result_source,
+                                   pixel_size=1.0 / (pane.pixel_size * fft.shape[1]),
                                    units=_inverse(pane.units))
 
     # ================================================================== plugin host API

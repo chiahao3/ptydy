@@ -208,7 +208,7 @@ def test_result_sources_and_plugin_image(loaded, qtbot):
     settle(qtbot, win)
     assert win.result_pane.title.text() == "from plugin"
     win.set_result_source("Virtual image FFT")
-    assert win.result_pane.raw.shape == win.virtual_pane.raw.shape
+    assert win.result_pane.raw.shape == (max(win.virtual_pane.raw.shape),) * 2  # one k step
 
 
 def test_calibration_dialog_from_circle(loaded, qtbot):
@@ -434,7 +434,7 @@ def test_result_pane_toggle_computes_fft(loaded):
     win, _, _ = loaded
     win.result_action.trigger()
     assert win.result_visible and not win.result_pane.isHidden()
-    assert win.result_pane.raw.shape == win.virtual_pane.raw.shape
+    assert win.result_pane.raw.shape == (max(win.virtual_pane.raw.shape),) * 2  # one k step
     win.result_action.trigger()
     assert win.result_pane.isHidden()
 

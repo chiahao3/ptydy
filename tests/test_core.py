@@ -150,9 +150,27 @@ def test_scaling_and_levels():
 def test_fft_and_ewpc_shapes():
     rng = np.random.default_rng(1)
     img = rng.normal(size=(20, 24))
-    assert imaging.image_fft(img).shape == (20, 24)
+    assert imaging.image_fft(img).shape == (24, 24)  # square: one k step on both axes
     assert np.iscomplexobj(imaging.image_fft(img, complex_output=True))
     assert imaging.ewpc(np.abs(img)).shape == (20, 24)
+
+
+@pytest.mark.parametrize("shape", [(64, 128), (128, 64), (96, 96)])
+def test_fft_of_a_non_square_image_has_one_k_step(shape):
+    """k steps are 1/(Ny dx) and 1/(Nx dx): drawn with square pixels, the FFT of a
+    64 × 128 scan put one spatial frequency at half the radius along y. The same
+    frequency (1/8 per pixel) along x and y now lands at the same radius."""
+    ny, nx = shape
+    y, x = np.mgrid[:ny, :nx]
+    img = np.cos(2 * np.pi * x / 8) + np.cos(2 * np.pi * y / 8)
+    f = imaging.image_fft(img)
+    n = max(shape)
+    assert f.shape == (n, n)
+    c = n // 2
+    row = f[c].copy()
+    col = f[:, c].copy()
+    row[c - 2:c + 3] = col[c - 2:c + 3] = 0  # the (removed) mean and its window leakage
+    assert abs(int(np.argmax(row)) - c) == abs(int(np.argmax(col)) - c) == n // 8
 
 
 def test_complex_to_rgb_hue_follows_phase():
