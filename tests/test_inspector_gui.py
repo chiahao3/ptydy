@@ -565,7 +565,9 @@ def test_real_runs(ins, qtbot, pattern):
         pytest.skip(f"no run at ~/scratch/{pattern}")
     ins.open_path(hits[0])
     settle(qtbot, ins, timeout=60)
-    assert ins.model is not None and len(ins.iterations) >= 10
+    # every saved model is listed (a pruned run may keep only its last one)
+    saved = list(hits[0].glob("model_iter*.h*5"))
+    assert ins.model is not None and len(ins.iterations) == len(saved) >= 1
     for tab in ("object", "probe", "positions", "figures", "metadata", "log"):
         ins.show_tab(tab)
         settle(qtbot, ins, timeout=60)

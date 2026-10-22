@@ -125,7 +125,10 @@ def test_real_v2_folder_with_figures():
     t0 = time.perf_counter()
     rf = fo.ReconFolder(paths[0])
     assert time.perf_counter() - t0 < 2.0
-    assert len(rf.iterations) == 20 and rf.iterations[-1] == 200
+    # the run saved every 10 of 200 iterations; old saves may have been pruned since
+    saved = sorted(int(m.stem[-4:]) for m in paths[0].glob("model_iter*.hdf5"))
+    assert rf.iterations == saved and rf.iterations[-1] == 200
+    assert len(rf.figures["summary_loss"]) == 20  # figures of every save are kept
     assert "summary_probe_propagation" in rf.figures
     assert rf.planned_iterations() == 200
     st = rf.status()
