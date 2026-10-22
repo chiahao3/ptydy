@@ -1,6 +1,11 @@
-"""The object tab: phase / amplitude / complex, one mode or their weighted sum, the depth
-sum or one slice, an orthogonal view of the slices, the scanned area or the whole canvas,
-and the image's FFT.
+"""The object tab: phase / amplitude / complex, one mode or their weighted sum, a depth
+projection or one slice, an orthogonal view of the slices, the scanned area or the whole
+canvas, and the image's FFT.
+
+The projections offered follow the quantity (:data:`~ptydy.recon.views.PROJECTIONS`):
+the phase's depth sum, the amplitude's depth mean or product (PtyRAD's obja_zmean /
+obja_zprod; the choice is kept while another quantity is shown) and the complex
+transmissions' product.
 
 The controls sit in the pane's footer (as in the data viewer). *Slice* and *Ortho* add a
 slice slider (as the fast-acbf dashboard) with the slice's depth. The ortho view shows
@@ -25,7 +30,7 @@ from .common import PHASE_COLORMAPS, UNITS, Context, DisplayMemory, View, hbox
 
 def _display_defaults(key) -> dict:
     """Every object image starts linear, gray, Auto at 0.5 – 99.5 % (a phase or a
-    difference is signed: Log / Sqrt would clamp it)."""
+    difference is signed: Log / Sqrt would clip it)."""
     return {"scaling": Scaling.LINEAR, "cmap": "gray", "autoscale": True,
             "percentiles": (0.5, 99.5)}
 
@@ -39,7 +44,10 @@ class ObjectView(View):
         self.mode: int | None = None
         """``None``: occupancy-weighted sum of the modes."""
         self.depth = "sum"
-        """``"sum"``, ``"slice"`` or ``"ortho"``."""
+        """A projection of the quantity (``"sum"``, ``"mean"``, ``"prod"``), ``"slice"``
+        or ``"ortho"``."""
+        self.amplitude_projection = views.default_projection("amplitude")
+        """The amplitude's projection, kept while another quantity is shown."""
         self.slice = 0
         self.fov = "scan"
         self.fft = False
@@ -74,9 +82,11 @@ class ObjectView(View):
             QtWidgets.QHBoxLayout(m).setContentsMargins(0, 0, 0, 0)
             p.add_control(m, "Mode")
             self.mode_buttons.append(m)
-            d = Segmented([("Depth sum", "sum"), ("Slice", "slice"), ("Ortho", "ortho")],
-                          tips={"sum": "Phase summed, amplitude multiplied over the slices "
-                                       "(what the beam sees)",
+            d = Segmented([("Depth sum", "sum"), ("Depth mean", "mean"),
+                           ("Depth product", "prod"), ("Slice", "slice"), ("Ortho", "ortho")],
+                          tips={"sum": "Phase summed over the slices",
+                                "mean": "Amplitude averaged over the slices",
+                                "prod": "Multiplied over the slices (what the beam sees)",
                                 "ortho": "xy slice with xz / yz sections"})
             d.picked.connect(self.set_depth)
             p.add_control(d, "Depth")
@@ -110,13 +120,32 @@ class ObjectView(View):
     # ------------------------------------------------------------------ controls
     def set_quantity(self, q: str) -> None:
         self.quantity = q
+        if self.projected:
+            self.depth = self._projection(self.depth)
         self._render()
 
     def set_mode(self, m) -> None:
         self.mode = m
         self._render()
 
+    @property
+    def projected(self) -> bool:
+        return self.depth in ("sum", "mean", "prod")
+
+    def _projection(self, wanted: str) -> str:
+        """``wanted`` if the quantity offers it, else the quantity's own projection."""
+        offered = views.PROJECTIONS[self.quantity]
+        if wanted in offered:
+            return wanted
+        if self.quantity == "amplitude":
+            return self.amplitude_projection
+        return offered[0]
+
     def set_depth(self, d: str) -> None:
+        if d in ("sum", "mean", "prod"):
+            d = self._projection(d)
+            if self.quantity == "amplitude":
+                self.amplitude_projection = d
         self.depth = d
         if d == "ortho":
             self.fft = False
@@ -126,7 +155,7 @@ class ObjectView(View):
         if z == self.slice:
             return
         self.slice = int(z)
-        if self.depth == "sum":
+        if self.projected:
             self.depth = "slice"
         if self.depth == "ortho" and self.ortho.stack is not None:
             self.ortho.set_z(self.slice)  # same stack: no new sections to compute
@@ -156,6 +185,9 @@ class ObjectView(View):
         for i, p in enumerate(self.panes):
             self.quantity_buttons[i].set_current(self.quantity)
             self.depth_buttons[i].set_current(self.depth)
+            for how in ("sum", "mean", "prod"):
+                self.depth_buttons[i].set_item_visible(
+                    how, how in views.PROJECTIONS[self.quantity])
             self.depth_buttons[i].set_item_enabled("ortho", nz > 1)
             self.depth_buttons[i].set_item_enabled("slice", nz > 1)
             sl = self.slice_sliders[i]
@@ -163,7 +195,7 @@ class ObjectView(View):
             z = min(self.slice, max(nz - 1, 0))
             sl.set_value(z)
             sl.label.setText(self._slice_note(z, nz))
-            p.set_control_visible(sl, nz > 1 and self.depth != "sum")
+            p.set_control_visible(sl, nz > 1 and not self.projected)
             self.fov_buttons[i].set_current(self.fov)
             self.fft_buttons[i].set_current(self.fft)
             self.change_buttons[i].set_current(self.change)
@@ -200,8 +232,8 @@ class ObjectView(View):
         self.model, self.ctx = model, ctx
         if self.mode is not None and self.mode >= model.n_omodes:
             self.mode = None
-        if model.n_slices <= 1 and self.depth != "sum":
-            self.depth = "sum"
+        if model.n_slices <= 1 and not self.projected:
+            self.depth = self._projection("sum")
         if modes_changed:
             self._rebuild_modes()
         self._render()
@@ -216,8 +248,10 @@ class ObjectView(View):
         self._last_key = key
         dx = m.dx or 1.0
         units = UNITS if m.dx else "pixels"
+        # the product of the slices has its own range (the mean and a slice share one)
         self.displays[self.depth == "ortho"].use(
-            (self.quantity, self.fft and self.depth != "ortho", self.change))
+            (self.quantity, self.fft and self.depth != "ortho", self.change,
+             self.depth == "prod"))
         q = {"phase": "phase", "amplitude": "amplitude", "complex": "complex"}[self.quantity]
         stack = views.object_stack(m, q, self.mode, self.fov)
         what = {"phase": "phase (rad)", "amplitude": "amplitude",
@@ -235,8 +269,8 @@ class ObjectView(View):
                 change_note = "the object size changed: no difference"
             else:
                 before = views.object_stack(prev, q, self.mode, self.fov)
-                if self.depth == "sum":
-                    stack = stack - before  # projected below (sum: exact; product: see _image)
+                if self.projected:
+                    stack = stack - before  # projected below (sum, mean: exact; product: both)
                     self._before = before
                 else:
                     stack = stack - before
@@ -251,15 +285,16 @@ class ObjectView(View):
             self.ortho.set_z(min(self.slice, len(stack) - 1))
             self.ortho.title.setText(f"Object {what} · {mode}".rstrip(" ·"))
             return
-        if self.depth == "sum":
-            if self.change and change_note.startswith("change") and q != "phase":
+        if self.projected:
+            how = self.depth
+            if self.change and change_note.startswith("change") and how == "prod":
                 # a product does not split over a difference: project both, then subtract
                 before = self._before
-                img = views.project(stack + before, q) - views.project(before, q)
+                img = views.project(stack + before, how) - views.project(before, how)
             else:
-                img = views.project(stack, q)
-            where = f"sum of {len(stack)} slices" if q == "phase" else (
-                f"product of {len(stack)} slices" if len(stack) > 1 else "")
+                img = views.project(stack, how)
+            word = {"sum": "sum", "mean": "mean", "prod": "product"}[how]
+            where = f"{word} of {len(stack)} slices" if len(stack) > 1 else ""
         else:
             z = min(self.slice, len(stack) - 1)
             img = stack[z]

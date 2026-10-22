@@ -51,19 +51,36 @@ def object_stack(m: ReconModel, quantity: str = "phase", mode: int | None = None
     return np.asarray(stack, dtype=np.float32)
 
 
-def project(stack: np.ndarray, quantity: str) -> np.ndarray:
-    """Depth projection: summed phase, multiplied amplitude (and complex transmission)."""
-    if quantity == "phase":
-        return stack.sum(0)
-    return stack.prod(0)
+PROJECTIONS = {"phase": ("sum",), "amplitude": ("mean", "prod"), "complex": ("prod",)}
+"""Depth projections that make sense per quantity (the first is the default, except the
+amplitude's, whose default is the product: what the beam sees). Phase adds over the
+slices and transmissions multiply; PtyRAD saves the amplitude both ways (obja_zmean,
+obja_zprod)."""
+
+
+def default_projection(quantity: str) -> str:
+    return "prod" if quantity == "amplitude" else PROJECTIONS[quantity][0]
+
+
+def project(stack: np.ndarray, how: str) -> np.ndarray:
+    """Depth projection of a slice stack: ``"sum"``, ``"mean"`` or ``"prod"``."""
+    match how:
+        case "sum":
+            return stack.sum(0)
+        case "mean":
+            return stack.mean(0)
+        case "prod":
+            return stack.prod(0)
+    raise ValueError(f"Unknown depth projection {how!r}")
 
 
 def object_image(m: ReconModel, quantity: str = "phase", mode: int | None = None,
                  depth: str | int = "sum", fov: str = "scan") -> np.ndarray:
-    """One 2D object image: the projection (``depth="sum"``) or slice ``depth``."""
+    """One 2D object image: a projection (``depth`` = ``"sum"``, ``"mean"`` or
+    ``"prod"``) or slice ``depth``."""
     stack = object_stack(m, quantity, mode, fov)
-    if depth == "sum":
-        return project(stack, quantity)
+    if depth in ("sum", "mean", "prod"):
+        return project(stack, depth)
     return stack[int(np.clip(int(depth), 0, len(stack) - 1))]
 
 

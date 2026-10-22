@@ -127,6 +127,7 @@ def test_object_tab_controls(ins, run, qtbot):
     ov.set_fov("full")
     assert ov.pane.raw.shape == m.obj_phase.shape[2:]
     ov.set_quantity("amplitude")
+    assert ov.depth == "prod"  # what the beam sees
     np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].prod(0), rtol=1e-5)
     ov.set_slice(2)
     assert ov.depth == "slice"
@@ -140,6 +141,43 @@ def test_object_tab_controls(ins, run, qtbot):
     ov.set_quantity("phase")
     ov.set_fft(True)
     assert ov.pane.raw.shape == m.obj_phase.shape[2:] and ov.pane.units == "A^-1"
+
+
+def test_object_depth_chips_follow_the_quantity(ins, run, qtbot):
+    """Phase: depth sum; amplitude: depth mean or product (PtyRAD's obja_zmean /
+    obja_zprod); complex: the product of the transmissions."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    m = ins.model
+    chips = ov.depth_buttons[0]
+    shown = lambda: [d for d, b in chips.buttons.items() if not b.isHidden()]  # noqa: E731
+    assert ov.depth == "sum" and shown() == ["sum", "slice", "ortho"]
+    ov.set_quantity("amplitude")
+    assert shown() == ["mean", "prod", "slice", "ortho"]
+    ov.set_fov("full")
+    ov.set_depth("mean")
+    np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].mean(0), rtol=1e-5)
+    assert "mean of" in ov.pane.info.text()
+    ov.set_quantity("phase")  # back to the phase's sum
+    assert ov.depth == "sum"
+    ov.set_quantity("amplitude")  # the amplitude's projection is remembered
+    assert ov.depth == "mean"
+    ov.set_quantity("complex")
+    assert ov.depth == "prod" and shown() == ["prod", "slice", "ortho"]
+    ov.set_depth("sum")  # any projection asked for: the quantity's own
+    assert ov.depth == "prod"
+    ov.set_quantity("amplitude")
+    ov.set_change(True)
+    settle(qtbot, ins)
+    from ptydy.recon.model import open_model
+
+    prev = open_model(ins.path_of(15))
+    for how in ("mean", "prod"):
+        ov.set_depth(how)
+        expect = (getattr(ins.model.obj_amp[0], how)(0) - getattr(prev.obj_amp[0], how)(0))
+        np.testing.assert_allclose(ov.pane.raw, expect, rtol=1e-4, atol=1e-6)
 
 
 def test_object_change_since_the_previous_save(ins, run, qtbot):
@@ -283,6 +321,27 @@ def test_object_display_follows_the_quantity(ins, run, qtbot):
     assert ov.pane.scaling is Scaling.LINEAR
     ov.set_quantity("amplitude")
     assert ov.pane.scaling is Scaling.LOG
+
+
+def test_only_the_probe_phase_is_linear_only(ins, run, qtbot):
+    """Log / Sqrt clip negative values everywhere, except on a probe phase (an angle)."""
+    from ptydy.core.imaging import Scaling
+
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("probe")
+    pv = ins.views["probe"]
+    pv.set_quantity("phase")
+    pv.pane.set_colormap("gray")  # not wrapped: still linear only
+    assert pv.pane.effective_scaling() is Scaling.LINEAR
+    assert not pv.pane.scale_buttons.buttons[Scaling.SQRT].isEnabled()
+    pv.set_quantity("amplitude")
+    assert pv.pane.scale_buttons.buttons[Scaling.SQRT].isEnabled()
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_quantity("phase")
+    ov.pane.set_scaling(Scaling.SQRT)  # a signed object phase can be square-rooted
+    assert ov.pane.effective_scaling() is Scaling.SQRT
 
 
 def test_aberration_maps_saved_probe_chi_and_residual(ins, run, qtbot):

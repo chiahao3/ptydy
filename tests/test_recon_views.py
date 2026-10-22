@@ -44,13 +44,17 @@ def test_weighted_mode_sum():
     np.testing.assert_allclose(s, 1.5)
 
 
-def test_projection_sums_phase_multiplies_amplitude(model):
+def test_projection_sums_phase_multiplies_or_averages_amplitude(model):
     ph = views.object_image(model, "phase", mode=0, depth="sum", fov="full")
     np.testing.assert_allclose(ph, model.obj_phase[0].sum(0), rtol=1e-5)
-    amp = views.object_image(model, "amplitude", mode=0, depth="sum", fov="full")
+    amp = views.object_image(model, "amplitude", mode=0, depth="prod", fov="full")
     np.testing.assert_allclose(amp, model.obj_amp[0].prod(0), rtol=1e-5)
+    mean = views.object_image(model, "amplitude", mode=0, depth="mean", fov="full")
+    np.testing.assert_allclose(mean, model.obj_amp[0].mean(0), rtol=1e-5)
     one = views.object_image(model, "phase", mode=0, depth=1, fov="full")
     np.testing.assert_array_equal(one, model.obj_phase[0, 1])
+    assert views.PROJECTIONS == {"phase": ("sum",), "amplitude": ("mean", "prod"),
+                                 "complex": ("prod",)}
 
 
 def test_position_stats_v2_and_v1(tmp_path):
