@@ -181,6 +181,31 @@ def test_calibration_apply_updates_scale_bars(win, qtbot):
     assert "200 kV" in win.dataset_info.fields["Voltage"].text()
 
 
+def test_calibration_dialog_keeps_what_it_does_not_change(qtbot):
+    """OK without edits changes nothing: units the dialog does not list (RosettaSciIO's
+    "um") stay, and values keep their precision (the spin boxes show 5 decimals)."""
+    from ptydy.core.datacube import Calibration, DataCube
+    from ptydy.gui.dialogs.calibration import CalibrationDialog
+
+    cal = Calibration(R_pixel_size=1.234567e-4, R_pixel_units="um",
+                      Q_pixel_size=0.0123456789, Q_pixel_units="A^-1",
+                      QR_rotation=0.123456789, voltage=300e3)
+    dc = DataCube(np.zeros((4, 5, 6, 6), np.float32), calibration=cal)
+    before = cal.to_dict()
+    dialog = CalibrationDialog(dc)
+    qtbot.addWidget(dialog)
+    assert dialog.r_units.currentData() == "um"
+    dialog.apply()
+    assert cal.to_dict() == before
+    dialog = CalibrationDialog(dc)
+    qtbot.addWidget(dialog)
+    dialog.q_size.setValue(0.02)  # one edit: only that field changes
+    dialog.apply()
+    assert cal.get_Q_pixel_size() == pytest.approx(0.02)
+    assert {k: v for k, v in cal.to_dict().items() if k != "Q_pixel_size"} == \
+        {k: v for k, v in before.items() if k != "Q_pixel_size"}
+
+
 def test_open_file_async_and_needs_selection(win, qtbot, tmp_path, monkeypatch):
     import h5py
 

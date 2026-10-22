@@ -14,6 +14,7 @@ from PySide6 import QtWidgets
 
 from ...core.datacube import DataCube
 from ...core.detectors import DetectorInfo, DetectorShape
+from ..widgets.scalebar import format_units
 
 R_UNITS = (("Å", "A"), ("nm", "nm"), ("pixels", "pixels"))
 Q_UNITS = (("Å⁻¹", "A^-1"), ("nm⁻¹", "nm^-1"), ("mrad", "mrad"), ("pixels", "pixels"))
@@ -28,9 +29,13 @@ def _spin(value: float, decimals: int = 5, hi: float = 1e9) -> QtWidgets.QDouble
 
 
 def _combo(items, current: str) -> QtWidgets.QComboBox:
+    """The units offered, plus ``current`` if it is another (a file's own, e.g. µm), so
+    that OK keeps it."""
     c = QtWidgets.QComboBox()
     for label, value in items:
         c.addItem(label, value)
+    if current and c.findData(current) < 0:
+        c.addItem(format_units(current), current)
     i = c.findData(current)
     c.setCurrentIndex(i if i >= 0 else len(items) - 1)
     return c
@@ -105,6 +110,9 @@ class CalibrationDialog(QtWidgets.QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
+        self._shown = self.values()
+        """What the fields showed at first: :meth:`apply` writes only what changed (the
+        boxes round, e.g. to 5 decimals)."""
 
     @staticmethod
     def _set_quiet(box: QtWidgets.QDoubleSpinBox, value: float) -> None:
@@ -126,16 +134,11 @@ class CalibrationDialog(QtWidgets.QDialog):
                 "QR_flip": self.flip.isChecked()}
 
     def apply(self) -> None:
+        """Write the fields the user changed ("not set" clears the voltage)."""
         cal = self.datacube.calibration
-        v = self.values()
-        cal.set_R_pixel_size(v["R_pixel_size"])
-        cal.set_R_pixel_units(v["R_pixel_units"])
-        cal.set_Q_pixel_size(v["Q_pixel_size"])
-        cal.set_Q_pixel_units(v["Q_pixel_units"])
-        cal.set_QR_rotation(v["QR_rotation"])
-        cal.set_QR_flip(v["QR_flip"])
-        if v["voltage"]:
-            cal["voltage"] = v["voltage"]
+        for key, value in self.values().items():
+            if value != self._shown[key]:
+                cal[key] = value
 
 
 def _row(*widgets) -> QtWidgets.QWidget:
