@@ -103,6 +103,39 @@ def solver_cache_bytes() -> int:
     return int(SOLVER_CACHE_FRACTION * total) if total else 2 * 2**30
 
 
+def _restore_saved(state: DatasetState) -> None:
+    """Start a dataset read from a ptydy export from the aberrations (and orientation)
+    saved with it (:meth:`FastAcbfPlugin.export_metadata`). The orientation is also in
+    the saved calibration, which runs read while ``use_calibration`` is on."""
+    metadata = getattr(state.datacube, "metadata", None) or {}
+    saved = (metadata.get("export") or {}).get("fast_acbf")
+    if not isinstance(saved, dict):
+        return
+    cfg = state.config
+    try:
+        cfg.aberrations = {str(k): float(v) for k, v in
+                           (saved.get("aberrations") or {}).items()}
+        if saved.get("max_order"):
+            cfg.max_order = int(saved["max_order"])
+        orientation = saved.get("orientation") or {}
+        for key in ("flipud", "fliplr", "transpose"):
+            if key in orientation:
+                setattr(cfg, key, bool(orientation[key]))
+        if "rotation_deg" in orientation:
+            cfg.rotation_deg = float(orientation["rotation_deg"])
+    except (TypeError, ValueError):
+        state.config = FastAcbfConfig()  # a damaged group: start afresh
+
+
+def _fast_acbf_version() -> str | None:
+    try:
+        from importlib.metadata import version
+
+        return version("fast-acbf")
+    except Exception:
+        return None
+
+
 def _drop_solver(job_state: FastAcbfJobState) -> bool:
     """Forget ``job_state``'s solver in place (a runner may still hold that job state);
     True if there was one."""
@@ -181,6 +214,10 @@ class FastAcbfPlugin(QWidget):
         self._connect_ribbon(self.ribbon)
         host.add_ribbon_group("fast_acbf", self.ribbon)
 
+        if hasattr(host, "add_export_metadata"):
+            host.add_export_metadata("fast_acbf", "fast-acbf aberrations and orientation",
+                                     self.export_metadata)
+
         self.app: FastAcbfApp | None = None
         if hasattr(host, "add_app"):
             from .app import FastAcbfApp
@@ -218,7 +255,31 @@ class FastAcbfPlugin(QWidget):
         st = self._states.get(id(dc))
         if st is None or st.datacube is not dc:
             st = self._states[id(dc)] = DatasetState(dc)
+            _restore_saved(st)
         return st
+
+    def export_metadata(self, datacube) -> dict | None:
+        """What to save with ``datacube`` when the viewer exports it
+        (``host.add_export_metadata``): the aberrations (Krivanek, Å, PtyRAD's names
+        and signs: C10 = -defocus) and the orientation of its latest settings, or
+        ``None`` before anything was run or set on it. A dataset read back from the
+        file starts from them (:func:`_restore_saved`)."""
+        st = self._states.get(id(datacube))
+        if st is None or st.datacube is not datacube:
+            return None
+        cfg = st.config
+        if not st.history and not any(cfg.aberrations.values()):
+            return None
+        out = {"aberrations": {k: float(v) for k, v in cfg.aberrations.items()},
+               "aberration_units": "A", "max_order": int(cfg.max_order),
+               "orientation": cfg.coord_transform(), "mode": cfg.mode,
+               "upscale": float(cfg.upscale), "max_alpha_mrad": cfg.max_alpha_mrad,
+               "max_alpha_px": cfg.max_alpha_px, "fast_acbf_version": _fast_acbf_version()}
+        if cfg.max_alpha_mrad and not is_calibration_unset(datacube) \
+                and not is_voltage_unset(datacube):
+            # the bright-field disk radius in real mrad: the probe's convergence angle
+            out["convergence_semiangle_mrad"] = float(cfg.max_alpha_mrad)
+        return out
 
     def _state_attr(name: str, doc: str):  # noqa: N805 (a property factory)
         def get(self):
