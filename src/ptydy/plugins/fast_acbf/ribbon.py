@@ -113,10 +113,12 @@ class AcbfRibbonGroup(RibbonGroup):
                              self.refine_defocus_action, self.reset_aberrations_action,
                              self.calibration_action)
 
-    def set_enabled(self, enabled: bool) -> None:
-        """Disable the controls while a job runs."""
+    def set_enabled(self, enabled: bool, dataset: bool = True) -> None:
+        """Disable the controls while a job runs, and those that work on the dataset
+        while none is open (the options and the app stay available)."""
         for w in (*self._run_widgets, *self._run_actions):
-            w.setEnabled(enabled)
+            w.setEnabled(enabled and (dataset or w in (self.options_button,
+                                                       self.advanced_button)))
 
     def set_c10(self, value: float | None) -> None:
         """Show ``value`` without asking for another reconstruction."""

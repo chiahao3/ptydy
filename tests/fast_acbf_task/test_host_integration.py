@@ -252,3 +252,23 @@ def test_results_are_kept_without_the_solver(shell):
     assert "solver" not in plugin._last_result
     assert dash.result is not None and "solver" not in dash.result
     assert plugin.ribbon.c10_spin.value() == -12.0
+
+
+def test_dataset_controls_wait_for_a_dataset(shell, qtbot):
+    """Without a dataset, tcBF / acBF / C10 and their menus only answered with a warning
+    box; they are disabled until one is open. The options and the app stay available."""
+    from ptydy.gui.workers import wait_all
+    from ptydy.testing import disk_datacube
+
+    group = _plugin(shell).ribbon
+    needs = (group.tcbf_button, group.acbf_button, group.c10_spin,
+             group.orientation_action, group.calibration_action)
+    assert not any(w.isEnabled() for w in needs)
+    assert group.options_button.isEnabled() and group.advanced_button.isEnabled()
+    assert not shell.viewer.info_button.isEnabled()
+    shell.viewer.set_datacube(disk_datacube()[0])
+    assert all(w.isEnabled() for w in needs) and shell.viewer.info_button.isEnabled()
+    shell.viewer.close_datacube()
+    wait_all(10000)
+    qtbot.wait(10)
+    assert not any(w.isEnabled() for w in needs) and not shell.viewer.info_button.isEnabled()

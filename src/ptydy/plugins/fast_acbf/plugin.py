@@ -213,6 +213,7 @@ class FastAcbfPlugin(QWidget):
 
         self.ribbon = AcbfRibbonGroup(upscale=self.config.upscale)
         self._connect_ribbon(self.ribbon)
+        self.ribbon.set_enabled(True, getattr(host, "datacube", None) is not None)
         host.add_ribbon_group("fast_acbf", self.ribbon)
 
         if hasattr(host, "add_export_metadata"):
@@ -881,7 +882,7 @@ class FastAcbfPlugin(QWidget):
 
     def _set_actions_enabled(self, enabled: bool) -> None:
         self.live_view_action.setEnabled(enabled)
-        self.ribbon.set_enabled(enabled)
+        self.ribbon.set_enabled(enabled, getattr(self.host, "datacube", None) is not None)
         if self.app is not None:
             self.app.set_enabled(enabled)
 

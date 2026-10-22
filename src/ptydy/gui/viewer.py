@@ -602,6 +602,7 @@ class DataViewer(PipelineApp):
     def _update_dataset_actions(self) -> None:
         for a in self._dataset_actions:
             a.setEnabled(self.datacube is not None)
+        self.info_button.setEnabled(self.datacube is not None)
         if self.export_busy:  # one export at a time
             self.export_action.setEnabled(False)
         self.ribbon.status.setText(summary(self.datacube) if self.datacube else "")

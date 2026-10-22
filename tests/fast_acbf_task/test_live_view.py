@@ -544,7 +544,7 @@ def test_offline_datacube_change_resets_state_without_inactive_menu_solver():
     )
     plugin.ribbon = SimpleNamespace(
         reset_for_new_dataset=lambda config: toolbar_configs.append(config.copy()),
-        set_enabled=lambda _enabled: None,
+        set_enabled=lambda _enabled, _dataset=True: None,
         set_status=lambda _message: None,
     )
     plugin.live_view_dock = SimpleNamespace(
@@ -577,7 +577,7 @@ def test_offline_datacube_change_does_not_build_with_simple_menu_active():
     plugin = FastAcbfPlugin(parent)
     plugin.ribbon = SimpleNamespace(
         reset_for_new_dataset=lambda _config: None,
-        set_enabled=lambda _enabled: None,
+        set_enabled=lambda _enabled, _dataset=True: None,
         set_status=lambda _message: None,
     )
     runs = []
