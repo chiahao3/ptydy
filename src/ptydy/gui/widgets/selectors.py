@@ -17,6 +17,7 @@ from PySide6 import QtCore
 
 from ...core import detectors as det
 from ...core.detectors import DetectorMode, DetectorShape
+from . import destroy_item
 
 
 class Selector(QtCore.QObject):
@@ -157,6 +158,7 @@ class Selector(QtCore.QObject):
     def _remove(self) -> None:
         for item in self._items:
             self.view.removeItem(item)
+            destroy_item(item)  # not left to the garbage collector (a segfault)
         self._items = []
         self._point = self._roi = self._inner = None
 

@@ -199,6 +199,23 @@ def test_a_failed_image_export_is_reported(loaded, tmp_path, monkeypatch):
     assert len(shown) == 2 and all("x." in m for m in shown)
 
 
+def test_replaced_selections_are_destroyed_at_once(loaded):
+    """Removed ROIs (with their handles and the handles' menus) were left to the cyclic
+    garbage collector; freed at some later allocation, Qt's destructor called the Python
+    itemChange of a half-collected wrapper and the app segfaulted (switching datasets with
+    annulus detectors, tools/bench_viewer_tabs.py 2 runs in 3)."""
+    import shiboken6
+
+    win, _, _ = loaded
+    win.set_detector_shape(DetectorShape.ANNULUS)
+    old = list(win.detector._items)
+    handles = [h for item in old for h in item.getHandles()]
+    win.detector.set_geometry(det.annulus(10, 12, 3, 6))
+    assert old and handles
+    assert not any(shiboken6.isValid(i) for i in old + handles)
+    assert all(shiboken6.isValid(i) for i in win.detector._items)
+
+
 def test_keyboard_nudge(loaded, qtbot):
     win, _, _ = loaded
     g0 = win.get_diffraction_detector()["geometry"]

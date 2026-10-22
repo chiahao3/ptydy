@@ -276,3 +276,15 @@ def test_the_original_is_freed_once_closed(win, qtbot, keep):
     gc.collect()
     assert ref() is None
     assert len(win.open_datasets) == 1
+
+
+def test_closing_destroys_the_crop_boxes(win, dialog):
+    """Like the viewer's selectors: removed ROIs are deleted at once, not left to the
+    garbage collector (whose late collection of an ROI can segfault)."""
+    import shiboken6
+
+    items = [i for box in dialog.boxes.values() for i in (box.roi, box.dots)]
+    handles = [h for box in dialog.boxes.values() for h in box.roi.getHandles()]
+    assert items and handles
+    dialog.close()
+    assert not any(shiboken6.isValid(i) for i in items + handles)

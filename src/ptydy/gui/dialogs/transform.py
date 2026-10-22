@@ -29,6 +29,7 @@ from ...core.transform import (
 )
 from ...io.base import is_memmap
 from .. import theme
+from ..widgets import destroy_item
 from ..widgets.image_pane import ImagePane
 
 if TYPE_CHECKING:
@@ -120,6 +121,7 @@ class CropBox(QtCore.QObject):
     def remove(self) -> None:
         for item in (self.roi, self.dots):
             self.pane.vb.removeItem(item)
+            destroy_item(item)  # not left to the garbage collector (a segfault)
 
 
 def _centres(crop: AxisCrop, n: int) -> np.ndarray:
