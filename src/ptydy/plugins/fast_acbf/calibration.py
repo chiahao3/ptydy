@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from ptydy.core.units import length_scale, reciprocal_scale
+
 
 def electron_wavelength_angstrom(kv: float) -> float:
     """Relativistic electron wavelength in Angstrom for accelerating voltage in kV."""
@@ -81,21 +83,18 @@ def _cal_get(calibration, getter_name: str, default: Any = None) -> Any:
 
 
 def normalize_length_to_angstrom(value: float, units: str | None) -> float:
-    units = (units or "").strip().lower()
-    if units in {"nm", "nanometer", "nanometers"}:
-        return float(value) * 10.0
-    return float(value)
+    """``value`` in Å; units that are not a length (pixels, unknown) pass it through."""
+    scale = length_scale(units)
+    return float(value) * (1.0 if scale is None else scale)
 
 
 def q_pixel_to_inv_angstrom(value: float, units: str | None, wavelength_angstrom: float) -> float:
-    units = (units or "").strip().lower().replace(" ", "")
-    if units in {"a^-1", "1/a", "angstrom^-1", "angstroms^-1", "å^-1", "1/å"}:
-        return float(value)
-    if units in {"nm^-1", "1/nm"}:
-        return float(value) / 10.0
-    if units == "mrad":
+    """A detector pixel in Å⁻¹ (``mrad`` through the wavelength); units that are neither
+    pass the value through."""
+    if (units or "").strip().lower() == "mrad":
         return (float(value) / 1000.0) / float(wavelength_angstrom)
-    return float(value)
+    scale = reciprocal_scale(units)
+    return float(value) * (1.0 if scale is None else scale)
 
 
 def infer_voltage_kv(datacube, default: float | None) -> float | None:
@@ -364,25 +363,52 @@ def infer_qr_orientation(datacube) -> dict[str, bool | float] | None:
     return qr_to_coord_transform(math.degrees(float(rotation)), bool(flip))
 
 
+def result_pixel_units(datacube) -> str:
+    """Units of a reconstruction's pixels: ``"Å"`` once the scan step has length units,
+    else ``"pixels"`` (its pixel size is then in scan steps, and no scale bar is drawn)."""
+    calibration = getattr(datacube, "calibration", None)
+    if calibration is None or _is_pixel_units(_cal_get(calibration, "get_R_pixel_units")):
+        return "pixels"
+    return "Å"
+
+
+def _placeholder(calibration, size_getter: str, units_getter: str, value) -> bool:
+    """``value`` is the 1.0 that an uncalibrated axis resolves to, not a calibration."""
+    try:
+        return float(value) == 1.0 and _axis_uncalibrated(calibration, size_getter,
+                                                           units_getter)
+    except (TypeError, ValueError):
+        return True
+
+
 def sync_config_to_datacube_calibration(datacube, config) -> None:
-    """Write fast-acbf calibration fields into py4D's datacube calibration."""
+    """Write fast-acbf calibration fields into py4D's datacube calibration.
+
+    An axis the dataset has not calibrated keeps its pixel units while the config holds
+    only the placeholder it resolved to (1 Å, 1 Å⁻¹): writing that back would turn
+    "uncalibrated" into a made-up calibration (and Å scale bars on pixel data)."""
     calibration = getattr(datacube, "calibration", None)
     if calibration is None:
         return
-    try:
-        calibration.set_R_pixel_size(float(config.scan_step_angstrom))
-        calibration.set_R_pixel_units("A")
-    except Exception:
-        pass
-    try:
-        calibration.set_Q_pixel_size(float(config.dk_inv_angstrom))
-        calibration.set_Q_pixel_units("A^-1")
-    except Exception:
-        pass
-    try:
-        calibration["voltage"] = float(config.voltage_kv) * 1e3
-    except Exception:
-        pass
+    if not _placeholder(calibration, "get_R_pixel_size", "get_R_pixel_units",
+                        config.scan_step_angstrom):
+        try:
+            calibration.set_R_pixel_size(float(config.scan_step_angstrom))
+            calibration.set_R_pixel_units("A")
+        except Exception:
+            pass
+    if not _placeholder(calibration, "get_Q_pixel_size", "get_Q_pixel_units",
+                        config.dk_inv_angstrom):
+        try:
+            calibration.set_Q_pixel_size(float(config.dk_inv_angstrom))
+            calibration.set_Q_pixel_units("A^-1")
+        except Exception:
+            pass
+    if config.voltage_kv is not None:
+        try:
+            calibration["voltage"] = float(config.voltage_kv) * 1e3
+        except Exception:
+            pass
     try:
         qr_rotation_deg, qr_flip = coord_transform_to_qr(
             flipud=config.flipud,

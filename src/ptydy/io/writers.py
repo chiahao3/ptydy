@@ -41,6 +41,7 @@ from typing import Any
 import numpy as np
 
 from ..core.datacube import DataCube
+from ..core.units import length_scale, reciprocal_scale
 
 FORMAT = "ptydy-dataset"
 FORMAT_VERSION = 1
@@ -201,17 +202,16 @@ def ptyrad_hints(dc: DataCube, options: ExportOptions,
     if ky == kx:
         hints["meas_Npix"] = ky
     if cal.r_is_calibrated():
-        step = _angstrom(cal.get_R_pixel_size(), cal.get_R_pixel_units())
-        if step is not None:
-            hints["pos_scan_step_size"] = step
+        scale = length_scale(cal.get_R_pixel_units())
+        if scale is not None:
+            hints["pos_scan_step_size"] = cal.get_R_pixel_size() * scale
     if cal.q_is_calibrated():
-        q, units = cal.get_Q_pixel_size(), cal.get_Q_pixel_units().strip().lower()
-        if units == "mrad":
+        q, units = cal.get_Q_pixel_size(), cal.get_Q_pixel_units()
+        scale = reciprocal_scale(units)
+        if units.strip().lower() == "mrad":
             hints["meas_calibration"] = {"mode": "da", "value": q}
-        elif units in ("a^-1", "1/a", "å^-1"):
-            hints["meas_calibration"] = {"mode": "dk", "value": q}
-        elif units in ("nm^-1", "1/nm"):
-            hints["meas_calibration"] = {"mode": "dk", "value": q / 10.0}
+        elif scale is not None:
+            hints["meas_calibration"] = {"mode": "dk", "value": q * scale}
     if cal.voltage_kv:
         hints["probe_kv"] = cal.voltage_kv
     conv = cal.get("convergence_semiangle_mrad")
@@ -219,11 +219,6 @@ def ptyrad_hints(dc: DataCube, options: ExportOptions,
     if conv is not None and float(conv) > 0:
         hints["probe_conv_angle"] = float(conv)
     return hints
-
-
-def _angstrom(value: float, units: str) -> float | None:
-    scale = {"a": 1.0, "å": 1.0, "nm": 10.0, "pm": 0.01}.get(units.strip().lower())
-    return None if scale is None else float(value) * scale
 
 
 # ---------------------------------------------------------------------- attribute trees

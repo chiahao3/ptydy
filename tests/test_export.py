@@ -236,3 +236,13 @@ def test_ptyrad_1x_loads_the_file_and_reshapes_it(tmp_path):
     meas = hierarchy.load_hdf5(str(path), key=hints["meas_params"]["key"])
     meas = meas.reshape(hints["meas_reshape"])  # what PtyRAD's meas_reshape does
     np.testing.assert_array_equal(meas, dc.data.reshape(42, 8, 8))
+
+
+def test_ptyrad_hints_convert_um_and_pm():
+    """RosettaSciIO's µm (read as "um") and pm scan steps; reciprocal µm detector pixels."""
+    h = ptyrad_hints(cube(R_pixel_size=2e-5, R_pixel_units="um", Q_pixel_size=500.0,
+                          Q_pixel_units="1/um"), ExportOptions())
+    assert h["pos_scan_step_size"] == pytest.approx(0.2)
+    assert h["meas_calibration"] == {"mode": "dk", "value": pytest.approx(0.05)}
+    h = ptyrad_hints(cube(R_pixel_size=40.0, R_pixel_units="pm"), ExportOptions())
+    assert h["pos_scan_step_size"] == pytest.approx(0.4)

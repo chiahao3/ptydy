@@ -53,6 +53,9 @@ def test_electron_wavelength_rejects_non_positive_voltage():
         ("nm", 1.5, 15.0),
         ("nanometer", 0.5, 5.0),
         ("Nanometers", 2.0, 20.0),
+        ("um", 0.002, 20.0),
+        ("µm", 0.002, 20.0),
+        ("pm", 150.0, 1.5),
         (None, 1.5, 1.5),
         ("", 1.5, 1.5),
     ],
@@ -84,6 +87,8 @@ def test_max_alpha_mrad_from_px_matches_known_conversion():
         ("1/Å", 0.05, 0.025, 0.05),
         ("nm^-1", 0.5, 0.025, 0.05),
         ("1/nm", 0.5, 0.025, 0.05),
+        ("um^-1", 500.0, 0.025, 0.05),
+        ("pm^-1", 0.0005, 0.025, 0.05),
         ("mrad", 1.0, 0.025, 1.0 / 1000.0 / 0.025),
         ("unknown", 0.05, 0.025, 0.05),
         (None, 0.05, 0.025, 0.05),
@@ -480,3 +485,40 @@ def test_resolved_config_reads_qr_orientation_into_d4_plugin_state():
     assert resolved.fliplr is False
     assert resolved.transpose is False
     assert resolved.rotation_deg == pytest.approx(5.0)
+
+
+def test_sync_leaves_an_uncalibrated_dataset_uncalibrated():
+    """A run on an uncalibrated dataset resolves placeholders (1 Å step, 1 Å⁻¹ pixel);
+    writing them back turned "pixels" into a made-up Å calibration (and Å scale bars)."""
+    from ptydy.core.datacube import Calibration
+    from ptydy.plugins.fast_acbf.config import FastAcbfConfig
+
+    cal = Calibration()
+    sync_config_to_datacube_calibration(
+        SimpleNamespace(calibration=cal),
+        FastAcbfConfig(scan_step_angstrom=1.0, dk_inv_angstrom=1.0, voltage_kv=None))
+    assert cal.get_R_pixel_units() == "pixels" and cal.get_Q_pixel_units() == "pixels"
+    assert not cal.r_is_calibrated() and not cal.q_is_calibrated()
+    assert "voltage" not in cal
+
+
+def test_sync_still_writes_values_set_for_an_uncalibrated_dataset():
+    from ptydy.core.datacube import Calibration
+    from ptydy.plugins.fast_acbf.config import FastAcbfConfig
+
+    cal = Calibration()
+    sync_config_to_datacube_calibration(
+        SimpleNamespace(calibration=cal),
+        FastAcbfConfig(scan_step_angstrom=0.4, dk_inv_angstrom=1.0, voltage_kv=300.0))
+    assert (cal.get_R_pixel_size(), cal.get_R_pixel_units()) == (0.4, "A")
+    assert cal.get_Q_pixel_units() == "pixels"  # still the placeholder: left alone
+    assert cal["voltage"] == 300_000.0
+
+
+def test_result_units_follow_the_scan_calibration():
+    from ptydy.core.datacube import Calibration
+    from ptydy.plugins.fast_acbf.calibration import result_pixel_units
+
+    assert result_pixel_units(SimpleNamespace(calibration=Calibration())) == "pixels"
+    cal = Calibration(R_pixel_size=0.4, R_pixel_units="A")
+    assert result_pixel_units(SimpleNamespace(calibration=cal)) == "Å"

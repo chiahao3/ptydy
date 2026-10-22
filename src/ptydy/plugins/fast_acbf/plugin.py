@@ -43,6 +43,7 @@ from .calibration import (
     is_calibration_unset,
     is_voltage_unset,
     resolved_wavelength_angstrom,
+    result_pixel_units,
     sync_config_to_datacube_calibration,
 )
 from .config import FastAcbfConfig, labels_for_order, simple_menu_search_order
@@ -976,6 +977,7 @@ class FastAcbfPlugin(QWidget):
             result["label"], state.pending_label = state.pending_label, None
         image = np.asarray(result["image"])
         title = f"fast-acbf {result.get('mode', state.config.mode)}"
+        units = result_pixel_units(state.datacube)
         if on_screen:
             where = {}
         elif self._several:  # its dataset is in the background: the image goes there
@@ -992,7 +994,7 @@ class FastAcbfPlugin(QWidget):
                     reset=True,
                     title=title,
                     pixel_size=state.config.output_pixel_size_angstrom(),
-                    pixel_units="Å",
+                    pixel_units=units,
                     **where,
                 )
             else:
@@ -1000,7 +1002,7 @@ class FastAcbfPlugin(QWidget):
                     image,
                     reset=True,
                     pixel_size=state.config.output_pixel_size_angstrom(),
-                    pixel_units="Å",
+                    pixel_units=units,
                     title=title,
                     **where,
                 )
@@ -1314,7 +1316,7 @@ class FastAcbfPlugin(QWidget):
                 image,
                 reset=reset,
                 pixel_size=config.output_pixel_size_angstrom(),
-                pixel_units="Å",
+                pixel_units=result_pixel_units(self.host.datacube),
             )
             self._live_view_last_display[target] = (str(kind), image.copy(), config.copy())
             return
@@ -1324,7 +1326,7 @@ class FastAcbfPlugin(QWidget):
             reset=reset,
             title=live_output_title(kind),
             pixel_size=config.output_pixel_size_angstrom(),
-            pixel_units="Å",
+            pixel_units=result_pixel_units(self.host.datacube),
         )
         self._live_view_last_display[target] = (str(kind), image.copy(), config.copy())
 
@@ -1344,7 +1346,7 @@ class FastAcbfPlugin(QWidget):
                     np.asarray(image),
                     reset=False,
                     pixel_size=config.output_pixel_size_angstrom(),
-                    pixel_units="Å",
+                    pixel_units=result_pixel_units(self.host.datacube),
                 )
                 continue
             self._set_result_scaling_linear()
@@ -1353,7 +1355,7 @@ class FastAcbfPlugin(QWidget):
                 reset=False,
                 title=live_output_title(kind),
                 pixel_size=config.output_pixel_size_angstrom(),
-                pixel_units="Å",
+                pixel_units=result_pixel_units(self.host.datacube),
             )
 
     def _sync_live_view_display_cache_to_config(self, config: FastAcbfConfig) -> None:
