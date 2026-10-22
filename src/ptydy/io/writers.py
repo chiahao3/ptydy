@@ -116,8 +116,8 @@ def save_datacube(dc: DataCube, path: str | os.PathLike, options: ExportOptions 
                             "created": _now()})
             kwargs = {}
             if level:
-                kwargs = {"chunks": (1,) * (len(shape) - 2) + tuple(det),
-                          "compression": "gzip", "compression_opts": level, "shuffle": True}
+                kwargs = {"chunks": chunk_shape(shape), "compression": "gzip",
+                          "compression_opts": level, "shuffle": True}
             dset = f.create_dataset(key, shape=shape, dtype=dc.data.dtype, **kwargs)
             dset.attrs["axes"] = list(AXES_3D if options.flatten_scan else AXES_4D)
             dset.attrs["scan_shape"] = np.array([rows, cols], dtype=np.int64)
@@ -137,6 +137,11 @@ def save_datacube(dc: DataCube, path: str | os.PathLike, options: ExportOptions 
         tmp.unlink(missing_ok=True)
         raise
     return path
+
+
+def chunk_shape(shape: tuple[int, ...]) -> tuple[int, ...]:
+    """Chunks of compressed data: one diffraction pattern (``tools/bench_export.py``)."""
+    return (1,) * (len(shape) - 2) + tuple(shape[-2:])
 
 
 def _now() -> str:
