@@ -1437,10 +1437,15 @@ class DataViewer(PipelineApp):
         from .export import save_png, save_tiff
 
         pane = self.panes[key]
-        if fmt == "tiff":
-            save_tiff(path, pane.raw, pane.pixel_size, pane.units)
-        else:
-            save_png(path, pane.displayed())
+        try:
+            if fmt == "tiff":
+                save_tiff(path, pane.raw, pane.pixel_size, pane.units)
+            else:
+                save_png(path, pane.displayed())
+        except Exception as e:
+            self.statusBar().showMessage("Export failed", 8000)
+            QtWidgets.QMessageBox.critical(self, "Export failed", f"{Path(path).name}\n\n{e}")
+            return
         self.statusBar().showMessage(f"Saved {path}", 5000)
 
     def export_dataset_dialog(self) -> None:

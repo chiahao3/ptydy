@@ -178,6 +178,27 @@ def test_icom_follows_the_rotation(loaded, qtbot, monkeypatch):
         win.virtual_pane.raw, det.virtual_image(dc.data, win.detector.info(), qr_rotation=0.3))
 
 
+def test_set_image_none_clears_the_pane(loaded):
+    win, _, _ = loaded
+    pane = win.virtual_pane
+    assert pane.image_item.image is not None
+    pane.set_image(None)
+    assert pane.raw is None and pane.image_item.image is None
+    assert pane.stats_label.text() == "" and not pane.scale_bar.isVisible()
+
+
+def test_a_failed_image_export_is_reported(loaded, tmp_path, monkeypatch):
+    from PySide6 import QtWidgets
+
+    win, _, _ = loaded
+    shown = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical",
+                        lambda *a, **k: shown.append(a[2]))
+    for fmt in ("tiff", "png"):
+        win.export_image("virtual", str(tmp_path / "missing" / f"x.{fmt}"), fmt)
+    assert len(shown) == 2 and all("x." in m for m in shown)
+
+
 def test_keyboard_nudge(loaded, qtbot):
     win, _, _ = loaded
     g0 = win.get_diffraction_detector()["geometry"]

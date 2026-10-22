@@ -444,7 +444,10 @@ class ImagePane(QtWidgets.QWidget):
             self.pixel_size = float(pixel_size)
         if units is not None:
             self.units = str(units)
-        self.raw = None if raw is None else np.asarray(raw)
+        if raw is None:  # nothing to show: not the previous image either
+            self.clear()
+            return
+        self.raw = np.asarray(raw)
         self.transform = None
         if transform is not None:
             self.transform = np.asarray(transform, dtype=np.float64).reshape(2, 3)
