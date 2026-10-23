@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Inspector object tab: the phase offers *Depth mean* beside *Depth sum* (chips: sum,
+  mean, slice, ortho); the amplitude opens at *Depth mean* instead of the product; each
+  quantity keeps its own projection
+- Inspector positions tab: the positions as dots, thinned to every k-th row and column
+  of the scan (at most *Max*, 1024 by default) so the pattern's shape reads, coloured by
+  fast-scan index, scan order or one colour, with a dot size and a toggle to hide them.
+  The displacement arrows and reference dots are gone (the RMS / largest / mean
+  displacement stays in the footer)
 
 ## [0.5.0] - 2026-10-23
 ### Changed

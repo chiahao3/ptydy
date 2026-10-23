@@ -320,9 +320,9 @@ Tabs:
   far (dots: saved iterations; click to go to one), and the run's facts. **Open ›** on a
   tile goes to its tab.
 - **Object:** *Show* phase / amplitude / complex (hue = phase); *Mode* Σ weighted (by the
-  occupancies) or one mode; *Depth* projection (phase: sum; amplitude: mean or
-  product, what the beam sees, as PtyRAD's `obja_zmean` / `obja_zprod`; complex:
-  product) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
+  occupancies) or one mode; *Depth* projection (phase: sum or mean; amplitude: mean,
+  the default, or product, what the beam sees, as PtyRAD's `obja_zmean` / `obja_zprod`;
+  complex: product; each quantity keeps its own choice) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
   handles). Slice and Ortho add a **Slice** slider with the slice's depth from the
   entrance (z = i·dz to (i+1)·dz); it and the ortho handles follow each other. *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
   **Δ previous save** (what changed since the iteration saved before).
@@ -355,9 +355,14 @@ Tabs:
   `init_params.probe_aberrations`, v2 `model.probe.init.aberrations`); **Track over
   iterations** fits every saved iteration and plots |C| against iteration. For a v2
   *aberration* probe the coefficients PtyRAD optimised are shown next to the fit.
-- **Positions:** the reconstructed probe positions over the object phase, and arrows
-  (magnified) from where they started: v2 stores the initial positions, for v1 the first
-  saved model is the reference. RMS / largest / mean displacement in Å.
+- **Positions:** the shape of the reconstructed scan: the probe positions as dots over
+  the object phase. A dense scan is thinned to every k-th row and column (at most
+  **Max** dots, 1024 by default; the footer says which); **Size** sets the dots' size.
+  **Colour**: *Fast scan* (dark to bright along each row, so the fast-scan direction
+  shows), *Scan order* (first to last) or *One colour*. **Positions** hides the dots,
+  **Over the object phase** the image. The footer gives the RMS / largest / mean
+  displacement in Å from where they started (v2 stores the initial positions, for v1
+  the first saved model is the reference).
 - **Figures:** *Saved by PtyRAD*: the summary PNGs in the folder, for the iteration on
   screen (the latest saved at or before it). *Draw with PtyRAD*: PtyRAD's own plotting
   functions (loss, convergence dashboard, probe modes, positions, tilts, learning rates,
