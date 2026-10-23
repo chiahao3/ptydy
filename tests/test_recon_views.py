@@ -118,16 +118,3 @@ def test_sample_positions_keeps_a_regular_subgrid():
     assert set(slow[keep]) == set(range(0, 100, 5)) == set(fast[keep])
     keep, k = views.sample_positions(1000, None, most=100)  # no grid: every k²-th position
     assert k == 4 and np.array_equal(np.flatnonzero(keep), np.arange(0, 1000, 16))
-
-
-def test_position_stats_with_affine_refinement(tmp_path):
-    """The displacement is from the scan_affine grid, affine included."""
-    m = open_model(write_v1_model(tmp_path / "a.hdf5", affine=(1.0, 0.0, 3.0, 0.0)))
-    s = views.position_stats(m)
-    assert s["reference"] == "initial positions"
-    d = m.probe_positions() - m.initial_positions()
-    assert s["rms"] == pytest.approx(np.sqrt((d**2).sum(1).mean()), rel=1e-5)
-    a = views.position_affine(m)
-    assert a["initial"] == pytest.approx((1.0, 0.0, 3.0, 0.0), abs=1e-6)
-    assert a["current"][2] != pytest.approx(3.0, abs=0.1)  # the refined rotation moved
-    assert views.position_affine(open_model(write_v1_model(tmp_path / "b.hdf5"))) is None

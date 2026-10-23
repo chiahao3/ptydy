@@ -368,9 +368,7 @@ Tabs:
   (the reference positions ± 10 px, as PtyRAD) or *Object* (the whole canvas); the view
   stays put while you step through the iterations, so a drift or an affine distortion
   shows against a fixed frame. The footer gives the RMS / largest / mean displacement
-  from the reference, in the axes' unit, and for a run with affine position refinement
-  the affine it started from (`scan_affine`) and the refined one (scale, asymmetry,
-  rotation, shear).
+  from the reference, in the axes' unit.
 - **Figures:** *Saved by PtyRAD*: the summary PNGs in the folder, for the iteration on
   screen (the latest saved at or before it). *Draw with PtyRAD*: PtyRAD's own plotting
   functions (loss, convergence dashboard, probe modes, positions, tilts, learning rates,

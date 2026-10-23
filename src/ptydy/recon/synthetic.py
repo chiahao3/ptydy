@@ -137,25 +137,10 @@ def _rectangular(value) -> bool:
     return a.dtype.kind in "biuf"
 
 
-def write_v1_model(path: str | os.PathLike, iteration: int = 10, indices=None,
-                   affine: tuple | None = None, **kw) -> Path:
+def write_v1_model(path: str | os.PathLike, iteration: int = 10, indices=None, **kw) -> Path:
     """A PtyRAD 1.x ``model_iter*.hdf5``; ``indices``: the positions reconstructed
-    (``INDICES_MODE``; default all). ``affine``: the ``scan_affine`` (scale, asymmetry,
-    rotation, shear) of a run with affine position refinement (``pos_ref``,
-    ``probe_pos_affine``, ``probe_pos_offsets``; the refined affine has moved off it)."""
+    (``INDICES_MODE``; default all)."""
     d = _demo_arrays(iteration, **kw)
-    pos_attrs, pos_opt = {}, {}
-    if affine is not None:
-        from .affine import compose_affine
-
-        rng = np.random.default_rng(1)
-        ref = (d["crop_pos"] + rng.uniform(-0.4, 0.4, d["crop_pos"].shape)).astype(np.float32)
-        mu = ref.mean(0)
-        a_opt = compose_affine(*affine) + np.array([[0.01, -0.03], [0.02, -0.01]])
-        offsets = (ref - mu) @ a_opt + mu + d["shifts"] - d["crop_pos"]
-        pos_attrs = {"pos_ref": ref, "probe_pos_offsets": offsets.astype(np.float32),
-                     "scan_affine": np.asarray(affine, np.float64)}
-        pos_opt = {"probe_pos_affine": (a_opt - np.eye(2)).astype(np.float32)}
     n = len(d["loss"])
     path = Path(path)
     with h5py.File(path, "w") as f:
@@ -184,7 +169,7 @@ def write_v1_model(path: str | os.PathLike, iteration: int = 10, indices=None,
         _write(f, "optimizable_tensors", {
             "obja": d["amp"], "objp": d["phase"], "probe": d["probe"],
             "probe_pos_shifts": d["shifts"], "obj_tilts": np.zeros((1, 2), np.float32),
-            "slice_thickness": np.float32(2.0), **pos_opt})
+            "slice_thickness": np.float32(2.0)})
         _write(f, "model_attributes", {
             "crop_pos": d["crop_pos"], "N_scan_slow": np.int32(6), "N_scan_fast": np.int32(6),
             "dx": np.float32(d["dx"]), "dk": np.float32(1 / (d["dx"] * 32)),
@@ -192,7 +177,7 @@ def write_v1_model(path: str | os.PathLike, iteration: int = 10, indices=None,
             "slice_thickness": np.float32(2.0), "meas_Npix": 32, "simu_Npix": 32,
             "simu_match_mode": None, "scan_affine": None, "probe_int_sum": np.float32(1.0),
             "detector_blur_std": None, "tilt_obj": False,
-            "lr_params": {"obja": 5e-4, "objp": 5e-4, "probe": 1e-4}, **pos_attrs})
+            "lr_params": {"obja": 5e-4, "objp": 5e-4, "probe": 1e-4}})
         _write(f, "params", V1_PARAMS)
     return path
 

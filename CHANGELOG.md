@@ -6,14 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-### Fixed
-- Inspector, PtyRAD 1.x runs with affine position refinement (`probe_pos_affine`): the
-  positions include the refined affine (`crop_pos + probe_pos_offsets`) instead of only
-  the local shifts, and the initial positions are `pos_ref` through the `scan_affine`
-  (PtyRAD's `probe_pos_init`) instead of the first saved model's. On a 128 × 128 WSe₂
-  run the displacement at iteration 5000 reads 9.9 px RMS (as PtyRAD's scan-position
-  figure) instead of 1.7 px; "Draw with PtyRAD" gets the same positions
-
 ### Changed
 - Inspector object tab: the phase offers *Depth mean* beside *Depth sum* (chips: sum,
   mean, slice, ortho); the amplitude opens at *Depth mean* instead of the product; each
@@ -21,8 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inspector positions tab: the positions as dots, thinned to every k-th row and column
   of the scan (at most *Max*, 1024 by default) so the pattern's shape reads, coloured by
   scan order with PtyRAD's scan arrow (first to 10th position), a dot size and a toggle
-  for both; beside the reference they take PtyRAD's colours (initial C0, optimised C1).
-  A run with affine refinement lists the starting and refined affine in the footer. The displacement arrows are gone (the RMS / largest / mean displacement stays
+  for both; beside the reference they take PtyRAD's colours (initial C0, optimised C1). The displacement arrows are gone (the RMS / largest / mean displacement stays
   in the footer); the reference positions are a toggle, off by default. Axes in px or Å;
   *Range* fixes the view to the reference positions ± 10 px (PtyRAD's scan-position
   figure) or the object canvas, the same for every iteration

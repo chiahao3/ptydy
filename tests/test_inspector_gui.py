@@ -751,24 +751,3 @@ def test_real_runs(ins, qtbot, pattern):
     ins.fit_aberrations()
     settle(qtbot, ins, timeout=60)
     assert ins.views["probe"].aberrations.result is not None
-
-
-def test_positions_tab_affine_refinement(qtbot, tmp_path):
-    """A PtyRAD 1.x run with affine position refinement: the positions include the
-    affine, the reference is the scan_affine grid and the footer gives both affines."""
-    import pyqtgraph as pg
-
-    from ptydy.gui.inspector.common import Context
-    from ptydy.gui.inspector.positions_view import PositionsView
-    from ptydy.recon.model import open_model
-    from ptydy.recon.synthetic import write_v1_model
-
-    pg.setConfigOptions(imageAxisOrder="row-major")
-    m = open_model(write_v1_model(tmp_path / "a.hdf5", affine=(1.0, 0.0, 3.0, 0.0)))
-    pv = PositionsView()
-    qtbot.addWidget(pv)
-    pv.show_model(m, Context())
-    x, y = pv.dots.getData()
-    np.testing.assert_allclose(np.sort(x), np.sort(m.probe_positions(used_only=True)[:, 1] + 0.5))
-    assert "initial positions" in pv.stats.text()
-    assert "rotation 3.00°" in pv.stats.text() and "e-" not in pv.stats.text()

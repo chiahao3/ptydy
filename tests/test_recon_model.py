@@ -67,37 +67,6 @@ def test_v2_initial_positions_and_v1_none(model_file):
                                    m.crop_pos + 16 + m.init_pos_shifts, atol=1e-5)
 
 
-def test_v1_affine_positions(tmp_path):
-    """PtyRAD 1.x with affine position refinement: the positions are crop_pos +
-    probe_pos_offsets (affine + local shifts); the initial ones are pos_ref through the
-    scan_affine the run started from, about pos_ref's mean (PtyRAD's probe_pos_init)."""
-    path = write_v1_model(tmp_path / "a.hdf5", affine=(1.0, 0.0, 3.0, 0.0))
-    with h5py.File(path) as f:
-        a = f["model_attributes"]
-        crop, off, ref = a["crop_pos"][()], a["probe_pos_offsets"][()], a["pos_ref"][()]
-        dev = f["optimizable_tensors/probe_pos_affine"][()]
-    m = open_model(path)
-    np.testing.assert_allclose(m.probe_positions(), crop + 16 + off, atol=1e-4)
-    c, s = np.cos(np.radians(3.0)), np.sin(np.radians(3.0))
-    mu = ref.mean(0)
-    expect = (ref - mu) @ np.array([[c, s], [-s, c]]) + mu + 16
-    np.testing.assert_allclose(m.initial_positions(), expect, atol=1e-4)
-    np.testing.assert_allclose(m.pos_affine, np.eye(2) + dev, atol=1e-6)
-    np.testing.assert_allclose(m.pos_affine_init, [[c, s], [-s, c]], atol=1e-6)
-    # without the affine: the positions are crop_pos + shifts as before, no initial ones
-    plain = open_model(write_v1_model(tmp_path / "b.hdf5"))
-    assert plain.pos_affine is None and plain.initial_positions() is None
-
-
-def test_affine_compose_and_decompose():
-    from ptydy.recon.affine import compose_affine, decompose_affine
-
-    c, s = np.cos(np.radians(3.0)), np.sin(np.radians(3.0))
-    np.testing.assert_allclose(compose_affine(1, 0, 3, 0), [[c, s], [-s, c]])
-    for params in ((1.0, 0.0, 3.0, 0.0), (0.98, 0.02, -1.5, 2.0)):
-        np.testing.assert_allclose(decompose_affine(compose_affine(*params)), params, atol=1e-6)
-
-
 def test_lazy_object_arrays(model_file):
     _, path = model_file
     m = open_model(path, arrays=False)

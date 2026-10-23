@@ -103,18 +103,6 @@ def position_stats(m: ReconModel, first: ReconModel | None = None) -> dict:
     return out
 
 
-def position_affine(m: ReconModel) -> dict | None:
-    """The global affine of a run with affine position refinement, as (scale, asymmetry,
-    rotation in degrees, shear in degrees): ``"initial"`` (the ``scan_affine`` it started
-    from) and ``"current"`` (refined); ``None`` for other runs."""
-    if m.pos_affine is None or m.pos_affine_init is None:
-        return None
-    from .affine import decompose_affine
-
-    return {"initial": decompose_affine(m.pos_affine_init),
-            "current": decompose_affine(m.pos_affine)}
-
-
 def scan_grid(m: ReconModel) -> tuple[np.ndarray, np.ndarray] | None:
     """``(slow, fast)`` raster index of each reconstructed position (the order of
     :meth:`~.model.ReconModel.probe_positions` with ``used_only``); ``None`` if the

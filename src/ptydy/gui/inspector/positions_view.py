@@ -14,8 +14,7 @@ The axes read in object pixels or Å. *Range* sets one view for the whole run: t
 reference positions ± 10 px (PtyRAD's scan-position figure), or the object canvas; it is
 kept while stepping through the iterations, so a drift or an affine distortion shows as a
 change against a fixed frame. The footer gives the RMS / largest / mean displacement
-from the reference and, for a run with affine position refinement, the affine it started
-from and the refined one.
+from the reference.
 """
 
 from __future__ import annotations
@@ -132,7 +131,6 @@ class PositionsView(View):
         self.model: ReconModel | None = None
         self.ctx = Context()
         self.result: dict | None = None
-        self.affine: dict | None = None
         self.grid: tuple[np.ndarray, np.ndarray] | None = None
         self._palette: list | None = None
         self._fitted = False
@@ -184,7 +182,6 @@ class PositionsView(View):
         self._shape = model.object_shape
         self.model, self.ctx = model, ctx
         self.result = views.position_stats(model, ctx.first)
-        self.affine = views.position_affine(model)
         self.grid = views.scan_grid(model)
         if self.grid is not None and len(self.grid[0]) != len(self.result["positions"]):
             self.grid = None
@@ -273,24 +270,11 @@ class PositionsView(View):
             moved = (f"displacement from {r['reference']}: RMS {r['rms'] * dx:.3g} {unit}, "
                      f"largest {r['max'] * dx:.3g} {unit}, mean [y, x] = "
                      f"[{mean[0] * dx:.3g}, {mean[1] * dx:.3g}] {unit}")
-        a = self.affine
-        if a is not None:
-            moved += (f" · affine {self._affine_text(a['initial'])} at the start, now "
-                      f"{self._affine_text(a['current'])}")
         self.stats.setText(f"iter {m.niter} · {drawn} · {moved}")
-
-    @staticmethod
-    def _affine_text(p) -> str:
-        scale, asym, rot, shear = p
-        # fixed decimals: the fit leaves ~1e-12 where PtyRAD's value is exactly 0
-        asym, rot, shear = (round(v, n) + 0.0 for v, n in ((asym, 4), (rot, 2), (shear, 2)))
-        return (f"(scale {scale:.4f}, asymmetry {asym:.4f}, rotation {rot:.2f}°, "
-                f"shear {shear:.2f}°)")
 
     def clear(self) -> None:
         self.model = None
         self.result = None
-        self.affine = None
         self.grid = None
         self.arrow_ends = None
         for it in (self.ref, self.dots, self.arrow):
