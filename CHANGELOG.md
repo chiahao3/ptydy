@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quantity keeps its own projection
 - Inspector positions tab: the positions as dots, thinned to every k-th row and column
   of the scan (at most *Max*, 1024 by default) so the pattern's shape reads, coloured by
-  fast-scan index, scan order or one colour, with a dot size and a toggle to hide them.
-  The displacement arrows and reference dots are gone (the RMS / largest / mean
-  displacement stays in the footer)
+  scan order with PtyRAD's scan arrow (first to 10th position), a dot size and a toggle
+  for both. The displacement arrows are gone (the RMS / largest / mean displacement stays
+  in the footer); the reference positions are a toggle, off by default. Axes in px or Å;
+  *Range* fixes the view to the reference positions ± 10 px (PtyRAD's scan-position
+  figure) or the object canvas, the same for every iteration
 
 ## [0.5.0] - 2026-10-23
 ### Changed

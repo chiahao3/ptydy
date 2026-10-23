@@ -356,13 +356,17 @@ Tabs:
   iterations** fits every saved iteration and plots |C| against iteration. For a v2
   *aberration* probe the coefficients PtyRAD optimised are shown next to the fit.
 - **Positions:** the shape of the reconstructed scan: the probe positions as dots over
-  the object phase. A dense scan is thinned to every k-th row and column (at most
+  the object phase, coloured by scan order (dark to bright, first to last), with a red
+  arrow from the first position to the 10th (the fast-scan direction), as PtyRAD's
+  scan-position figure. A dense scan is thinned to every k-th row and column (at most
   **Max** dots, 1024 by default; the footer says which); **Size** sets the dots' size.
-  **Colour**: *Fast scan* (dark to bright along each row, so the fast-scan direction
-  shows), *Scan order* (first to last) or *One colour*. **Positions** hides the dots,
-  **Over the object phase** the image. The footer gives the RMS / largest / mean
-  displacement in Å from where they started (v2 stores the initial positions, for v1
-  the first saved model is the reference).
+  **Positions** hides the dots and the arrow, **Reference** shows where they started
+  (v2 stores the initial positions, for v1 the first saved model is the reference),
+  **Over the object phase** the image. **Axes** in object px or Å. **Range**: *Scan*
+  (the reference positions ± 10 px, as PtyRAD) or *Object* (the whole canvas); the view
+  stays put while you step through the iterations, so a drift or an affine distortion
+  shows against a fixed frame. The footer gives the RMS / largest / mean displacement
+  from the reference, in the axes' unit.
 - **Figures:** *Saved by PtyRAD*: the summary PNGs in the folder, for the iteration on
   screen (the latest saved at or before it). *Draw with PtyRAD*: PtyRAD's own plotting
   functions (loss, convergence dashboard, probe modes, positions, tilts, learning rates,
