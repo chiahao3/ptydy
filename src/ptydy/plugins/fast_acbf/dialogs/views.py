@@ -16,7 +16,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ptydy.core.imaging import stack_levels  # noqa: F401 (re-exported)
 from ptydy.gui import theme
-from ptydy.gui.widgets.flow import ControlFlow
+from ptydy.gui.widgets.image_pane import control_row
 from ptydy.gui.widgets.ortho import HANDLE_SIZE, OrthoView  # noqa: F401 (re-exported)
 
 MAX_ARROWS = 400
@@ -89,16 +89,17 @@ class QuiverView(QtWidgets.QWidget):
         self.footer.setObjectName("paneFooter")
         self.footer.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         fl = QtWidgets.QVBoxLayout(self.footer)
-        fl.setContentsMargins(8, 3, 8, 5)  # as an ImagePane's footer
-        fl.setSpacing(3)
+        fl.setContentsMargins(8, 4, 8, 6)
+        fl.setSpacing(4)
         self.caption = QtWidgets.QLabel("")  # one line, as the panes' statistics
         self.caption.setObjectName("paneStats")
         self.caption.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
                                    QtWidgets.QSizePolicy.Policy.Preferred)
         fl.addWidget(self.caption)
-        self.control_rows = ControlFlow()
+        self.control_rows = QtWidgets.QVBoxLayout()
+        self.control_rows.setSpacing(5)
         self._rows: dict[QtWidgets.QWidget, QtWidgets.QWidget] = {}
-        fl.addWidget(self.control_rows)
+        fl.addLayout(self.control_rows)
         fl.addStretch(1)
         lay.addWidget(self.footer)
 
@@ -136,7 +137,9 @@ class QuiverView(QtWidgets.QWidget):
         self._data: dict | None = None
 
     def add_control(self, widget: QtWidgets.QWidget, label: str = "") -> QtWidgets.QWidget:
-        self._rows[widget] = self.control_rows.add(widget, label)
+        row = control_row(widget, label)
+        self._rows[widget] = row
+        self.control_rows.addWidget(row)
         return widget
 
     def set_control_visible(self, widget: QtWidgets.QWidget, on: bool) -> None:

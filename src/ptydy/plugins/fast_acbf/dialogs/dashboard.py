@@ -508,21 +508,15 @@ class FastAcbfDashboard(QWidget):
         if not self._footers_aligned:
             self.align_footers()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
-        super().resizeEvent(event)
-        if self._footers_aligned:  # the controls wrap to the new widths
-            self.align_footers()
-
     def align_footers(self) -> None:
-        """Give every view's footer the height of the tallest with all its controls shown,
-        at the width it has (the controls wrap to it), so switching views, 2D / 3D
-        (controls that only apply to one are hidden) never changes the image height.
-        Done again when the dashboard is resized."""
+        """Give every view's footer the height of the tallest with all its rows shown,
+        so switching views, 2D / 3D (rows that only apply to one are hidden) or a
+        complex probe (no histogram) never changes the image height."""
         rows = [r for v in self.views() for r in v.control_row_widgets()]
         hidden = [r for r in rows if r.isHidden()]
         for r in hidden:
             r.show()
-        height = max(_footer_height(v) for v in self.views())
+        height = max(v.footer.sizeHint().height() for v in self.views())
         for r in hidden:
             r.hide()
         for v in self.views():
@@ -1052,12 +1046,3 @@ class FastAcbfDashboard(QWidget):
         img = pane.displayed()
         if img is not None:
             QApplication.clipboard().setImage(to_qimage(img))
-
-
-def _footer_height(view) -> int:
-    """The height a view's footer needs at its view's width (its controls wrap)."""
-    lay = view.footer.layout()
-    width = (view.parentWidget() or view).width()
-    if lay.hasHeightForWidth() and width > 0:
-        return max(lay.totalHeightForWidth(width), view.footer.minimumSizeHint().height())
-    return view.footer.sizeHint().height()

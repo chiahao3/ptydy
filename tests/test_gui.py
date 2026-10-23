@@ -888,8 +888,8 @@ def test_segmented_hidden_items_keep_the_rounded_ends(qtbot):
 
 
 def test_histogram_beside_the_image_on_a_numbered_axis(pane, qtbot):
-    """py4DGUI's layout: the histogram stands beside the image (full height), its axis
-    numbered in the values drawn; the display controls under it."""
+    """py4DGUI's histogram: beside the image (full height), its axis numbered in the
+    values drawn. The controls stay together at the bottom, a row each."""
     pane.resize(600, 500)
     pane.show()
     pane.set_image(np.random.default_rng(0).random((32, 32)) * 100, reset=True)
@@ -898,29 +898,28 @@ def test_histogram_beside_the_image_on_a_numbered_axis(pane, qtbot):
     assert pane.hist.parentWidget() is pane.side and pane.side.x() >= view.right()
     assert hist.height() > 0.6 * view.height()
     assert pane.hist.item.axis.isVisible()
-    assert pane.display_box.isAncestorOf(pane.scale_buttons)
+    assert pane.footer.isAncestorOf(pane.scale_buttons)  # the display row: at the bottom
+    assert not pane.side.isAncestorOf(pane.cmap_combo)
     pane.set_scaling(Scaling.LOG)
     assert "log" in pane.hist.item.axis.labelText
     pane.set_scaling(Scaling.LINEAR)
     assert pane.hist.item.axis.labelText == ""
-    pane.set_controls_visible(False)  # the footer and display controls go, not the levels
+    pane.set_controls_visible(False)  # the controls go, not the levels
     assert pane.hist.isVisible() and not pane.footer.isVisible()
-    assert not pane.display_box.isVisible()
 
 
-def test_footer_controls_wrap_to_the_pane_width(pane, qtbot):
+def test_footer_rows_do_not_wrap(pane, qtbot):
+    """A row per control, the display row last, at any width: the controls do not move."""
     from PySide6 import QtWidgets
 
-    a = pane.add_control(QtWidgets.QPushButton("A wide control " * 3), "First")
-    b = pane.add_control(QtWidgets.QPushButton("Another wide one " * 3), "Second")
+    a = pane.add_control(QtWidgets.QPushButton("A control"), "First")
+    b = pane.add_control(QtWidgets.QPushButton("Another"), "Second")
     pane.show()
     pane.resize(1400, 500)
     qtbot.wait(10)
-    one_row = pane.footer.height()
-    assert pane._rows[a].y() == pane._rows[b].y()
-    pane.resize(420, 500)
+    rows = [pane._rows[a], pane._rows[b], pane._rows[pane.display_box]]
+    assert rows[0].y() < rows[1].y() < rows[2].y()  # in order, the display row last
+    height = pane.footer.height()
+    pane.resize(pane.minimumSizeHint().width(), 500)
     qtbot.wait(10)
-    assert pane._rows[b].y() > pane._rows[a].y() and pane.footer.height() > one_row
-    pane.set_control_visible(b, False)  # a hidden group takes no row
-    qtbot.wait(10)
-    assert pane.footer.height() == one_row
+    assert pane.footer.height() == height and rows[0].y() < rows[1].y() < rows[2].y()

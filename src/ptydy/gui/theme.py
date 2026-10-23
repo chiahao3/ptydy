@@ -391,9 +391,8 @@ QWidget#imageToolbar QCheckBox:checked, QCheckBox#chip:checked {{
     border-color: {_mix(t.window, t.accent, 0.5)}; color: {chip_text}; }}
 QWidget#imageToolbar QCheckBox::indicator, QCheckBox#chip::indicator {{ width: 0;
     height: 0; border: none; image: none; background: transparent; }}
-QToolButton#segment {{ border: 1px solid {t.border}; border-radius: 0; padding: 4px 9px;
+QToolButton#segment {{ border: 1px solid {t.border}; border-radius: 0; padding: 4px 12px;
     color: {t.muted}; background: {t.base}; }}
-QToolButton#segment[compact="true"] {{ padding: 3px 6px; }}
 QToolButton#segment[first="true"] {{ border-top-left-radius: 6px;
     border-bottom-left-radius: 6px; }}
 QToolButton#segment[last="true"] {{ border-top-right-radius: 6px;

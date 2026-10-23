@@ -8,9 +8,8 @@ Layout, as py4DGUI's panes (almost all image):
   of the values drawn, on a numbered axis (log₁₀ or √ when that scaling is drawn), whose
   handles set the display levels
 - footer: the statistics of the image (mean, min, max, std) and the value under the
-  cursor on one line, then the pane's own controls (e.g. the detector shape, added with
-  :meth:`add_control`), colour map, intensity scaling and *Auto*, as labelled groups that
-  flow and wrap to the pane's width (:class:`~.flow.ControlFlow`)
+  cursor, then the controls, a row each: the pane's own (e.g. the detector shape, added
+  with :meth:`add_control`) and the display row (intensity scaling, colour map, *Auto*)
 
 The pane keeps the *unscaled* image it was given (``raw``); scaling (linear / log /
 square root), colour map and levels only change what is drawn. While *Auto* is on, the
@@ -63,7 +62,6 @@ from ...core.imaging import (
     stack_levels,
 )
 from .. import theme
-from .flow import ControlFlow, labelled
 from .ribbon import tool_button
 from .scalebar import CalibratedScaleBar
 
@@ -77,11 +75,11 @@ CMAP_LABELS = {CYCLIC: "Cyclic 2π", GRAY_2PI: "Gray 2π"}
 TWO_PI = 2 * np.pi
 READOUT_TEMPLATE = "[y, x] = [0000, 0000]   -0.0000e-00∠-000°"
 """Longest cursor readout; its width is reserved so the pane never changes width."""
-SCALING_LABELS = {Scaling.LINEAR: "Lin", Scaling.LOG: "Log", Scaling.SQRT: "Sqrt"}
+SCALING_LABELS = {Scaling.LINEAR: "Linear", Scaling.LOG: "Log", Scaling.SQRT: "Sqrt"}
 PERCENTILES = ((0.0, 100.0), (0.1, 99.9), (0.5, 99.5), (1.0, 99.0), (2.0, 98.0), (5.0, 95.0))
-SIDE_WIDTH = 132
-"""The column beside the image: the histogram (its numbered axis, the histogram and the
-gradient) over the display controls."""
+HISTOGRAM_WIDTH = 116
+"""The histogram beside the image: its numbered axis, the histogram and the gradient."""
+ROW_LABEL_WIDTH = 64
 AXIS_LABELS = {Scaling.LOG: "log₁₀ value", Scaling.SQRT: "√ value"}
 
 
@@ -113,8 +111,19 @@ def _fmt(v: float) -> str:
     return "–" if not np.isfinite(v) else f"{v:.4g}"
 
 
-control_row = labelled
-"""``label`` then ``widget``: one group of a footer's controls."""
+def control_row(widget: QtWidgets.QWidget, label: str) -> QtWidgets.QWidget:
+    """``label`` (fixed width, so rows line up) and ``widget`` as one footer row."""
+    row = QtWidgets.QWidget()
+    r = QtWidgets.QHBoxLayout(row)
+    r.setContentsMargins(0, 0, 0, 0)
+    r.setSpacing(6)
+    lab = QtWidgets.QLabel(label)
+    lab.setObjectName("paneLabel")
+    lab.setFixedWidth(ROW_LABEL_WIDTH)
+    r.addWidget(lab)
+    r.addWidget(widget)
+    r.addStretch(1)
+    return row
 
 
 class Segmented(QtWidgets.QWidget):
@@ -310,14 +319,13 @@ class ImagePane(QtWidgets.QWidget):
         return row
 
     def _build_side(self) -> QtWidgets.QWidget:
-        """Beside the image: the histogram on a numbered axis (as py4DGUI) and under it
-        the display controls (scaling, colour map, Auto)."""
+        """Beside the image: the histogram on a numbered axis (as py4DGUI)."""
         side = self.side = QtWidgets.QWidget()
         side.setObjectName("paneSide")
-        side.setFixedWidth(SIDE_WIDTH)
+        side.setFixedWidth(HISTOGRAM_WIDTH)
         col = QtWidgets.QVBoxLayout(side)
         col.setContentsMargins(0, 0, 4, 4)
-        col.setSpacing(4)
+        col.setSpacing(0)
         self.hist = pg.HistogramLUTWidget()  # vertical, the gradient on the right
         self.hist.item.layout.setContentsMargins(0, 4, 2, 4)
         self.hist.item.gradient.showTicks(False)
@@ -328,11 +336,15 @@ class ImagePane(QtWidgets.QWidget):
         self.hist.item.sigLevelChangeFinished.connect(self._levels_edited)
         self.hist.setToolTip("Drag the handles to set the display levels")
         col.addWidget(self.hist, 1)
-        self.display_box = self._build_display()
-        col.addWidget(self.display_box)
         return side
 
-    def _build_display(self) -> QtWidgets.QWidget:
+    def _build_controls(self) -> QtWidgets.QWidget:
+        """The footer's controls, a row each (the display row last)."""
+        controls = QtWidgets.QWidget()
+        self.control_rows = QtWidgets.QVBoxLayout(controls)
+        self.control_rows.setContentsMargins(0, 0, 0, 0)
+        self.control_rows.setSpacing(5)
+        self._rows: dict[QtWidgets.QWidget, QtWidgets.QWidget] = {}
         self.cmap_combo = QtWidgets.QComboBox()
         for name in self.colormaps:
             self.cmap_combo.addItem(CMAP_LABELS.get(name, name.capitalize()), name)
@@ -341,10 +353,6 @@ class ImagePane(QtWidgets.QWidget):
             lambda i: self.set_colormap(self.cmap_combo.itemData(i)))
         self.scale_buttons = Segmented([(label, mode) for mode, label in SCALING_LABELS.items()])
         self.scale_buttons.setToolTip("Intensity scaling (display only)")
-        for mode, b in self.scale_buttons.buttons.items():
-            b.setProperty("compact", True)  # the side column is narrow
-            b.setToolTip({Scaling.LINEAR: "Linear", Scaling.LOG: "Log₁₀",
-                          Scaling.SQRT: "Square root"}[mode])
         self.scale_buttons.picked.connect(self.set_scaling)
         range_menu = QtWidgets.QMenu(self)
         self.range_group = QtGui.QActionGroup(self)
@@ -363,27 +371,29 @@ class ImagePane(QtWidgets.QWidget):
         self.auto_button.setObjectName("chipButton")
         self.auto_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.auto_button.toggled.connect(self.set_autoscale)
-        display = QtWidgets.QWidget()
-        dl = QtWidgets.QVBoxLayout(display)
-        dl.setContentsMargins(4, 0, 0, 0)
-        dl.setSpacing(4)
-        for w in (self.scale_buttons, self.cmap_combo, self.auto_button):
-            dl.addWidget(w, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
-        self.cmap_combo.setFixedWidth(SIDE_WIDTH - 16)
+        display = self.display_box = QtWidgets.QWidget()
+        dl = QtWidgets.QHBoxLayout(display)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.setSpacing(6)
+        dl.addWidget(self.scale_buttons)
+        dl.addWidget(self.cmap_combo)
+        dl.addWidget(self.auto_button)
+        self._add_row(display, "Display")
         self.set_colormap(self.cmap)
-        return display
-
-    def _build_controls(self) -> ControlFlow:
-        self.control_rows = ControlFlow()
-        self._rows: dict[QtWidgets.QWidget, QtWidgets.QWidget] = {}
-        return self.control_rows
+        return controls
 
     def _add_row(self, widget: QtWidgets.QWidget, label: str, index: int | None = None) -> None:
-        self._rows[widget] = self.control_rows.add(widget, label, index)
+        row = control_row(widget, label)
+        self._rows[widget] = row
+        if index is None:
+            self.control_rows.addWidget(row)
+        else:
+            self.control_rows.insertWidget(index, row)
 
     def add_control(self, widget: QtWidgets.QWidget, label: str = "") -> QtWidgets.QWidget:
-        """Add a group of pane-specific controls (e.g. the detector shape) to the footer."""
-        self._add_row(widget, label)
+        """Add a row of pane-specific controls (e.g. the detector shape) to the footer,
+        above the display row."""
+        self._add_row(widget, label, self.control_rows.count() - 1)
         return widget
 
     def set_control_visible(self, widget: QtWidgets.QWidget, on: bool) -> None:
@@ -403,9 +413,8 @@ class ImagePane(QtWidgets.QWidget):
         return widget
 
     def set_controls_visible(self, on: bool) -> None:
-        """The footer and the display controls (the histogram stays: it sets the levels)."""
+        """The footer (the histogram beside the image stays: it sets the levels)."""
         self.footer.setVisible(on)
-        self.display_box.setVisible(on and not self._hist_off)
 
     def set_footer_mode(self, mode: str) -> None:
         """``"full"``: statistics, readout, controls and the histogram; ``"readout"``: the
