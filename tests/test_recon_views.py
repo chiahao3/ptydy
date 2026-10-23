@@ -93,3 +93,28 @@ def test_position_stats_only_reconstructed_positions(tmp_path):
     m = open_model(write_v2_model(tmp_path / "a.hdf5", indices=used))
     s = views.position_stats(m)
     assert len(s["positions"]) == 10 and len(s["displacement"]) == 10
+
+
+def test_scan_grid_of_the_reconstructed_positions(tmp_path):
+    """(slow, fast) index of each position on the raster (6 x 6 here), also for a subset."""
+    m = open_model(write_v2_model(tmp_path / "a.hdf5"))
+    slow, fast = views.scan_grid(m)
+    np.testing.assert_array_equal(slow, np.repeat(np.arange(6), 6))
+    np.testing.assert_array_equal(fast, np.tile(np.arange(6), 6))
+    sub = open_model(write_v2_model(tmp_path / "b.hdf5", indices=np.array([7, 8, 20])))
+    slow, fast = views.scan_grid(sub)
+    np.testing.assert_array_equal(slow, [1, 1, 3])
+    np.testing.assert_array_equal(fast, [1, 2, 2])
+    m.n_scan_fast = 5  # 6 x 5 != 36 positions: no grid
+    assert views.scan_grid(m) is None
+
+
+def test_sample_positions_keeps_a_regular_subgrid():
+    slow, fast = np.divmod(np.arange(100 * 100), 100)
+    keep, k = views.sample_positions(10000, (slow, fast), most=10000)
+    assert k == 1 and keep.all()
+    keep, k = views.sample_positions(10000, (slow, fast), most=400)
+    assert k == 5 and keep.sum() == 400
+    assert set(slow[keep]) == set(range(0, 100, 5)) == set(fast[keep])
+    keep, k = views.sample_positions(1000, None, most=100)  # no grid: every k²-th position
+    assert k == 4 and np.array_equal(np.flatnonzero(keep), np.arange(0, 1000, 16))

@@ -103,6 +103,31 @@ def position_stats(m: ReconModel, first: ReconModel | None = None) -> dict:
     return out
 
 
+def scan_grid(m: ReconModel) -> tuple[np.ndarray, np.ndarray] | None:
+    """``(slow, fast)`` raster index of each reconstructed position (the order of
+    :meth:`~.model.ReconModel.probe_positions` with ``used_only``); ``None`` if the
+    file's scan size (``N_scan_slow`` x ``N_scan_fast``) does not match its positions."""
+    ns, nf = m.n_scan_slow, m.n_scan_fast
+    if m.crop_pos is None or not ns or not nf or ns * nf != len(m.crop_pos):
+        return None
+    idx = m.used_indices()
+    if idx is None:
+        idx = np.arange(len(m.crop_pos))
+    return np.divmod(idx, nf)
+
+
+def sample_positions(n: int, grid: tuple[np.ndarray, np.ndarray] | None,
+                     most: int) -> tuple[np.ndarray, int]:
+    """Which of ``n`` positions to draw to keep at most about ``most`` of them, and the
+    step ``k``: every k-th row and column of the raster (``grid`` from :func:`scan_grid`),
+    so the pattern keeps its shape; without a grid, every k²-th position."""
+    k = max(1, int(np.ceil(np.sqrt(n / max(most, 1)))))
+    if grid is None:
+        return np.arange(n) % (k * k) == 0, k
+    slow, fast = grid
+    return (slow % k == 0) & (fast % k == 0), k
+
+
 def loss_curve(folder, model: ReconModel | None) -> tuple[np.ndarray, np.ndarray]:
     """(iterations, total loss) over the whole run so far: the log's lines (live, every
     iteration) when the folder has a log, else the model's ``loss_iters``."""

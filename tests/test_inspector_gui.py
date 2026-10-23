@@ -452,6 +452,24 @@ def test_positions_tab(ins, run, qtbot):
     settle(qtbot, ins)
     assert pv.result is not None and pv.result["rms"] is not None  # v2 initial / v1 first model
     assert "RMS" in pv.stats.text()
+    x, y = pv.dots.getData()
+    pos = ins.model.probe_positions(used_only=True) + 0.5
+    np.testing.assert_allclose(np.sort(x), np.sort(pos[:, 1]))  # all 36: under the limit
+    assert len(x) == 36 and pv.dots.isVisible()
+    pv.most.setValue(9)  # 6 x 6 raster: every 2nd row and column
+    x, y = pv.dots.getData()
+    assert len(x) == 9 and "every 2nd" in pv.stats.text()
+    # coloured by the fast-scan index: one colour per column of the raster
+    colours = {p.brush().color().name() for p in pv.dots.points()}
+    assert len(colours) == 3
+    pv.color_buttons.picked.emit("order")  # by scan order: every kept dot its own
+    assert len({p.brush().color().name() for p in pv.dots.points()}) == 9
+    pv.color_buttons.picked.emit("plain")
+    assert len({p.brush().color().name() for p in pv.dots.points()}) == 1
+    pv.show_dots.setChecked(False)
+    assert not pv.dots.isVisible()
+    pv.show_dots.setChecked(True)
+    assert pv.dots.isVisible()
 
 
 def test_figures_tab_saved_and_drawn(ins, run, qtbot):
