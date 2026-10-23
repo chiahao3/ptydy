@@ -1,19 +1,25 @@
 """The positions tab: the shape of the reconstructed scan pattern.
 
-The refined probe centres as dots, in object pixels, optionally over the object phase
-(the full canvas, so they line up), rows down. Like the fast-acbf shift arrows, a dense
-scan is thinned to every k-th row and column of the raster (at most *Max* dots) so its
-shape stays readable. The dots are coloured by their fast-scan index (dark to bright
-along each row: the fast-scan direction), by their place in the scan, or all alike.
-The footer gives the RMS / largest / mean displacement in Å from the initial positions
-(v2) or the first saved model (v1).
+The refined probe centres as dots, optionally over the object phase (the full canvas, so
+they line up), rows down. As PtyRAD's scan-position figure, the dots are coloured by
+their place in the scan (dark to bright, first to last) and a red arrow runs from the
+first position to the 10th (the fast-scan direction); it comes and goes with the dots.
+Like the fast-acbf shift arrows, a dense scan is thinned to every k-th row and column of
+the raster (at most *Max* dots) so its shape stays readable. The reference positions
+(initial positions for v2, the first saved model's for v1) can be drawn beside them.
+
+The axes read in object pixels or Å. *Range* sets one view for the whole run: the
+reference positions ± 10 px (PtyRAD's scan-position figure), or the object canvas; it is
+kept while stepping through the iterations, so a drift or an affine distortion shows as a
+change against a fixed frame. The footer gives the RMS / largest / mean displacement
+from the reference.
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from ...recon import views
 from ...recon.model import ReconModel
@@ -27,6 +33,15 @@ DOT_CMAP = "viridis"
 DOT_RANGE = (0.25, 1.0)
 """The part of the map used: its darkest purple vanishes over the object phase."""
 DOT_LEVELS = 64
+ARROW_COLOR = "#e5383b"
+ARROW_TO = 9
+"""PtyRAD's scan arrow: from position 0 to position 9."""
+ARROW_HEAD = 16
+"""Head length in screen px: a head in object px (PtyRAD's 5 px) vanishes when the whole
+scan is in view."""
+RANGE_MARGIN = 10.0
+"""PtyRAD's scan-position figure: the initial positions ± 10 px."""
+
 
 def _ordinal(k: int) -> str:
     return f"{k}{'st' if k == 1 else 'nd' if k == 2 else 'rd' if k == 3 else 'th'}"
@@ -44,13 +59,19 @@ class PositionsView(View):
         self.plot.setAspectLocked(True)
         self.plot.invertY(True)
         self.plot.setMenuEnabled(False)
-        self.plot.setLabel("bottom", "x (object px)")
-        self.plot.setLabel("left", "y (object px)")
         self.image = pg.ImageItem()
         self.image.setOpacity(0.85)
         self.plot.addItem(self.image)
+        self.ref = pg.ScatterPlotItem(pen=None)
         self.dots = pg.ScatterPlotItem(pen=None)
-        self.plot.addItem(self.dots)
+        self.arrow = pg.PlotDataItem()
+        self.arrow_head = pg.ArrowItem(headLen=ARROW_HEAD, tipAngle=36, tailLen=0,
+                                       pen=pg.mkPen(None), brush=pg.mkBrush(ARROW_COLOR))
+        for z, it in enumerate((self.ref, self.dots, self.arrow, self.arrow_head)):
+            it.setZValue(z + 1)
+            self.plot.addItem(it)
+        self.arrow_ends: tuple[float, float, float, float] | None = None
+        """``(x0, y0, x1, y1)`` of the scan arrow drawn, in object px."""
         lay.addWidget(self.plot, 1)
         footer = QtWidgets.QWidget()
         footer.setObjectName("paneFooter")
@@ -62,10 +83,15 @@ class PositionsView(View):
         fl.addWidget(self.stats)
         self.show_dots = QtWidgets.QCheckBox("Positions")
         self.show_dots.setChecked(True)
-        self.show_dots.toggled.connect(lambda *_: self._draw())
+        self.show_dots.setToolTip("The reconstructed positions and the scan arrow (first to "
+                                  "10th position)")
+        self.show_ref = QtWidgets.QCheckBox("Reference")
+        self.show_ref.setToolTip("Where the positions started: the initial positions (v2) or "
+                                 "the first saved model's (v1)")
         self.over_object = QtWidgets.QCheckBox("Over the object phase")
         self.over_object.setChecked(True)
-        self.over_object.toggled.connect(lambda *_: self._draw())
+        for box in (self.show_dots, self.show_ref, self.over_object):
+            box.toggled.connect(lambda *_: self._draw())
         self.most = QtWidgets.QSpinBox()
         self.most.setRange(4, 1_000_000)
         self.most.setSingleStep(256)
@@ -79,17 +105,21 @@ class PositionsView(View):
         self.size.setToolTip("Dot size on screen")
         for spin in (self.most, self.size):
             spin.valueChanged.connect(lambda *_: self._draw())
-        self.color_buttons = Segmented(
-            [("Fast scan", "fast"), ("Scan order", "order"), ("One colour", "plain")],
-            tips={"fast": "Dark to bright along each row of the scan (the fast-scan "
-                          "direction)",
-                  "order": "Dark to bright from the first position to the last"})
-        self.color_buttons.picked.connect(self.set_color)
-        self.color_by = "fast"
-        self.color_buttons.set_current(self.color_by)
-        fl.addWidget(hbox(self.show_dots, label("Max"), self.most, label("Size"), self.size,
-                          12, label("Colour"), self.color_buttons, 12, self.over_object,
-                          stretch=True))
+        self.units = "px"
+        self.unit_buttons = Segmented([("px", "px"), ("Å", "A")],
+                                      tips={"px": "Object pixels", "A": "Ångström"})
+        self.unit_buttons.picked.connect(self.set_units)
+        self.range_mode = "scan"
+        self.range_buttons = Segmented(
+            [("Scan", "scan"), ("Object", "object")],
+            tips={"scan": "The reference positions ± 10 px, the same for every iteration "
+                          "(PtyRAD's scan-position figure)",
+                  "object": "The whole object canvas"})
+        self.range_buttons.picked.connect(self.set_range)
+        fl.addWidget(hbox(self.show_dots, self.show_ref, label("Max"), self.most, label("Size"),
+                          self.size, 12, self.over_object, stretch=True))
+        fl.addWidget(hbox(label("Axes"), self.unit_buttons, 12, label("Range"),
+                          self.range_buttons, stretch=True))
         self.footer = footer
         lay.addWidget(footer)
         self.model: ReconModel | None = None
@@ -100,12 +130,47 @@ class PositionsView(View):
         self._fitted = False
         self._shape = None
         """The object size last fitted: another run of the same size keeps the zoom."""
+        self._sync()
 
-    def set_color(self, how: str) -> None:
-        self.color_by = how
-        self.color_buttons.set_current(how)
+    # ------------------------------------------------------------------ controls
+    def set_units(self, units: str) -> None:
+        self.units = units
+        self._sync()
         self._draw()
 
+    def set_range(self, mode: str) -> None:
+        self.range_mode = mode
+        self._sync()
+        self._fit()
+
+    def _sync(self) -> None:
+        calibrated = self.model is not None and bool(self.model.dx)
+        self.unit_buttons.set_item_enabled("A", calibrated)
+        units = self.units if calibrated else "px"
+        self.unit_buttons.set_current(units)
+        self.range_buttons.set_current(self.range_mode)
+        scale, unit = (self.model.dx, "Å") if units == "A" else (1.0, "object px")
+        for side, axis in (("bottom", "x"), ("left", "y")):
+            self.plot.getAxis(side).setScale(scale)
+            self.plot.setLabel(side, f"{axis} ({unit})")
+
+    def _fit(self) -> None:
+        """The view of :attr:`range_mode`: the reference positions ± 10 px (the current
+        ones if there is no reference), or the object canvas."""
+        m, r = self.model, self.result
+        if m is None or r is None or r["positions"] is None:
+            return
+        if self.range_mode == "object":
+            ny, nx = m.object_shape[-2:]
+            self.plot.setRange(xRange=(0, nx), yRange=(0, ny), padding=0)
+            return
+        ref = r["reference_positions"] if r["reference_positions"] is not None \
+            else r["positions"]
+        ref = ref.astype(np.float64)  # float32 limits overflow in the view box's checks
+        lo, hi = ref.min(0) + 0.5 - RANGE_MARGIN, ref.max(0) + 0.5 + RANGE_MARGIN
+        self.plot.setRange(xRange=(lo[1], hi[1]), yRange=(lo[0], hi[0]), padding=0)
+
+    # ------------------------------------------------------------------ model
     def show_model(self, model: ReconModel, ctx: Context) -> None:
         refit = self._shape != model.object_shape
         self._shape = model.object_shape
@@ -114,23 +179,15 @@ class PositionsView(View):
         self.grid = views.scan_grid(model)
         if self.grid is not None and len(self.grid[0]) != len(self.result["positions"]):
             self.grid = None
+        self._sync()
         self._draw()
         if refit or not self._fitted:
-            self.plot.autoRange()
+            self._fit()
             self._fitted = True
 
-    def _brushes(self, keep: np.ndarray) -> list | QtGui.QBrush:
-        t = theme.current()
-        n = len(keep)
-        if self.color_by == "plain":
-            accent = pg.mkColor(t.accent)
-            accent.setAlpha(200)
-            return pg.mkBrush(accent)
-        if self.color_by == "fast" and self.grid is not None:
-            fast = self.grid[1]
-            value = fast[keep] / max(int(fast.max()), 1)
-        else:  # the scan order (also the fast scan when the raster is unknown)
-            value = np.flatnonzero(keep) / max(n - 1, 1)
+    def _brushes(self, keep: np.ndarray) -> list:
+        """Dark to bright from the first position to the last."""
+        value = np.flatnonzero(keep) / max(len(keep) - 1, 1)
         # a few shared brushes: the scatter caches one sprite per brush (all 16k dots of a
         # 128 x 128 scan in ~40 ms instead of ~0.5 s)
         if self._palette is None:
@@ -140,6 +197,18 @@ class PositionsView(View):
             self._palette = [pg.mkBrush(c) for c in colors]
         level = np.rint(value * (DOT_LEVELS - 1)).astype(int)
         return [self._palette[i] for i in level]
+
+    def _draw_arrow(self, pos: np.ndarray) -> None:
+        """PtyRAD's scan arrow, from position 0 to position 9 (or the last); the head is
+        drawn in screen pixels at the tip."""
+        (y0, x0), (y1, x1) = pos[0], pos[min(ARROW_TO, len(pos) - 1)]
+        self.arrow_ends = (float(x0), float(y0), float(x1), float(y1))
+        self.arrow.setData([x0, x1], [y0, y1], pen=pg.mkPen(ARROW_COLOR, width=3))
+        # the head ignores the view's transform: its angle is on screen, where y points
+        # down (rows down) and 0° points left, clockwise positive
+        angle = float(np.degrees(np.arctan2(-(y1 - y0), -(x1 - x0))))
+        self.arrow_head.setStyle(angle=angle)
+        self.arrow_head.setPos(float(x1), float(y1))
 
     def _draw(self) -> None:
         m, r = self.model, self.result
@@ -160,18 +229,27 @@ class PositionsView(View):
         n = len(pos)
         keep, k = views.sample_positions(n, self.grid, self.most.value())
         shown = pos[keep]
-        self.dots.setData(shown[:, 1], shown[:, 0], brush=self._brushes(keep),
-                          size=self.size.value())
-        self.dots.setVisible(self.show_dots.isChecked())
+        size = self.size.value()
+        self.dots.setData(shown[:, 1], shown[:, 0], brush=self._brushes(keep), size=size)
+        self._draw_arrow(pos)
+        for it in (self.dots, self.arrow, self.arrow_head):
+            it.setVisible(self.show_dots.isChecked() and (it is self.dots or n > 1))
+        d = r["displacement"]
+        if d is not None:
+            ref = r["reference_positions"][keep] + 0.5
+            muted = pg.mkColor(t.muted)
+            muted.setAlpha(200)
+            self.ref.setData(ref[:, 1], ref[:, 0], brush=pg.mkBrush(muted), size=size)
+        else:
+            self.ref.setData([], [])
+        self.ref.setVisible(d is not None and self.show_ref.isChecked())
         if k == 1:
             drawn = f"all {n} positions drawn"
         elif self.grid is not None:
             drawn = f"{len(shown)} of {n} positions drawn (every {_ordinal(k)} row and column)"
         else:
             drawn = f"{len(shown)} of {n} positions drawn (every {_ordinal(k * k)})"
-        dx = m.dx or 1.0
-        unit = "Å" if m.dx else "px"
-        d = r["displacement"]
+        dx, unit = (m.dx, "Å") if self.units == "A" and m.dx else (1.0, "px")
         if d is None:
             moved = ("no reference to compare with (v1 keeps no initial positions; open the "
                      "run's folder to compare with its first saved model)")
@@ -186,7 +264,10 @@ class PositionsView(View):
         self.model = None
         self.result = None
         self.grid = None
-        self.dots.setData([], [])
+        self.arrow_ends = None
+        for it in (self.ref, self.dots, self.arrow):
+            it.setData([], [])
+        self.arrow_head.hide()
         self.image.clear()
         self.stats.setText("")
 

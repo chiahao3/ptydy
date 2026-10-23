@@ -459,17 +459,65 @@ def test_positions_tab(ins, run, qtbot):
     pv.most.setValue(9)  # 6 x 6 raster: every 2nd row and column
     x, y = pv.dots.getData()
     assert len(x) == 9 and "every 2nd" in pv.stats.text()
-    # coloured by the fast-scan index: one colour per column of the raster
-    colours = {p.brush().color().name() for p in pv.dots.points()}
-    assert len(colours) == 3
-    pv.color_buttons.picked.emit("order")  # by scan order: every kept dot its own
+    # coloured by scan order (as PtyRAD's scan-position figure): every kept dot its own
     assert len({p.brush().color().name() for p in pv.dots.points()}) == 9
-    pv.color_buttons.picked.emit("plain")
-    assert len({p.brush().color().name() for p in pv.dots.points()}) == 1
+    # the scan arrow (PtyRAD's): from the first position to the 10th, with the dots
+    x0, y0, x1, y1 = pv.arrow_ends
+    assert (y0, x0) == pytest.approx(tuple(pos[0])) and (y1, x1) == pytest.approx(tuple(pos[9]))
+    assert pv.arrow.isVisible() and pv.arrow_head.isVisible()
+    # the head (screen-sized) sits at the 10th position and points away from the first
+    vb = pv.plot.getViewBox()
+    tip = vb.mapViewToScene(QtCore.QPointF(x1, y1))
+    base = vb.mapViewToScene(QtCore.QPointF(x0, y0))
+    head = pv.arrow_head.mapToScene(pv.arrow_head.boundingRect().center())
+    dist = lambda a, b: np.hypot(a.x() - b.x(), a.y() - b.y())  # noqa: E731
+    assert dist(pv.arrow_head.scenePos(), tip) < 1e-6
+    assert dist(head, base) < dist(tip, base)
     pv.show_dots.setChecked(False)
-    assert not pv.dots.isVisible()
+    assert not pv.dots.isVisible() and not pv.arrow.isVisible() and not pv.arrow_head.isVisible()
     pv.show_dots.setChecked(True)
-    assert pv.dots.isVisible()
+    assert pv.dots.isVisible() and pv.arrow.isVisible()
+
+
+def test_positions_reference_units_and_range(ins, run, qtbot):
+    """Reference positions on demand; axes in px or Å; one view range for the whole run
+    (PtyRAD's: the reference positions ± 10 px), kept while stepping through iterations."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("positions")
+    pv = ins.views["positions"]
+    settle(qtbot, ins)
+    m = ins.model
+    assert not pv.show_ref.isChecked() and not pv.ref.isVisible()
+    pv.show_ref.setChecked(True)
+    x, y = pv.ref.getData()
+    ref = pv.result["reference_positions"] + 0.5
+    assert pv.ref.isVisible() and len(x) == 36
+    np.testing.assert_allclose(np.sort(x), np.sort(ref[:, 1]))
+    pv.show_ref.setChecked(False)
+    assert not pv.ref.isVisible()
+
+    assert pv.units == "px" and "px" in pv.plot.getAxis("bottom").labelText
+    pv.unit_buttons.picked.emit("A")
+    assert "Å" in pv.plot.getAxis("bottom").labelText
+    assert pv.plot.getAxis("left").scale == pytest.approx(m.dx)
+    assert "Å" in pv.stats.text()
+    pv.unit_buttons.picked.emit("px")
+    assert pv.plot.getAxis("bottom").scale == 1.0 and "Å" not in pv.stats.text()
+
+    vb = pv.plot.getViewBox()
+    (x0, x1), (y0, y1) = vb.viewRange()
+    lo, hi = ref.min(0) - 10, ref.max(0) + 10
+    assert x0 <= lo[1] + 1e-6 and x1 >= hi[1] - 1e-6 and y0 <= lo[0] + 1e-6 and y1 >= hi[0] - 1e-6
+    assert min(x1 - x0, y1 - y0) < m.object_shape[-1]  # the scan, not the whole canvas
+    before = [v for axis in vb.viewRange() for v in axis]
+    ins.timeline.step(-1)
+    settle(qtbot, ins)
+    assert pv.model.niter != m.niter
+    assert [v for axis in vb.viewRange() for v in axis] == pytest.approx(before)
+    pv.range_buttons.picked.emit("object")
+    (x0, x1), (y0, y1) = vb.viewRange()
+    assert x1 - x0 >= m.object_shape[-1] - 1 and y1 - y0 >= m.object_shape[-2] - 1
 
 
 def test_figures_tab_saved_and_drawn(ins, run, qtbot):
