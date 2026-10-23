@@ -422,6 +422,15 @@ def test_flexloader_preview_reads_in_the_background(qtbot, tmp_path, monkeypatch
     dialog.reject()
 
 
+def test_recent_files_that_are_gone_are_dropped(win, tmp_path):
+    kept = tmp_path / "kept.npy"
+    np.save(kept, np.zeros((2, 2, 4, 4), np.float32))
+    win.settings.setValue("recent", [str(tmp_path / "deleted.raw"), str(kept)])
+    win._refresh_recent()
+    assert [a.text() for a in win.recent_menu.actions()] == [str(kept)]
+    assert win.settings.value("recent") == [str(kept)]
+
+
 def test_raw_dialog_checks_layout(qtbot, tmp_path):
     from ptydy.gui.dialogs.raw import RawOptionsDialog
 

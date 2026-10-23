@@ -629,6 +629,14 @@ def test_a_mixed_drop_opens_each_file_in_its_app(shell, ins, tmp_path, qtbot, da
     assert shell.current_app is (ins if dataset_first else shell.viewer)
 
 
+def test_recent_runs_that_are_gone_are_dropped(ins, run, tmp_path):
+    from ptydy.gui.inspector.app import RECENT_KEY
+
+    ins.settings.setValue(RECENT_KEY, [str(tmp_path / "pruned_run"), str(run)])
+    assert ins.recent() == [str(run)]
+    assert ins.settings.value(RECENT_KEY) == [str(run)]
+
+
 def test_not_ptyrad_is_reported(ins, tmp_path):
     p = tmp_path / "x.txt"
     p.write_text("hi")

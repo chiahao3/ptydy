@@ -784,9 +784,11 @@ class ResultInspector(PipelineApp):
         if self.settings is None:
             return []
         v = self.settings.value(RECENT_KEY, [])
-        if isinstance(v, str):
-            v = [v]
-        return [p for p in (v or []) if p]
+        items = [p for p in ([v] if isinstance(v, str) else v or []) if p]
+        there = [p for p in items if Path(p).exists()]  # runs get pruned
+        if len(there) != len(items):
+            self.settings.setValue(RECENT_KEY, there)
+        return there
 
     def _remember(self, path: Path) -> None:
         if self.settings is None:

@@ -768,8 +768,13 @@ class DataViewer(PipelineApp):
 
     # ---- recent files
     def _recent(self) -> list[str]:
+        """The recent files that still exist (the others are dropped from the list)."""
         v = self.settings.value("recent", [])
-        return [v] if isinstance(v, str) else list(v or [])
+        items = [v] if isinstance(v, str) else list(v or [])
+        there = [p for p in items if Path(p).exists()]
+        if len(there) != len(items):
+            self.settings.setValue("recent", there)
+        return there
 
     def _add_recent(self, path: str) -> None:
         items = [path] + [p for p in self._recent() if p != path]
