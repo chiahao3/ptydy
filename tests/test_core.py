@@ -214,3 +214,25 @@ def test_ewpc_of_a_non_square_pattern_has_one_step(shape):
     row[c - 2:c + 3] = col[c - 2:c + 3] = 0
     assert abs(int(np.argmax(row)) - c) == abs(int(np.argmax(col)) - c) == n // 8
 
+
+def test_calibration_state_is_an_explicit_flag():
+    """"Size exactly 1.0 means uncalibrated" made a real 1.0 Å step (or 1 mrad pixel)
+    uncalibrated. Each space now has a flag: given, or set with its size and units (length
+    units: calibrated; pixels: not), or, for files without it, read from the units."""
+    from ptydy.core.datacube import Calibration
+
+    assert not Calibration().r_is_calibrated() and not Calibration().q_is_calibrated()
+    one = Calibration(R_pixel_size=1.0, R_pixel_units="A", Q_pixel_size=1.0,
+                      Q_pixel_units="mrad")
+    assert one.r_is_calibrated() and one.q_is_calibrated()
+    assert not Calibration(R_pixel_size=0.4, R_pixel_units="pixels").r_is_calibrated()
+    assert not Calibration(R_pixel_size=1.0, R_pixel_units="A",
+                           R_calibrated=False).r_is_calibrated()  # the flag wins
+    cal = Calibration()
+    cal.set_R_pixel_size(0.4)
+    assert not cal.r_is_calibrated()  # still in pixels
+    cal.set_R_pixel_units("nm")
+    assert cal.r_is_calibrated() and cal["R_calibrated"] is True
+    cal["R_pixel_units"] = "pixels"
+    assert not cal.r_is_calibrated()
+    assert cal.copy().to_dict() == cal.to_dict()

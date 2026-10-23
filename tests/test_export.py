@@ -246,3 +246,29 @@ def test_ptyrad_hints_convert_um_and_pm():
     assert h["meas_calibration"] == {"mode": "dk", "value": pytest.approx(0.05)}
     h = ptyrad_hints(cube(R_pixel_size=40.0, R_pixel_units="pm"), ExportOptions())
     assert h["pos_scan_step_size"] == pytest.approx(0.4)
+
+
+def test_the_calibration_flags_are_saved(tmp_path):
+    dc = cube(R_pixel_size=1.0, R_pixel_units="A")  # a real 1.0 Å step
+    assert ptyrad_hints(dc, ExportOptions())["pos_scan_step_size"] == pytest.approx(1.0)
+    dc.calibration["Q_calibrated"] = False  # e.g. a detector pixel known to be wrong
+    back = open_datacube(save_datacube(dc, tmp_path / "x.h5")).calibration
+    assert back.r_is_calibrated() and not back.q_is_calibrated()
+
+
+def test_a_0_4_0_export_with_the_fake_calibration_reads_as_uncalibrated(tmp_path):
+    """0.4.0's fast-acbf wrote 1 Å / 1 Å⁻¹ into uncalibrated datasets, and an export kept
+    it (with no flags). That exact pair reads as uncalibrated, with a note."""
+    import h5py
+
+    dc = cube(R_pixel_size=1.0, R_pixel_units="A", Q_pixel_size=1.0, Q_pixel_units="A^-1")
+    path = save_datacube(dc, tmp_path / "old.h5")
+    with h5py.File(path, "r+") as f:  # as 0.4.0 wrote it
+        f.attrs["ptydy_version"] = "0.4.0"
+        for k in ("R_calibrated", "Q_calibrated"):
+            del f["ptydy/calibration"].attrs[k]
+    back = open_datacube(path)
+    assert not back.calibration.r_is_calibrated() and not back.calibration.q_is_calibrated()
+    assert any("1 Å" in n for n in back.notes)
+    same = open_datacube(save_datacube(dc, tmp_path / "new.h5"))  # flags saved: kept
+    assert same.calibration.r_is_calibrated()

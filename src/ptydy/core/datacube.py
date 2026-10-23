@@ -42,6 +42,10 @@ class Calibration:
     - ``Q_pixel_size`` / ``Q_pixel_units``: detector pixel (``"A^-1"``, ``"mrad"``, ...)
     - ``QR_rotation`` (rad) and ``QR_flip`` (transpose): detector vs scan orientation
     - ``voltage`` (V) and ``convergence_semiangle_mrad``
+    - ``R_calibrated`` / ``Q_calibrated``: whether the space is calibrated. Setting a
+      pixel size or units sets it (length units: calibrated, pixels: not); a file without
+      it (py4DSTEM, older exports) is judged by its units. A size of exactly 1 is a value
+      like any other (a real 1 Å step), no longer a sign of "uncalibrated".
 
     Other keys are kept as-is (``calibration["anything"] = value``).
     """
@@ -49,6 +53,9 @@ class Calibration:
     def __init__(self, **values: Any):
         self._values: dict[str, Any] = dict(_DEFAULTS)
         self._values.update(values)
+        for space in ("R", "Q"):
+            self._values.setdefault(f"{space}_calibrated", not _pixel_units(
+                self._values[f"{space}_pixel_units"]))
 
     # ------------------------------------------------------------------ dict access
     def __getitem__(self, key: str) -> Any:
@@ -56,6 +63,10 @@ class Calibration:
 
     def __setitem__(self, key: str, value: Any) -> None:
         self._values[key] = value
+        if key in _AXIS_KEYS:  # a new size or units: the space's state follows its units
+            space = key[0]
+            self._values[f"{space}_calibrated"] = not _pixel_units(
+                self._values[f"{space}_pixel_units"])
 
     def __contains__(self, key: str) -> bool:
         return key in self._values
@@ -81,25 +92,25 @@ class Calibration:
         return float(self._values["R_pixel_size"])
 
     def set_R_pixel_size(self, value: float) -> None:
-        self._values["R_pixel_size"] = float(value)
+        self["R_pixel_size"] = float(value)
 
     def get_R_pixel_units(self) -> str:
         return str(self._values["R_pixel_units"])
 
     def set_R_pixel_units(self, value: str) -> None:
-        self._values["R_pixel_units"] = str(value)
+        self["R_pixel_units"] = str(value)
 
     def get_Q_pixel_size(self) -> float:
         return float(self._values["Q_pixel_size"])
 
     def set_Q_pixel_size(self, value: float) -> None:
-        self._values["Q_pixel_size"] = float(value)
+        self["Q_pixel_size"] = float(value)
 
     def get_Q_pixel_units(self) -> str:
         return str(self._values["Q_pixel_units"])
 
     def set_Q_pixel_units(self, value: str) -> None:
-        self._values["Q_pixel_units"] = str(value)
+        self["Q_pixel_units"] = str(value)
 
     def get_QR_rotation(self) -> float:
         """Rotation of the detector relative to the scan, in radians."""
@@ -121,19 +132,20 @@ class Calibration:
         return None if v is None else float(v) / 1000.0
 
     def r_is_calibrated(self) -> bool:
-        return not _uncalibrated(self._values["R_pixel_units"], self._values["R_pixel_size"])
+        """The scan step is a calibration (see ``R_calibrated``), never in pixels."""
+        return bool(self._values["R_calibrated"]) and not _pixel_units(
+            self._values["R_pixel_units"])
 
     def q_is_calibrated(self) -> bool:
-        return not _uncalibrated(self._values["Q_pixel_units"], self._values["Q_pixel_size"])
+        return bool(self._values["Q_calibrated"]) and not _pixel_units(
+            self._values["Q_pixel_units"])
 
 
-def _uncalibrated(units: Any, size: Any) -> bool:
-    if str(units or "").strip().lower() in {"", "pixels", "pixel", "px"}:
-        return True
-    try:
-        return float(size) == 1.0
-    except (TypeError, ValueError):
-        return True
+_AXIS_KEYS = ("R_pixel_size", "R_pixel_units", "Q_pixel_size", "Q_pixel_units")
+
+
+def _pixel_units(units: Any) -> bool:
+    return str(units or "").strip().lower() in {"", "pixels", "pixel", "px"}
 
 
 @dataclass

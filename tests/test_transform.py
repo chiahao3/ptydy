@@ -310,3 +310,16 @@ def test_tiled_copy_for_far_strides(t, monkeypatch):
     out = apply_to_array(data, t, progress=lambda i, n: seen.append((i, n)))
     np.testing.assert_array_equal(out, ref)
     assert seen and seen[-1][0] == seen[-1][1]
+
+
+def test_transforms_carry_the_calibration_state():
+    """Rescaling or swapping pixel sizes is not a new calibration: an axis flagged
+    uncalibrated stays so (and the flags swap with the spaces)."""
+    cal = Calibration(R_pixel_size=1.0, R_pixel_units="A", R_calibrated=False,
+                      Q_pixel_size=0.02, Q_pixel_units="A^-1")
+    t = Transform(crop=(AxisCrop(step=2), AxisCrop(step=2), AxisCrop(), AxisCrop()))
+    new, _ = transform_calibration(cal, t)
+    assert new.get_R_pixel_size() == 2.0
+    assert not new.r_is_calibrated() and new.q_is_calibrated()
+    swapped, _ = transform_calibration(cal, Transform(permutation=(2, 3, 0, 1)))
+    assert swapped.r_is_calibrated() and not swapped.q_is_calibrated()

@@ -254,7 +254,13 @@ def _is_pixel_units(units: Any) -> bool:
 
 
 def _axis_uncalibrated(calibration, size_getter: str, units_getter: str) -> bool:
-    """A real/reciprocal axis is 'unset' at py4D pixel defaults (pixel units or size == 1)."""
+    """A real/reciprocal axis is 'unset': ptydy's calibration says so explicitly
+    (``r_is_calibrated`` / ``q_is_calibrated``); a py4D-style one without that is unset at
+    its pixel defaults (pixel units or size == 1)."""
+    explicit = getattr(calibration, "r_is_calibrated" if "_R_" in size_getter
+                       else "q_is_calibrated", None)
+    if callable(explicit):
+        return not explicit()
     units = _cal_get(calibration, units_getter, None)
     if _is_pixel_units(units):
         return True
@@ -373,10 +379,13 @@ def result_pixel_units(datacube) -> str:
 
 
 def _placeholder(calibration, size_getter: str, units_getter: str, value) -> bool:
-    """``value`` is the 1.0 that an uncalibrated axis resolves to, not a calibration."""
+    """``value`` is what an uncalibrated axis resolves to (its size in pixels, passed
+    through), not a calibration."""
     try:
-        return float(value) == 1.0 and _axis_uncalibrated(calibration, size_getter,
-                                                           units_getter)
+        size = _cal_get(calibration, size_getter)
+        resolved = float(size) if size is not None else 1.0
+        return float(value) == resolved and _axis_uncalibrated(calibration, size_getter,
+                                                               units_getter)
     except (TypeError, ValueError):
         return True
 

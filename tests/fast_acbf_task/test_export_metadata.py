@@ -88,10 +88,13 @@ def test_a_run_is_saved_and_comes_back_when_the_file_opens(shell, viewer, qtbot,
 
 
 def test_uncalibrated_bf_disk_is_not_a_convergence_angle(shell, qtbot):  # noqa: F811
+    from ptydy.core.datacube import Calibration
     from ptydy.testing import disk_datacube
 
     v = shell.viewer
-    v.set_datacube(disk_datacube()[0])
+    dc = disk_datacube()[0]
+    dc.calibration = Calibration()  # in pixels (the disk's own calibration is real)
+    v.set_datacube(dc)
     _wait(qtbot, lambda: not v._vi_busy)
     plugin = _plugin(shell)
     plugin.config.max_alpha_mrad = 3.0

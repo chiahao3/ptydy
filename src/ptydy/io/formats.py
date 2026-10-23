@@ -114,6 +114,21 @@ def normalize_units(units: str | None, reciprocal: bool) -> str:
     return table.get(u, u)
 
 
+def _bin_q(cal: Calibration, factor: int) -> None:
+    """The detector pixel of data binned ``factor`` × ``factor`` while loading (a rescaled
+    size: the calibration state stays)."""
+    calibrated = cal["Q_calibrated"]
+    cal.set_Q_pixel_size(cal.get_Q_pixel_size() * factor)
+    cal["Q_calibrated"] = calibrated
+
+
+def _fast_acbf_placeholders(cal: Calibration) -> bool:
+    """1 Å and 1 Å⁻¹ exactly: the placeholders 0.4.0's fast-acbf synced into uncalibrated
+    datasets (a real 1 Å⁻¹ detector pixel is implausible)."""
+    return (cal.get_R_pixel_units(), cal.get_R_pixel_size(), cal.get_Q_pixel_units(),
+            cal.get_Q_pixel_size()) == ("A", 1.0, "A^-1", 1.0)
+
+
 # ---------------------------------------------------------------------- EMPAD / raw frames
 class RawFramesReader:
     """Stacked binary frames with an optional per-frame footer (EMPAD by default).
@@ -268,7 +283,7 @@ class EmdfileReader:
             array = h5_memmap(dset)
             data = finish_array(dset if array is None else array, options, progress, notes)
         if options.bin_detector > 1:
-            cal.set_Q_pixel_size(cal.get_Q_pixel_size() * options.bin_detector)
+            _bin_q(cal, options.bin_detector)
         return DataCube(data, cal, name=path.name, notes=notes, metadata=meta)
 
     @staticmethod
@@ -325,9 +340,15 @@ class PtydyReader:
             elif array is None and dset.ndim == 3:
                 array = _ScanRows(dset, scan_shape)
             data = finish_array(dset if array is None else array, options, progress, notes)
-        cal = Calibration(**saved.pop("calibration", {}))
+        values = saved.pop("calibration", {})
+        cal = Calibration(**values)
+        if "R_calibrated" not in values and _fast_acbf_placeholders(cal):
+            cal["R_calibrated"] = cal["Q_calibrated"] = False
+            notes.append("Its calibration (1 Å scan step, 1 Å⁻¹ detector pixel) is what "
+                         "ptydy 0.4.0's fast-acbf wrote into uncalibrated datasets: read as "
+                         "uncalibrated")
         if options.bin_detector > 1:
-            cal.set_Q_pixel_size(cal.get_Q_pixel_size() * options.bin_detector)
+            _bin_q(cal, options.bin_detector)
         source = saved.get("source", {})
         try:
             meta = json.loads(source.get("metadata") or "{}")

@@ -328,6 +328,8 @@ def transform_calibration(cal: Calibration, t: Transform) -> tuple[Calibration, 
     """The calibration of the transformed data and notes on what could not be carried."""
     new = cal.copy()
     notes: list[str] = []
+    state = {"R": cal.r_is_calibrated(), "Q": cal.q_is_calibrated()}
+    """Rescaled or swapped sizes are not a new calibration: the flags are set back below."""
     f = [c.step * c.bin for c in t.crop]
     for space, (a, b), getter, setter in (
             ("scan", (0, 1), new.get_R_pixel_size, new.set_R_pixel_size),
@@ -356,15 +358,23 @@ def transform_calibration(cal: Calibration, t: Transform) -> tuple[Calibration, 
         new.set_R_pixel_units(new.get_Q_pixel_units())
         new.set_Q_pixel_size(r[0])
         new.set_Q_pixel_units(r[1])
+        state = {"R": state["Q"], "Q": state["R"]}
         notes.append("Scan and detector axes were swapped, and so were their pixel sizes.")
     else:
         notes.append(f"The axis order {p} mixes scan and detector axes: the calibration was "
                      "left as it was; check it in Calibration.")
+        _set_state(new, state)
         return new, notes
     rotation, flip = orientation_of(m)
     new.set_QR_rotation(rotation)
     new.set_QR_flip(flip)
+    _set_state(new, state)
     return new, notes
+
+
+def _set_state(cal: Calibration, state: dict[str, bool]) -> None:
+    for space, calibrated in state.items():
+        cal[f"{space}_calibrated"] = calibrated
 
 
 # ---------------------------------------------------------------------- datacube

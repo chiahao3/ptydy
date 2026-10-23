@@ -522,3 +522,15 @@ def test_result_units_follow_the_scan_calibration():
     assert result_pixel_units(SimpleNamespace(calibration=Calibration())) == "pixels"
     cal = Calibration(R_pixel_size=0.4, R_pixel_units="A")
     assert result_pixel_units(SimpleNamespace(calibration=cal)) == "Å"
+
+
+def test_fast_acbf_reads_the_explicit_flags():
+    from ptydy.core.datacube import Calibration
+    from ptydy.plugins.fast_acbf.calibration import is_calibration_unset
+
+    one = Calibration(R_pixel_size=1.0, R_pixel_units="A", Q_pixel_size=1.0,
+                      Q_pixel_units="mrad")
+    assert not is_calibration_unset(SimpleNamespace(calibration=one))  # 1.0 is a value
+    assert is_calibration_unset(SimpleNamespace(calibration=Calibration()))
+    one["Q_calibrated"] = False
+    assert is_calibration_unset(SimpleNamespace(calibration=one))
