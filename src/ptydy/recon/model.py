@@ -21,7 +21,11 @@ Conventions kept from PtyRAD (``ptyrad.analysis.extract``): arrays are ``[y, x]`
 rows down; the object is ``(omode, Nz, Ny, Nx)`` and the complex object is
 ``amp * exp(1j * phase)``; probe modes are ``(pmode, Ny, Nx)`` with the beam centred;
 ``crop_pos`` is the *top-left* corner of each probe window, so probe centres are
-``crop_pos + (Ny // 2, Nx // 2) + shifts`` in object pixels.
+``crop_pos + (Ny // 2, Nx // 2) + shifts`` in object pixels. A PtyRAD 1.x run with affine
+position refinement (``optimizable_tensors/probe_pos_affine``, ``model_attributes/{pos_ref,
+probe_pos_offsets}``) moves its positions by a global affine as well: they are
+``crop_pos + probe_pos_offsets`` (+ the half probe), and they started at ``pos_ref``
+through the ``scan_affine`` about its mean (PtyRAD's ``probe_pos_init``).
 
 The reader is plain h5py / numpy: ptydy does not need PtyRAD installed to read either
 layout.
@@ -132,7 +136,14 @@ class ReconModel:
     pos_shifts: np.ndarray | None = None
     """``(N, 2)`` float32 sub-pixel shifts (refined)."""
     init_pos_shifts: np.ndarray | None = None
-    """``(N, 2)`` initial shifts (v2 only)."""
+    """``(N, 2)`` initial shifts (v2; v1 with affine refinement: on top of the affine)."""
+    pos_offsets: np.ndarray | None = None
+    """``(N, 2)`` v1 with affine position refinement: the whole displacement from
+    ``crop_pos`` (affine and local shifts), so the positions are ``crop_pos + pos_offsets``."""
+    pos_ref: np.ndarray | None = None
+    """``(N, 2)`` v1 with affine position refinement: the grid the affine acts on."""
+    pos_affine: np.ndarray | None = None
+    """``(2, 2)`` v1 with affine position refinement: the refined ``I + probe_pos_affine``."""
     obj_tilts: np.ndarray | None = None
     """``(1 or N, 2)`` crystal tilts ``(ty, tx)`` in mrad."""
     omode_occu: np.ndarray | None = None
@@ -219,7 +230,7 @@ class ReconModel:
     def nbytes(self) -> int:
         n = 0
         for a in (self.obj_amp, self.obj_phase, self.probe, self.crop_pos, self.pos_shifts,
-                  self.init_pos_shifts):
+                  self.init_pos_shifts, self.pos_offsets, self.pos_ref):
             if isinstance(a, np.ndarray):
                 n += a.nbytes
         return n
@@ -283,18 +294,44 @@ class ReconModel:
             return None
         ny, nx = self.probe_shape
         pos = self.crop_pos.astype(np.float32) + np.array([ny // 2, nx // 2], np.float32)
-        if include_shifts and self.pos_shifts is not None \
-                and self.pos_shifts.shape == pos.shape:
-            pos = pos + self.pos_shifts.astype(np.float32)
+        if include_shifts:
+            if self.pos_offsets is not None and self.pos_offsets.shape == pos.shape:
+                pos = pos + self.pos_offsets.astype(np.float32)  # affine and local shifts
+            elif self.pos_shifts is not None and self.pos_shifts.shape == pos.shape:
+                pos = pos + self.pos_shifts.astype(np.float32)
         return self._select(pos, used_only)
 
+    @property
+    def pos_affine_init(self) -> np.ndarray | None:
+        """The affine the refinement started from (``scan_affine``; the identity if none)
+        of a v1 run with affine position refinement, else ``None``."""
+        if self.pos_ref is None:
+            return None
+        from .affine import compose_affine
+
+        a = np.asarray(self.scan_affine if self.scan_affine is not None else (), dtype=object)
+        if a.shape != (4,) or not all(_is_number(v) for v in a):
+            return np.eye(2)
+        return compose_affine(*(float(v) for v in a))
+
     def initial_positions(self, used_only: bool = False) -> np.ndarray | None:
-        """Probe centres before refinement: v2 stores the initial shifts; v1 does not
-        (``None``)."""
-        if self.crop_pos is None or self.init_pos_shifts is None:
+        """Probe centres before refinement: v2 stores the initial shifts; a v1 run with
+        affine refinement starts at ``pos_ref`` through the ``scan_affine`` about its
+        mean; other v1 runs keep nothing (``None``)."""
+        if self.crop_pos is None:
             return None
         ny, nx = self.probe_shape
-        pos = self.crop_pos.astype(np.float32) + np.array([ny // 2, nx // 2], np.float32)
+        half = np.array([ny // 2, nx // 2], np.float64)
+        if self.pos_ref is not None and self.pos_ref.shape == self.crop_pos.shape:
+            ref = self.pos_ref.astype(np.float64)
+            mu = ref.mean(0)
+            pos = (ref - mu) @ self.pos_affine_init + mu + half
+            if self.init_pos_shifts is not None and self.init_pos_shifts.shape == pos.shape:
+                pos = pos + self.init_pos_shifts
+            return self._select(pos.astype(np.float32), used_only)
+        if self.init_pos_shifts is None:
+            return None
+        pos = self.crop_pos.astype(np.float32) + half.astype(np.float32)
         if self.init_pos_shifts.shape == pos.shape:
             pos = pos + self.init_pos_shifts.astype(np.float32)
         return self._select(pos, used_only)
@@ -429,6 +466,12 @@ def _read_v1(f: h5py.File, m: ReconModel, arrays: bool) -> None:
     m.pos_shifts = _array(f, f"{opt}/probe_pos_shifts", np.float32)
     m.obj_tilts = _array(f, f"{opt}/obj_tilts", np.float32)
     m.crop_pos = _array(f, f"{attrs}/crop_pos")
+    # affine position refinement (PtyRAD 1.x, probe_pos_affine)
+    m.pos_offsets = _array(f, f"{attrs}/probe_pos_offsets", np.float32)
+    m.pos_ref = _array(f, f"{attrs}/pos_ref", np.float32)
+    m.init_pos_shifts = _array(f, f"{attrs}/probe_pos_shifts_init", np.float32)
+    dev = _array(f, f"{opt}/probe_pos_affine", np.float64)
+    m.pos_affine = np.eye(2) + dev if dev is not None and dev.shape == (2, 2) else None
     m.omode_occu = _array(f, f"{attrs}/omode_occu", np.float64)
     m.dx = _float(h5.get(f, f"{attrs}/dx"))
     m.dk = _float(h5.get(f, f"{attrs}/dk"))
