@@ -13,6 +13,8 @@ Related notes:
 - [notes/INSTRUCTION.md](notes/INSTRUCTION.md): user guide.
 - [RELEASING.md](RELEASING.md): release process and the private-repo CI workarounds.
 - [CHANGELOG.md](CHANGELOG.md): release notes.
+- [notes/health_check.md](notes/health_check.md): the session-12 review (bugs, crash,
+  calibration flags, benchmarks, layout).
 
 ---
 
@@ -219,8 +221,9 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    misreads their magnitudes).
 4. **P1 Viewer follow-ups from session 2.** Ribbon overflow on narrow windows (collapse
    group captions, then a » menu); remember per-pane colour map / scaling in QSettings;
-   a per-pane collapse of the footer (with the result pane open, two ~140 px footers
-   leave the virtual image small); decide where the remaining side content goes (e.g. a collapsible side sheet in the
+   ~~a per-pane collapse of the footer~~ (session 12: the histogram moved beside the
+   image and the footers shrank; with the result pane open the virtual image went
+   144 → 202 px at 1500 × 800); decide where the remaining side content goes (e.g. a collapsible side sheet in the
    viewer for detector presets and calibration); restyle the dashboard page (its preview
    panes still use `pg.ImageView` with the vertical histogram) with the viewer's
    `ImagePane`. *Done when* the checklist item "Session 2 layout" passes.
@@ -234,7 +237,8 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
 7. **P2 Metadata in readers.** Voltage from emdfile metadata (C60 files store
    `SoM2k/high tension`), EMPAD `.xml` scan size, phaser/abTEM sidecar `.json`/`params.txt`.
 8. **P3 Display polish.** Histogram colours from the theme, empty-view scale bar in the
-   dashboard.
+   dashboard; icon-only header tools for narrow panes (the χ maps' Fit / Copy / Export
+   elide at ~210 px).
 9. **P3 `ptydy-core` split.** Deferred (see §5): move shell/io/core into `ptydy-core` once
    veelsi is ready to depend on it.
 
@@ -670,6 +674,27 @@ acBF refinement recovers them much better. Mutation runs show the test catches k
 wrong flip order and a shift-model-only parity bug.
 [notes/acbf_ptyrad_parity.md](notes/acbf_ptyrad_parity.md). Released as **v0.4.0**
 (`dev` and `main` fast-forwarded, tag pushed, GitHub release → PyPI).
+
+**Session 12 (2026-10-22 / 23): health check and the side histogram.** Branch
+`cleanup/health-check` (from `dev` = v0.4.0), at the user's request (architecture, bugs,
+layout, performance; test-first, commit as you go, report). Fixed: a **segfault when
+switching datasets** (removed ROIs freed by the cyclic GC mid-construction; now deleted
+at once), fast-acbf **writing placeholder calibration** into uncalibrated datasets, µm /
+pm scan steps read as Å, the Calibration dialog dropping unknown units and rounding,
+`.npz` arrays not opening from the flexible loader (and read whole), stretched FFTs of
+non-square images, lost / repeated / stale virtual images, mixed drops, inspector polling
+on deleted files, lazy 2D objects; faster `classify` (no model reads), no second copy of
+in-memory arrays, the probe's focus search off the GUI thread. Round 2 (the user's
+answers): runs folders listed in the background and studies four levels deep, square
+EWPC, explicit `R_calibrated` / `Q_calibrated` flags instead of "size 1 = unset", a Log
+floor six decades below the maximum, the flexible-loader preview in the background,
+Transform's *Replace* text, recent lists without vanished paths; Live View kept on
+purpose. Then `design/side-histogram`: the histogram beside each image on a numbered
+axis, controls kept at the bottom (the user's choice after a first attempt that also
+moved and wrapped the controls). Benchmarks against 0.4.0 from local worktrees: no
+regression. Tests 824 → 878. Notes, benchmarks, matrix, open items:
+[notes/health_check.md](notes/health_check.md). Released as **v0.5.0** (`dev` and
+`main` fast-forwarded, tag pushed, GitHub release → PyPI).
 
 ---
 

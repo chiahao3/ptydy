@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+- Panes (data viewer, inspector, fast-acbf dashboard): the histogram stands beside each
+  image, full height, on a numbered axis of the values drawn (labelled log₁₀ / √ value
+  when that scaling is drawn), as in py4DGUI; the controls stay together under the image,
+  a row each. At 1500 × 800 with the result pane open the virtual image is 202 px tall
+  instead of 144. Notes: [notes/health_check.md](notes/health_check.md)
 - Calibration: each space has an explicit `R_calibrated` / `Q_calibrated` flag, set with
   its pixel size or units, saved with exports, carried through binning and transforms. A
   pixel size of exactly 1 no longer means "uncalibrated" (a real 1 Å step counts); files

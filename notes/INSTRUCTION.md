@@ -16,7 +16,8 @@
 
 - **Drag and drop** a file on the window, or **Open** in the ribbon (Ctrl+O), or the buttons
   on the start page. The start page also lists recent files; all of them are under the
-  arrow next to **Open ▸ Open recent**.
+  arrow next to **Open ▸ Open recent** (files that are gone are dropped from the list).
+  Datasets and PtyRAD outputs dropped together each open in their own app.
 - EMPAD `.raw` files open directly when the file name contains the scan size
   (`..._x<cols>_y<rows>...`). Otherwise the **raw frames** dialog asks for the detector size,
   data type, header and per-frame gap (the *EMPAD preset* fills them in) and the scan shape.
@@ -25,8 +26,9 @@
 - Other HDF5, MATLAB v7.3 `.mat`, Zarr and NumPy files open directly when they hold exactly
   one 4D array. Otherwise the **flexible loader** opens (also: Open ▸ Open with flexible
   loader, Ctrl+Shift+O): pick the array on the left, give each axis a role (scan Y/X,
-  detector Y/X, flattened scan with its Y × X factors, or a fixed index), check the preview,
-  and Load.
+  detector Y/X, flattened scan with its Y × X factors, or a fixed index), check the preview
+  (*Update preview* reads in the background), and Load. This includes the arrays of a
+  NumPy `.npz` archive, of which only the one opened is read.
 - **Open ▸ Load into memory**: *Automatic* copies the data into RAM when they use less than
   half of the free memory, and memory-maps them otherwise; *Always* / *Never* force it.
   **Open ▸ Bin detector on load** sums 2 × 2 or 4 × 4 detector pixels.
@@ -142,7 +144,8 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
 - **Result pane:** **Result** (ribbon or the virtual pane's header, Ctrl+R) shows it under
   the virtual image. **Show** picks the FFT of the virtual image, its complex FFT, the EWPC
   of the diffraction pattern, or the output of a task (a task that writes there opens the
-  pane).
+  pane). The FFT and EWPC of a non-square image are padded to a square first, so both
+  axes have the same k step and the scale bar holds in every direction.
 - **Beside each image:** the histogram of the values drawn, on a numbered axis (in log₁₀
   or √ units when that scaling is drawn). Drag its handles to set the levels (this turns
   Auto off).
@@ -168,7 +171,13 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
 - Detector pixel (Å⁻¹, nm⁻¹ or mrad). To calibrate from a feature of known size, first draw
   a **Circle** detector over it (the bright-field disk for a known convergence angle, or a
   Bragg ring), then enter its size and press *Set pixel from circle*.
-- Accelerating voltage, detector rotation and transpose (used by iCoM and fast-acbf).
+- Accelerating voltage ("not set" clears it), detector rotation and transpose (used by iCoM
+  and fast-acbf).
+- **OK** changes only the fields you edited. Units the dialog does not list (a file's own,
+  e.g. µm) are offered as they are.
+- Each space is either calibrated (a length, Å⁻¹ or mrad) or not (pixels), kept with the
+  dataset and saved with an export; a pixel size of exactly 1 is a value like any other.
+  Binning and transforms carry it; a scan/detector swap swaps it.
 
 ## fast-acbf (tcBF / acBF)
 
@@ -177,7 +186,9 @@ disabled "Not installed" entry whose tooltip gives the install command.
 
 In the **data viewer's ribbon** (FAST-ACBF group):
 
-- **tcBF** reconstructs the open dataset (no calibration needed). Its arrow has *Dataset
+- **tcBF** reconstructs the open dataset (no calibration needed: on an uncalibrated
+  dataset the result is shown in pixels, and the dataset's calibration is left as it is).
+  Its arrow has *Dataset
   orientation…* (flips, transpose, scan rotation, with automatic optimisation), *Coarse
   defocus search*, *Refine defocus* and *Reset aberrations*.
 - **acBF** needs the scan step, detector pixel and voltage; if they are missing the
@@ -269,8 +280,10 @@ without needing PtyRAD installed; the header says which format a file is.
 - **Open:** drop a `model_iter*.hdf5`, a run's output folder, or a folder of runs (an
   `output/` folder, a hypertune study) on the window; or **Open ▸ Model file…** (Ctrl+O)
   / **Folder…** (Ctrl+Shift+O) / **Recent**. A dropped model file opens its whole folder
-  at that iteration. A folder of runs lists them in the **Files** panel's *Folder*
-  section (state, iteration, loss); click one to open it.
+  at that iteration. A folder of runs (runs up to four levels down, e.g. a study laid out
+  as case / version / run) lists them in the **Files** panel's *Folder* section (state,
+  iteration, loss); click one to open it. The list is read in the background (the panel
+  says so); the newest run opens when it is in, unless you opened another run meanwhile.
 - **Several runs:** each run you open stays open, one **tab** per run under the ribbon
   (the tab names what differs between the open runs, e.g. `v1` / `ab3krim`; the tooltip
   has the path and state; drag to reorder, × or **Ctrl+W** to close, **+** to open more,
