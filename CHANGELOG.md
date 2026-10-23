@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Calibration: each space has an explicit `R_calibrated` / `Q_calibrated` flag, set with
+  its pixel size or units, saved with exports, carried through binning and transforms. A
+  pixel size of exactly 1 no longer means "uncalibrated" (a real 1 Å step counts); files
+  without the flags are judged by their units, and 0.4.0 exports holding fast-acbf's
+  placeholders (exactly 1 Å and 1 Å⁻¹) read as uncalibrated, with a note
+- Log scaling clips six decades below the image's (or stack's) maximum instead of at 10⁻³,
+  so images of small values are no longer flat
+- EWPC of a non-square pattern is padded to a square (one step on both axes), as the FFT
+- Inspector: a folder of runs is listed in the background (the panel says so; the newest
+  run opens when the list is in, unless another was opened meanwhile), and a study laid
+  out as case / version / run opens (runs are looked for four levels down, as listed)
+- Flexible loader: the preview reads in the background
+- Transform: "Replace" says whether the original can be brought back; recent lists drop
+  files and runs that are gone
+
 ### Fixed
 - Data viewer: a **segfault when switching datasets** (annulus detectors, result pane
   open; 2 runs in 3 of `tools/bench_viewer_tabs.py --part multi`): removed selector and
