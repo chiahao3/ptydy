@@ -489,13 +489,20 @@ def test_positions_reference_units_and_range(ins, run, qtbot):
     settle(qtbot, ins)
     m = ins.model
     assert not pv.show_ref.isChecked() and not pv.ref.isVisible()
+    colours = lambda item: {p.brush().color().name() for p in item.points()}  # noqa: E731
+    assert len(colours(pv.dots)) == 36  # alone: scan order (viridis)
     pv.show_ref.setChecked(True)
     x, y = pv.ref.getData()
     ref = pv.result["reference_positions"] + 0.5
     assert pv.ref.isVisible() and len(x) == 36
     np.testing.assert_allclose(np.sort(x), np.sort(ref[:, 1]))
+    # with the reference: PtyRAD's colours, initial C0 and optimised C1
+    assert colours(pv.ref) == {"#1f77b4"} and colours(pv.dots) == {"#ff7f0e"}
+    pv.show_dots.setChecked(False)  # the reference alone stays C0
+    assert colours(pv.ref) == {"#1f77b4"} and not pv.dots.isVisible()
+    pv.show_dots.setChecked(True)
     pv.show_ref.setChecked(False)
-    assert not pv.ref.isVisible()
+    assert not pv.ref.isVisible() and len(colours(pv.dots)) == 36
 
     assert pv.units == "px" and "px" in pv.plot.getAxis("bottom").labelText
     pv.unit_buttons.picked.emit("A")
@@ -744,3 +751,24 @@ def test_real_runs(ins, qtbot, pattern):
     ins.fit_aberrations()
     settle(qtbot, ins, timeout=60)
     assert ins.views["probe"].aberrations.result is not None
+
+
+def test_positions_tab_affine_refinement(qtbot, tmp_path):
+    """A PtyRAD 1.x run with affine position refinement: the positions include the
+    affine, the reference is the scan_affine grid and the footer gives both affines."""
+    import pyqtgraph as pg
+
+    from ptydy.gui.inspector.common import Context
+    from ptydy.gui.inspector.positions_view import PositionsView
+    from ptydy.recon.model import open_model
+    from ptydy.recon.synthetic import write_v1_model
+
+    pg.setConfigOptions(imageAxisOrder="row-major")
+    m = open_model(write_v1_model(tmp_path / "a.hdf5", affine=(1.0, 0.0, 3.0, 0.0)))
+    pv = PositionsView()
+    qtbot.addWidget(pv)
+    pv.show_model(m, Context())
+    x, y = pv.dots.getData()
+    np.testing.assert_allclose(np.sort(x), np.sort(m.probe_positions(used_only=True)[:, 1] + 0.5))
+    assert "initial positions" in pv.stats.text()
+    assert "rotation 3.00°" in pv.stats.text() and "e-" not in pv.stats.text()

@@ -1,9 +1,11 @@
 """The positions tab: the shape of the reconstructed scan pattern.
 
 The refined probe centres as dots, optionally over the object phase (the full canvas, so
-they line up), rows down. As PtyRAD's scan-position figure, the dots are coloured by
-their place in the scan (dark to bright, first to last) and a red arrow runs from the
+they line up), rows down. As PtyRAD's scan-position figure, a red arrow runs from the
 first position to the 10th (the fast-scan direction); it comes and goes with the dots.
+Alone, the dots are coloured by their place in the scan (dark to bright, first to
+last); with the reference positions they take PtyRAD's colours (initial C0, optimised
+C1), and the reference is always C0.
 Like the fast-acbf shift arrows, a dense scan is thinned to every k-th row and column of
 the raster (at most *Max* dots) so its shape stays readable. The reference positions
 (initial positions for v2, the first saved model's for v1) can be drawn beside them.
@@ -12,7 +14,8 @@ The axes read in object pixels or Å. *Range* sets one view for the whole run: t
 reference positions ± 10 px (PtyRAD's scan-position figure), or the object canvas; it is
 kept while stepping through the iterations, so a drift or an affine distortion shows as a
 change against a fixed frame. The footer gives the RMS / largest / mean displacement
-from the reference.
+from the reference and, for a run with affine position refinement, the affine it started
+from and the refined one.
 """
 
 from __future__ import annotations
@@ -33,6 +36,10 @@ DOT_CMAP = "viridis"
 DOT_RANGE = (0.25, 1.0)
 """The part of the map used: its darkest purple vanishes over the object phase."""
 DOT_LEVELS = 64
+REF_COLOR = "#1f77b4"
+"""matplotlib's C0: PtyRAD's initial positions."""
+OPT_COLOR = "#ff7f0e"
+"""matplotlib's C1: PtyRAD's optimised positions (beside the initial ones)."""
 ARROW_COLOR = "#e5383b"
 ARROW_TO = 9
 """PtyRAD's scan arrow: from position 0 to position 9."""
@@ -125,6 +132,7 @@ class PositionsView(View):
         self.model: ReconModel | None = None
         self.ctx = Context()
         self.result: dict | None = None
+        self.affine: dict | None = None
         self.grid: tuple[np.ndarray, np.ndarray] | None = None
         self._palette: list | None = None
         self._fitted = False
@@ -176,6 +184,7 @@ class PositionsView(View):
         self._shape = model.object_shape
         self.model, self.ctx = model, ctx
         self.result = views.position_stats(model, ctx.first)
+        self.affine = views.position_affine(model)
         self.grid = views.scan_grid(model)
         if self.grid is not None and len(self.grid[0]) != len(self.result["positions"]):
             self.grid = None
@@ -184,6 +193,12 @@ class PositionsView(View):
         if refit or not self._fitted:
             self._fit()
             self._fitted = True
+
+    @staticmethod
+    def _brush(color: str):
+        c = pg.mkColor(color)
+        c.setAlpha(220)
+        return pg.mkBrush(c)
 
     def _brushes(self, keep: np.ndarray) -> list:
         """Dark to bright from the first position to the last."""
@@ -230,19 +245,19 @@ class PositionsView(View):
         keep, k = views.sample_positions(n, self.grid, self.most.value())
         shown = pos[keep]
         size = self.size.value()
-        self.dots.setData(shown[:, 1], shown[:, 0], brush=self._brushes(keep), size=size)
+        d = r["displacement"]
+        with_ref = d is not None and self.show_ref.isChecked()
+        brush = self._brush(OPT_COLOR) if with_ref else self._brushes(keep)
+        self.dots.setData(shown[:, 1], shown[:, 0], brush=brush, size=size)
         self._draw_arrow(pos)
         for it in (self.dots, self.arrow, self.arrow_head):
             it.setVisible(self.show_dots.isChecked() and (it is self.dots or n > 1))
-        d = r["displacement"]
         if d is not None:
             ref = r["reference_positions"][keep] + 0.5
-            muted = pg.mkColor(t.muted)
-            muted.setAlpha(200)
-            self.ref.setData(ref[:, 1], ref[:, 0], brush=pg.mkBrush(muted), size=size)
+            self.ref.setData(ref[:, 1], ref[:, 0], brush=self._brush(REF_COLOR), size=size)
         else:
             self.ref.setData([], [])
-        self.ref.setVisible(d is not None and self.show_ref.isChecked())
+        self.ref.setVisible(with_ref)
         if k == 1:
             drawn = f"all {n} positions drawn"
         elif self.grid is not None:
@@ -258,11 +273,24 @@ class PositionsView(View):
             moved = (f"displacement from {r['reference']}: RMS {r['rms'] * dx:.3g} {unit}, "
                      f"largest {r['max'] * dx:.3g} {unit}, mean [y, x] = "
                      f"[{mean[0] * dx:.3g}, {mean[1] * dx:.3g}] {unit}")
+        a = self.affine
+        if a is not None:
+            moved += (f" · affine {self._affine_text(a['initial'])} at the start, now "
+                      f"{self._affine_text(a['current'])}")
         self.stats.setText(f"iter {m.niter} · {drawn} · {moved}")
+
+    @staticmethod
+    def _affine_text(p) -> str:
+        scale, asym, rot, shear = p
+        # fixed decimals: the fit leaves ~1e-12 where PtyRAD's value is exactly 0
+        asym, rot, shear = (round(v, n) + 0.0 for v, n in ((asym, 4), (rot, 2), (shear, 2)))
+        return (f"(scale {scale:.4f}, asymmetry {asym:.4f}, rotation {rot:.2f}°, "
+                f"shear {shear:.2f}°)")
 
     def clear(self) -> None:
         self.model = None
         self.result = None
+        self.affine = None
         self.grid = None
         self.arrow_ends = None
         for it in (self.ref, self.dots, self.arrow):
