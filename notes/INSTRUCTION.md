@@ -358,7 +358,9 @@ Tabs:
 - **Positions:** the shape of the reconstructed scan: the probe positions as dots over
   the object phase, coloured by scan order (dark to bright, first to last), with a red
   arrow from the first position to the 10th (the fast-scan direction), as PtyRAD's
-  scan-position figure. A dense scan is thinned to every k-th row and column (at most
+  scan-position figure; with the reference shown, PtyRAD's colours instead (initial
+  blue C0, optimised orange C1). The dots are probe centres (PtyRAD's figure plots the
+  windows' top-left corners, half a probe up and left). A dense scan is thinned to every k-th row and column (at most
   **Max** dots, 1024 by default; the footer says which); **Size** sets the dots' size.
   **Positions** hides the dots and the arrow, **Reference** shows where they started
   (v2 stores the initial positions, for v1 the first saved model is the reference),
@@ -366,7 +368,9 @@ Tabs:
   (the reference positions ± 10 px, as PtyRAD) or *Object* (the whole canvas); the view
   stays put while you step through the iterations, so a drift or an affine distortion
   shows against a fixed frame. The footer gives the RMS / largest / mean displacement
-  from the reference, in the axes' unit.
+  from the reference, in the axes' unit, and for a run with affine position refinement
+  the affine it started from (`scan_affine`) and the refined one (scale, asymmetry,
+  rotation, shear).
 - **Figures:** *Saved by PtyRAD*: the summary PNGs in the folder, for the iteration on
   screen (the latest saved at or before it). *Draw with PtyRAD*: PtyRAD's own plotting
   functions (loss, convergence dashboard, probe modes, positions, tilts, learning rates,
