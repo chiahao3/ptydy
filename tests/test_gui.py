@@ -804,6 +804,7 @@ def test_colorbar_and_readout_only_footer(pane):
     assert pane.colorbar.levels() == pytest.approx((-1.0, 1.0))
     assert pane.footer.isVisible() and pane.readout.isVisible()
     assert not pane.hist.isVisible() and not pane.auto_button.isVisible()
+    assert not pane.side.isVisible()  # the colour bar shows the levels: no empty column
     pane.value_units = "rad"
     pane.show_value_at(2, 3)
     assert pane.readout.text().endswith("rad") and "[2, 3]" in pane.readout.text()
