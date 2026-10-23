@@ -146,7 +146,7 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
 - **Under each image:** mean, min, max and std of the image, the value under the cursor,
   and the **Display** row: scaling (Linear, Log, Sqrt; the diffraction pane starts in
   Sqrt; on an image with negative values, e.g. a background-subtracted pattern, Sqrt
-  clips them at 0 and Log at 0.001), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
+  clips them at 0 and Log six decades below the maximum), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
   (this turns Auto off); the arrow next to Auto sets the percentile range and autoscales
   once. **View ▸ Controls** in the ribbon hides all of this to give the images the space.
 - **Header of each image:** **Fit** shows the whole image, **Copy** copies it as displayed,

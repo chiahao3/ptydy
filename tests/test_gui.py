@@ -684,7 +684,7 @@ def test_cyclic_colormap_wraps_phase(pane):
 def test_scaling_clips_negative_values(pane):
     """Log / Sqrt clip negative values (e.g. a background-subtracted diffraction pattern)
     instead of falling back to linear: the chosen scaling is drawn and stays offered."""
-    from ptydy.core.imaging import LOG_FLOOR, Scaling
+    from ptydy.core.imaging import Scaling, log_floor
 
     rng = np.random.default_rng(1)
     pane.set_image(rng.random((16, 16)), reset=True)
@@ -698,7 +698,7 @@ def test_scaling_clips_negative_values(pane):
     assert "clip" in pane.scale_buttons.toolTip()
     pane.set_scaling(Scaling.LOG)
     np.testing.assert_allclose(pane.image_item.image,
-                               np.log10(np.maximum(signed, LOG_FLOOR)))
+                               np.log10(np.maximum(signed, log_floor(signed))))
     assert np.all(np.isfinite(pane.image_item.getLevels()))
     pane.set_image(rng.random((16, 16)))  # nothing to clip: no note
     assert "clip" not in pane.scale_buttons.toolTip()

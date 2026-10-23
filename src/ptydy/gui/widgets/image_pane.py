@@ -19,7 +19,8 @@ range). The wrapped colour maps (offered to panes that list them, e.g. for phase
 or cyclic, draw the value modulo 2π over a fixed 0 – 2π range.
 
 The scaling buttons show the scaling that is drawn. Log and Sqrt clip negative values
-(e.g. of a background-subtracted diffraction pattern): Sqrt at 0, Log at ``LOG_FLOOR``,
+(e.g. of a background-subtracted diffraction pattern): Sqrt at 0, Log at ``LOG_DECADES``
+below the maximum (of the level stack, when one is set),
 and the scaling tooltip says so. A quantity where they make no sense (a probe phase, an
 angle) is set *linear only* (``linear_only`` in the display state): it is drawn linearly
 and offers Linear only; a wrapped colour map or a complex image draws no scaling at
@@ -49,11 +50,12 @@ import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...core.imaging import (
-    LOG_FLOOR,
+    LOG_DECADES,
     Scaling,
     complex_to_rgb,
     fill_mask,
     image_stats,
+    log_floor,
     percentile_levels,
     scale,
     stack_levels,
@@ -549,7 +551,15 @@ class ImagePane(QtWidgets.QWidget):
         """``raw`` as drawn before the levels: scaled, or modulo 2π (wrapped maps)."""
         if self.cmap in WRAPPED:
             return np.mod(np.asarray(raw, dtype=np.float64), TWO_PI)
-        return scale(raw, self.effective_scaling())
+        stack = self.level_stack
+        floor = (self._stack_floor() if stack is not None and not np.iscomplexobj(stack)
+                 else None)  # the slices of a stack share their floor and levels
+        return scale(raw, self.effective_scaling(), floor)
+
+    def _stack_floor(self) -> float:
+        if "floor" not in self._stack_levels:
+            self._stack_levels["floor"] = log_floor(self.level_stack)
+        return self._stack_levels["floor"]
 
     def _complex_rgb(self, raw: np.ndarray) -> np.ndarray:
         """Hue = phase, brightness = magnitude between the percentiles of this image, or
@@ -703,7 +713,7 @@ class ImagePane(QtWidgets.QWidget):
             note = "; this quantity is drawn linearly (Log and Sqrt do not apply)"
         elif self._signed:
             note = ("; the image has negative values: Sqrt clips them at 0, Log at "
-                    f"{LOG_FLOOR:g}")
+                    f"10⁻{LOG_DECADES} of the maximum")
         self.scale_buttons.setToolTip("Intensity scaling (display only)" + note)
         self.cmap_combo.blockSignals(True)
         self.cmap_combo.setCurrentIndex(self.cmap_combo.findData(self.cmap))

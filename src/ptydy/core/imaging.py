@@ -6,8 +6,9 @@ import enum
 
 import numpy as np
 
-LOG_FLOOR = 1e-3
-"""Smallest value taken into log scaling (log of zero or negative counts is undefined)."""
+LOG_DECADES = 6
+"""Log scaling clips at this many decades below the maximum (the log of zero or negative
+counts is undefined; an absolute floor flattened images of small values)."""
 
 
 class Scaling(enum.Enum):
@@ -16,14 +17,24 @@ class Scaling(enum.Enum):
     SQRT = "Square root"
 
 
-def scale(image: np.ndarray, mode: Scaling) -> np.ndarray:
-    """Intensity scaling applied before display (never to the data itself)."""
+def log_floor(image: np.ndarray) -> float:
+    """The smallest value Log scaling keeps: :data:`LOG_DECADES` below the largest finite
+    value (1 when nothing is positive)."""
+    a = np.asarray(image)
+    finite = a[np.isfinite(a)]
+    peak = float(finite.max()) if finite.size else 0.0
+    return peak * 10.0 ** -LOG_DECADES if peak > 0 else 1.0
+
+
+def scale(image: np.ndarray, mode: Scaling, floor: float | None = None) -> np.ndarray:
+    """Intensity scaling applied before display (never to the data itself). Log clips at
+    ``floor`` (default :func:`log_floor` of the image; a stack passes its own)."""
     image = np.asarray(image, dtype=np.float64)
     match mode:
         case Scaling.LINEAR:
             return image
         case Scaling.LOG:
-            return np.log10(np.maximum(image, LOG_FLOOR))
+            return np.log10(np.maximum(image, log_floor(image) if floor is None else floor))
         case Scaling.SQRT:
             return np.sqrt(np.maximum(image, 0.0))
     raise ValueError(f"Unknown scaling {mode!r}")
@@ -186,9 +197,10 @@ def stack_levels(stack: np.ndarray, low: float = 0.5, high: float = 99.5,
         raise TypeError("stack_levels needs a real stack; pass np.abs(stack) for a "
                         "magnitude range")
     kept, degenerate = [], []
+    floor = log_floor(stack)  # one for every slice
     for s in np.asarray(stack):
         valid = fill_mask(s)
-        values = scale(s if valid is None else s[valid], scaling).ravel()
+        values = scale(s if valid is None else s[valid], scaling, floor).ravel()
         raw = s if valid is None else s[valid]
         (degenerate if np.mean(raw == 0) > max_zero_fraction else kept).append(values)
     pooled = np.concatenate(kept or degenerate)

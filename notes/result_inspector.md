@@ -110,7 +110,8 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    Decision 10's rule (any negative pixel → drawn linearly, Log / Sqrt greyed) made
    background-subtracted diffraction patterns, which have a few negative pixels, lose
    Sqrt / Log in the data viewer. `ImagePane` now draws the chosen scaling on any real
-   image (`scale()` clips: Sqrt at 0, Log at `LOG_FLOOR` = 1e-3) and says so in the
+   image (`scale()` clips: Sqrt at 0, Log at 10⁻⁶ of the maximum, `LOG_DECADES`; it was
+   an absolute 1e-3 until the health check) and says so in the
    scaling tooltip. A quantity that takes no Log / Sqrt is marked `linear_only` in its
    display state: the probe phase (both spaces, whatever colour map). Wrapped colour
    maps and complex images stay linear. The object phase is *not* linear only (the user

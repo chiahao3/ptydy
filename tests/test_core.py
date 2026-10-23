@@ -236,3 +236,29 @@ def test_calibration_state_is_an_explicit_flag():
     cal["R_pixel_units"] = "pixels"
     assert not cal.r_is_calibrated()
     assert cal.copy().to_dict() == cal.to_dict()
+
+
+def test_log_scaling_clips_relative_to_the_maximum():
+    """Log clipped at an absolute 10⁻³: an image of small values (a normalised intensity)
+    drew as one flat field. The floor is now 10⁻⁶ of the image's maximum."""
+    small = np.array([[1e-13, 1e-7], [1e-6, 1e-5]])
+    out = imaging.scale(small, imaging.Scaling.LOG)
+    assert out[1, 1] == pytest.approx(-5.0) and out[0, 1] == pytest.approx(-7.0)
+    assert out[0, 0] == pytest.approx(-11.0)  # 10⁻⁶ of 10⁻⁵: clipped there
+    counts = np.array([[0.0, -3.0], [10.0, 1e4]])  # zeros and negative noise
+    out = imaging.scale(counts, imaging.Scaling.LOG)
+    assert out[0, 0] == out[0, 1] == pytest.approx(-2.0) and out[1, 1] == pytest.approx(4.0)
+    assert np.all(np.isfinite(imaging.scale(np.zeros((2, 2)), imaging.Scaling.LOG)))
+    assert imaging.scale(small, imaging.Scaling.LOG, floor=1e-8)[0, 0] == pytest.approx(-8.0)
+
+
+def test_a_stack_takes_one_log_floor():
+    """Slices of one stack are clipped at the same value (the stack's), as they share
+    their display levels."""
+    stack = np.stack([np.full((4, 4), 1e-3), np.full((4, 4), 1e3)])
+    stack[0, 0, 0] = stack[1, 0, 0] = 0.0
+    floor = imaging.log_floor(stack)
+    assert floor == pytest.approx(1e-3)
+    lo, hi = imaging.stack_levels(stack, 0, 100, scaling=imaging.Scaling.LOG,
+                                  max_zero_fraction=1.0)
+    assert (lo, hi) == pytest.approx((-3.0, 3.0))
