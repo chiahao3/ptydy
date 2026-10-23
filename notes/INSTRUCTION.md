@@ -143,12 +143,16 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
   the virtual image. **Show** picks the FFT of the virtual image, its complex FFT, the EWPC
   of the diffraction pattern, or the output of a task (a task that writes there opens the
   pane).
-- **Under each image:** mean, min, max and std of the image, the value under the cursor,
-  and the **Display** row: scaling (Linear, Log, Sqrt; the diffraction pane starts in
-  Sqrt; on an image with negative values, e.g. a background-subtracted pattern, Sqrt
-  clips them at 0 and Log six decades below the maximum), colour map (gray by default), **Auto**, and the histogram on the right. Drag the histogram's handles to set the levels
-  (this turns Auto off); the arrow next to Auto sets the percentile range and autoscales
-  once. **View ▸ Controls** in the ribbon hides all of this to give the images the space.
+- **Beside each image:** the histogram of the values drawn, on a numbered axis (in log₁₀
+  or √ units when that scaling is drawn). Drag its handles to set the levels (this turns
+  Auto off). Under it: the scaling (Lin, Log, Sqrt; the diffraction pane starts in Sqrt;
+  on an image with negative values, e.g. a background-subtracted pattern, Sqrt clips them
+  at 0 and Log six decades below the maximum), the colour map (gray by default) and
+  **Auto**, whose arrow sets the percentile range and autoscales once.
+- **Under each image:** mean, min, max and std of the image and the value under the
+  cursor on one line, then the pane's own controls, which wrap to the pane's width.
+  **View ▸ Controls** in the ribbon hides them and the display buttons to give the images
+  the space; the histogram stays.
 - **Header of each image:** **Fit** shows the whole image, **Copy** copies it as displayed,
   **Export** saves it as TIFF (raw values, float32; complex images as two pages) or PNG
   (as displayed, in its colour map).
