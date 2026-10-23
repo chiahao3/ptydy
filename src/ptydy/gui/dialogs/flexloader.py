@@ -26,6 +26,7 @@ from ...io.selection import (
     validate_selection,
 )
 from ..widgets import clear_layout
+from ..workers import run_async
 
 USER_ROLE = QtCore.Qt.ItemDataRole.UserRole
 
@@ -41,6 +42,8 @@ class FlexLoaderDialog(QtWidgets.QDialog):
         self.index_boxes: list[QtWidgets.QSpinBox] = []
         self.scan_y_boxes: list[QtWidgets.QSpinBox] = []
         self.scan_x_boxes: list[QtWidgets.QSpinBox] = []
+        self._preview_key = None
+        """The array and mapping of the preview being read."""
 
         self.setWindowTitle(f"Flexible loader — {Path(filepath).name}")
         self.resize(980, 640)
@@ -262,19 +265,51 @@ class FlexLoaderDialog(QtWidgets.QDialog):
             self.preview_status.setText("Preview not updated.")
 
     def _update_preview(self) -> None:
-        node, source = self.selected_node, self.source
-        if node is None or source is None or not node.is_array:
+        """Read the central pattern and the axial bright field in the background (the
+        latter reads every scan position: the whole file when it is compressed), from a
+        handle of its own (the dialog may close meanwhile)."""
+        node = self.selected_node
+        if node is None or self.source is None or not node.is_array:
             return
-        try:
-            previews = load_preview_arrays(source.get_array(node.path), self.get_selection())
-        except Exception as exc:
-            QtWidgets.QMessageBox.critical(self, "Could not update preview", str(exc))
+        key = (node.path, self.get_selection())
+        self._preview_key = key
+        self.preview_button.setEnabled(False)
+        self.preview_status.setText("Reading the preview…")
+        path, filepath = node.path, self.filepath
+
+        def read():
+            source = open_source(filepath)
+            try:
+                source.scan()
+                return load_preview_arrays(source.get_array(path), key[1])
+            finally:
+                source.close()
+
+        run_async(read, on_done=lambda previews: self._preview_read(key, previews),
+                  on_error=lambda tb: self._preview_failed(key, tb))
+
+    def _preview_current(self, key) -> bool:
+        """The preview of ``key`` still matters (the dialog is open, the mapping unchanged);
+        the button comes back either way."""
+        if self.source is None:
+            return False
+        self._update_load_enabled()
+        return key == self._preview_key and self.selected_node is not None \
+            and key == (self.selected_node.path, self.get_selection())
+
+    def _preview_read(self, key, previews) -> None:
+        if not self._preview_current(key):
             return
         self.diffraction_preview.setImage(np.sqrt(np.maximum(previews.diffraction, 0)),
                                           autoLevels=True)
         self.axial_bf_preview.setImage(np.asarray(previews.axial_bf, dtype=float),
                                        autoLevels=True)
         self.preview_status.setText(previews.description)
+
+    def _preview_failed(self, key, tb: str) -> None:
+        if self._preview_current(key):
+            self.preview_status.setText("Could not update the preview: "
+                                        + tb.strip().splitlines()[-1])
 
     # ------------------------------------------------------------------ result
     def dataset_path(self) -> str | None:

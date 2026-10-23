@@ -386,6 +386,42 @@ def test_flexloader_dialog_maps_flattened_scan(qtbot, tmp_path):
     dialog.reject()
 
 
+def test_flexloader_preview_reads_in_the_background(qtbot, tmp_path, monkeypatch):
+    """The axial bright field reads every scan position (the whole file when it is
+    compressed): the preview read on the GUI thread. It now reads in a worker; a preview
+    for a mapping changed since is dropped."""
+    import threading
+
+    import h5py
+
+    from ptydy.gui.dialogs import flexloader
+    from ptydy.gui.workers import wait_all
+
+    data = np.random.default_rng(2).random((4, 5, 8, 6)).astype(np.float32)
+    p = tmp_path / "cube.h5"
+    with h5py.File(p, "w") as f:
+        f.create_dataset("cube", data=data, compression="gzip")
+    threads, real = [], flexloader.load_preview_arrays
+    monkeypatch.setattr(flexloader, "load_preview_arrays",
+                        lambda *a: threads.append(threading.current_thread()) or real(*a))
+    dialog = flexloader.FlexLoaderDialog(str(p))
+    qtbot.addWidget(dialog)
+    dialog._update_preview()
+    assert not dialog.preview_button.isEnabled()  # one preview at a time
+    qtbot.waitUntil(lambda: dialog.preview_button.isEnabled(), timeout=10000)
+    assert threads and threading.main_thread() not in threads
+    np.testing.assert_allclose(dialog.axial_bf_preview.getImageItem().image,
+                               data[:, :, 4, 3])
+    assert "scan center" in dialog.preview_status.text()
+    dialog._update_preview()
+    dialog.index_boxes[0].setValue(1)  # the mapping changes while it reads
+    dialog.role_boxes[0].setCurrentText(flexloader.ROLE_FIXED)
+    wait_all(10000)
+    qtbot.wait(20)
+    assert dialog.axial_bf_preview.getImageItem().image is None  # the old one dropped
+    dialog.reject()
+
+
 def test_raw_dialog_checks_layout(qtbot, tmp_path):
     from ptydy.gui.dialogs.raw import RawOptionsDialog
 
