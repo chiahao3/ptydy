@@ -11,6 +11,7 @@ takes its place (frees the original's memory).
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -414,8 +415,13 @@ class TransformDialog(QtWidgets.QDialog):
         dc = self.datacube
         extra = "" if nbytes is None else f" (+{format_bytes(nbytes)} in memory)"
         self.keep_button.setText(f"Keep it open: the result opens in a new tab{extra}")
-        freed = ("its file stays on disk; reopen it to go back" if is_memmap(dc.data) else
-                 f"frees {format_bytes(dc.nbytes)}; no way back but reopening the file")
+        if is_memmap(dc.data):
+            freed = "its file stays on disk; reopen it to go back"
+        elif dc.source is not None and Path(dc.source).exists() \
+                and not dc.metadata.get("transforms"):
+            freed = f"frees {format_bytes(dc.nbytes)}; reopen the file to go back"
+        else:  # made in memory, or an earlier transform's result: no file holds it
+            freed = f"frees {format_bytes(dc.nbytes)}; it cannot be brought back"
         self.replace_button.setText(f"Replace it: the result takes its tab ({freed})")
 
     # ------------------------------------------------------------------ apply / close

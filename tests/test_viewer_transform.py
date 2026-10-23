@@ -288,3 +288,31 @@ def test_closing_destroys_the_crop_boxes(win, dialog):
     assert items and handles
     dialog.close()
     assert not any(shiboken6.isValid(i) for i in items + handles)
+
+
+def test_replace_says_how_to_go_back(win, qtbot, tmp_path):
+    """"Replace" promised "reopen the file" for data that no file holds (a dataset made
+    in memory, an earlier transform's result)."""
+    from ptydy.io import open_datacube
+
+    win.set_datacube(cube())  # made in memory: no file
+    settle(qtbot, win)
+    win.open_transform()
+    assert "cannot be brought back" in win.transform_dialog.replace_button.text()
+    win.transform_dialog.close()
+    path = tmp_path / "c.npy"
+    np.save(path, cube().data)
+    win.set_datacube(open_datacube(path, in_memory=True))
+    settle(qtbot, win)
+    win.open_transform()
+    assert "reopen" in win.transform_dialog.replace_button.text()
+    win.transform_dialog.close()
+    win.set_datacube(open_datacube(path, in_memory=False))  # memory-mapped
+    settle(qtbot, win)
+    win.open_transform()
+    assert "stays on disk" in win.transform_dialog.replace_button.text()
+    t = Transform(crop=(AxisCrop(0, 2), AxisCrop(), AxisCrop(), AxisCrop()))
+    win.apply_transform(t)
+    finish(qtbot, win)  # the result is in memory, made from the file but not in it
+    win.open_transform()
+    assert "cannot be brought back" in win.transform_dialog.replace_button.text()
