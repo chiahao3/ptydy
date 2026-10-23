@@ -1291,9 +1291,10 @@ class DataViewer(PipelineApp):
             dp = self.diffraction_pane.raw
             if dp is None:
                 return
-            n = dp.shape[1]
-            self.result_pane.set_image(ewpc(dp), reset=reset, title="EWPC",
-                                       pixel_size=1.0 / (cal.get_Q_pixel_size() * n),
+            cepstrum = ewpc(dp)  # square: one step
+            self.result_pane.set_image(cepstrum, reset=reset, title="EWPC",
+                                       pixel_size=1.0 / (cal.get_Q_pixel_size()
+                                                         * cepstrum.shape[1]),
                                        units=_inverse(cal.get_Q_pixel_units()))
             return
         vi = self.virtual_pane.raw

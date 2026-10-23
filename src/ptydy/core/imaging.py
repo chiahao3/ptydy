@@ -62,12 +62,7 @@ def image_fft(image: np.ndarray, complex_output: bool = False) -> np.ndarray:
     img = np.abs(img) if np.iscomplexobj(img) else img.astype(np.float64)
     finite = np.isfinite(img)
     mean = img[finite].mean() if finite.any() else 0.0
-    windowed = (np.where(finite, img, mean) - mean) * hann2d(img.shape)
-    n = max(windowed.shape)
-    if windowed.shape != (n, n):
-        (ny, nx), padded = windowed.shape, np.zeros((n, n))
-        padded[(n - ny) // 2:(n - ny) // 2 + ny, (n - nx) // 2:(n - nx) // 2 + nx] = windowed
-        windowed = padded
+    windowed = _square((np.where(finite, img, mean) - mean) * hann2d(img.shape))
     if complex_output:
         return np.fft.fftshift(np.fft.fft2(np.fft.ifftshift(windowed)))
     return np.sqrt(np.abs(np.fft.fftshift(np.fft.fft2(windowed))))
@@ -77,12 +72,26 @@ def ewpc(pattern: np.ndarray) -> np.ndarray:
     """Exit-wave power cepstrum of a diffraction pattern: ``|FFT(log DP)|``.
 
     Padfield et al., Ultramicroscopy 218, 112994 (2020). Values below the 0.1th percentile
-    of the positive counts are clipped before the log.
+    of the positive counts are clipped before the log. A non-square pattern (a cropped
+    detector) is padded to a square with the mean of its log, as :func:`image_fft` pads,
+    so the cepstrum has one step on both axes.
     """
     dp = np.maximum(np.asarray(pattern, dtype=np.float64), 0.0)
     positive = dp[dp > 0]
     floor = max(1e-10, float(np.percentile(positive, 0.1))) if positive.size else 1e-10
-    return np.abs(np.fft.fftshift(np.fft.fft2(np.log(np.maximum(dp, floor)))))
+    log_dp = np.log(np.maximum(dp, floor))
+    return np.abs(np.fft.fftshift(np.fft.fft2(_square(log_dp, fill=float(log_dp.mean())))))
+
+
+def _square(a: np.ndarray, fill: float = 0.0) -> np.ndarray:
+    """``a`` centred in a square of its longer side, the rest ``fill``: the FFT of the
+    result has one step, ``1 / (N d)``, on both axes."""
+    n = max(a.shape)
+    if a.shape == (n, n):
+        return a
+    (ny, nx), out = a.shape, np.full((n, n), fill, dtype=a.dtype)
+    out[(n - ny) // 2:(n - ny) // 2 + ny, (n - nx) // 2:(n - nx) // 2 + nx] = a
+    return out
 
 
 def complex_to_rgb(z: np.ndarray, low: float = 1.0, high: float = 99.0,

@@ -152,7 +152,7 @@ def test_fft_and_ewpc_shapes():
     img = rng.normal(size=(20, 24))
     assert imaging.image_fft(img).shape == (24, 24)  # square: one k step on both axes
     assert np.iscomplexobj(imaging.image_fft(img, complex_output=True))
-    assert imaging.ewpc(np.abs(img)).shape == (20, 24)
+    assert imaging.ewpc(np.abs(img)).shape == (24, 24)  # square, as the FFT
 
 
 @pytest.mark.parametrize("shape", [(64, 128), (128, 64), (96, 96)])
@@ -196,3 +196,21 @@ def test_fill_mask_finds_rotation_fill_but_keeps_inner_zeros():
     lo, hi = percentile_levels(rot[valid], 0.5, 99.5)
     assert 90 < lo < hi < 110  # the fill and its interpolated rim no longer set the range
     assert fill_mask(img) is None  # no border-connected fill
+
+
+@pytest.mark.parametrize("shape", [(32, 64), (64, 32), (48, 48)])
+def test_ewpc_of_a_non_square_pattern_has_one_step(shape):
+    """EWPC is the FFT of log(DP): a cropped, non-square detector had two steps and a
+    stretched cepstrum, like the image FFT. One periodicity along both axes now lands at
+    one radius."""
+    ny, nx = shape
+    y, x = np.mgrid[:ny, :nx]
+    dp = np.exp(np.cos(2 * np.pi * x / 8) + np.cos(2 * np.pi * y / 8))
+    e = imaging.ewpc(dp)
+    n = max(shape)
+    assert e.shape == (n, n)
+    c = n // 2
+    row, col = e[c].copy(), e[:, c].copy()
+    row[c - 2:c + 3] = col[c - 2:c + 3] = 0
+    assert abs(int(np.argmax(row)) - c) == abs(int(np.argmax(col)) - c) == n // 8
+
