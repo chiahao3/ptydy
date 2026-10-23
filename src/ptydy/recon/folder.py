@@ -54,6 +54,8 @@ RUNNING = "running"
 FINISHED = "finished"
 STALLED = "stalled"
 FAILED = "failed"
+RUNS_DEPTH = 4
+"""How deep under a folder runs are looked for (a study: case / version / run)."""
 SAVED = "saved"
 """Outputs only, no log (copied results, or a log that was not kept)."""
 STATE_LABELS = {RUNNING: "Running", FINISHED: "Finished", STALLED: "No progress",
@@ -603,7 +605,7 @@ class RunInfo:
     updated: float | None
 
 
-def find_runs(root: str | os.PathLike, max_depth: int = 4) -> list[RunInfo]:
+def find_runs(root: str | os.PathLike, max_depth: int = RUNS_DEPTH) -> list[RunInfo]:
     """Recon folders under ``root`` (not descending into a run), newest first."""
     root = Path(root)
     found: list[RunInfo] = []
@@ -637,7 +639,7 @@ def _has_sub_runs(d: Path) -> bool:
         return False
 
 
-def has_runs(root: str | os.PathLike, max_depth: int = 2) -> bool:
+def has_runs(root: str | os.PathLike, max_depth: int = RUNS_DEPTH) -> bool:
     """Whether ``root`` or a folder under it (to ``max_depth``) is a recon folder; stops at
     the first, and reads no file (:func:`find_runs` reads each run's state)."""
     d = Path(root)
@@ -662,6 +664,6 @@ def classify(path: str | os.PathLike) -> str | None:
         return "model" if is_model_file(p) else None
     if is_recon_folder(p):
         return "runs" if _has_sub_runs(p) else "run"
-    if p.is_dir() and has_runs(p, max_depth=2):
+    if p.is_dir() and has_runs(p):  # as deep as find_runs looks
         return "runs"
     return None

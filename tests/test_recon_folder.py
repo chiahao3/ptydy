@@ -252,3 +252,17 @@ def test_files_deleted_while_polled(tmp_path):
     rf.refresh()
     st = rf.status()
     assert st.state in (fo.STALLED, fo.FINISHED, fo.SAVED)
+
+
+def test_a_study_of_cases_and_versions_is_a_folder_of_runs(tmp_path):
+    """PtyRAD validation studies are case/version/run (three levels): find_runs lists
+    them (depth 4) but classify looked two levels deep, so the study did not open."""
+    for case in ("px_b32", "ab_kriv"):
+        for version in ("v1", "v2"):
+            write_recon_folder(tmp_path / "runs" / case / version / "run_1", version=version,
+                               iterations=(5,), figures=False)
+    assert fo.classify(tmp_path / "runs") == "runs"
+    assert len(fo.find_runs(tmp_path / "runs")) == 4
+    (tmp_path / "deep" / "a" / "b" / "c" / "d").mkdir(parents=True)
+    write_recon_folder(tmp_path / "deep" / "a" / "b" / "c" / "d" / "run", iterations=(5,))
+    assert fo.classify(tmp_path / "deep") is None  # deeper than find_runs looks
