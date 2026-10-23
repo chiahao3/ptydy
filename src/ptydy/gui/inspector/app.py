@@ -147,6 +147,8 @@ class ResultInspector(PipelineApp):
         self.current: OpenRun | None = None
         """The run on screen."""
         self.runs_root: Path | None = None
+        self._runs_token = 0
+        """The newest listing of a folder of runs asked for (older ones are dropped)."""
         self.model: ReconModel | None = None
         self._dirty: set[str] = set()
         self._refresh_count = 0
@@ -361,12 +363,8 @@ class ResultInspector(PipelineApp):
             return False
         self._ensure_main()
         if kind == "runs":
-            runs = fo.find_runs(p)
-            self.runs_root = p
-            self.runs.set_runs(p, runs)
-            self._show_runs_panel(True)
-            self._remember(p)
-            return self.open_run(runs[0].path, iteration, follow, remember=False)
+            self._open_runs_folder(p, iteration, follow)
+            return True
         if kind == "model":
             parts = fo.split_iter(p)
             if parts is not None and fo.is_recon_folder(p.parent):
@@ -377,6 +375,48 @@ class ResultInspector(PipelineApp):
                                          follow)
             return self._open_single(p)
         return self.open_run(p, iteration, follow)
+
+    def _open_runs_folder(self, root: Path, iteration: int | None,
+                          follow: bool | None) -> None:
+        """List the runs under ``root`` in the background (each run's state takes reading
+        its log or model: seconds for a study on a cluster disk) and then open the newest,
+        unless another run came on screen meanwhile."""
+        self.runs_root = root
+        self._remember(root)
+        self.runs.set_scanning(root)
+        self._show_runs_panel(True)
+        if self.current is None:  # the runs panel (on the run page) shows the progress
+            self.pages.setCurrentWidget(self.main)
+            self._message(f"Looking for runs in {root.name}…")
+        self._runs_token += 1
+        token, before = self._runs_token, self.current
+        run_async(fo.find_runs, root,
+                  on_done=lambda runs: self._runs_found(root, runs, token, before, iteration,
+                                                        follow),
+                  on_error=lambda tb: self._runs_failed(root, token, tb))
+
+    def _runs_found(self, root: Path, runs: list, token: int, before, iteration: int | None,
+                    follow: bool | None) -> None:
+        if token != self._runs_token or self.runs_root != root:
+            return  # closed, or another folder opened since
+        self.runs.set_runs(root, runs, current=self.current.path if self.current else None)
+        if not runs:
+            self._nothing_listed(f"No PtyRAD runs left in {root}")
+        elif self.current is before:  # nothing else opened while the list came in
+            self.open_run(runs[0].path, iteration, follow, remember=False)
+
+    def _runs_failed(self, root: Path, token: int, tb: str) -> None:
+        if token == self._runs_token and self.runs_root == root:
+            self.runs.root_label.setText(f"Could not list the runs in {root.name}")
+            self._nothing_listed(f"Could not list the runs in {root}: "
+                                 f"{tb.strip().splitlines()[-1]}")
+
+    def _nothing_listed(self, text: str) -> None:
+        """No run came of a folder's listing: back to the start page if none is open."""
+        if self.current is None:
+            self.pages.setCurrentWidget(self.empty)
+            self.empty.refresh(self.recent())
+        self._message(text)
 
     def _open_single(self, path: Path) -> bool:
         self._ensure_main()

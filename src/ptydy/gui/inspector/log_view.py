@@ -111,6 +111,14 @@ class RunsPanel(QtWidgets.QWidget):
         self.root: Path | None = None
         self.runs: list[fo.RunInfo] = []
 
+    def set_scanning(self, root: Path) -> None:
+        """While the runs under ``root`` are being listed."""
+        self.root = Path(root)
+        self.runs = []
+        self.tree.clear()
+        self.root_label.setText(f"Looking for runs in {self.root.name}…")
+        self.root_label.setToolTip(str(self.root))
+
     def set_runs(self, root: Path, runs: list[fo.RunInfo], current: Path | None = None) -> None:
         self.root = Path(root)
         self.runs = runs

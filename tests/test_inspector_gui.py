@@ -550,6 +550,50 @@ def test_folder_of_runs(ins, tmp_path, qtbot):
     assert ins.runs.isVisible()
 
 
+def test_a_folder_of_runs_is_listed_in_the_background(ins, tmp_path, qtbot, monkeypatch):
+    """find_runs builds every run's state (10.8 s for 62 runs on the cluster disk): it ran
+    on the GUI thread. Now the panel says it is looking, the window stays usable, and the
+    newest run opens when the list is in, unless the user opened another run meanwhile."""
+    import threading
+
+    write_recon_folder(tmp_path / "out" / "a", version="v1", iterations=(5,))
+    newest = write_recon_folder(tmp_path / "out" / "b", version="v2", iterations=(5, 10))
+    os.utime(newest / "model_iter0010.hdf5")  # the newest file
+    lone = write_v2_model(tmp_path / "lone.hdf5")
+    gate, threads, real = threading.Event(), [], fo.find_runs
+
+    def slow(*a, **k):
+        threads.append(threading.current_thread())
+        gate.wait(10)
+        return real(*a, **k)
+
+    monkeypatch.setattr(fo, "find_runs", slow)
+    try:
+        assert ins.open_path(tmp_path / "out")  # returns while the folder is listed
+        assert ins.runs.isVisible() and "Looking" in ins.runs.root_label.text()
+    finally:
+        gate.set()
+    settle(qtbot, ins)
+    assert threading.main_thread() not in threads
+    assert ins.runs.tree.topLevelItemCount() == 2 and ins.current.path == newest
+
+    gate.clear()
+    ins.close_all()
+    ins.open_path(tmp_path / "out")
+    ins.open_path(lone)  # the user opens something else while the list comes in
+    gate.set()
+    settle(qtbot, ins)
+    assert ins.current.path == lone and ins.runs.tree.topLevelItemCount() == 2
+
+    gate.clear()
+    ins.close_all()
+    ins.open_path(tmp_path / "out")
+    ins.close_all()  # closed before the list came in: it is dropped
+    gate.set()
+    settle(qtbot, ins)
+    assert ins.current is None and ins.pages.currentWidget() is ins.empty
+
+
 def test_single_model_file_and_routing(shell, ins, tmp_path, qtbot):
     lone = write_v2_model(tmp_path / "result.hdf5")  # no iteration in the name
     shell.open_path(str(lone))
