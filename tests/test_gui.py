@@ -885,3 +885,42 @@ def test_segmented_hidden_items_keep_the_rounded_ends(qtbot):
     assert seg.buttons["c"].property("last")
     seg.set_item_visible("a", True)
     assert seg.buttons["a"].property("first") and not seg.buttons["b"].property("first")
+
+
+def test_histogram_beside_the_image_on_a_numbered_axis(pane, qtbot):
+    """py4DGUI's layout: the histogram stands beside the image (full height), its axis
+    numbered in the values drawn; the display controls under it."""
+    pane.resize(600, 500)
+    pane.show()
+    pane.set_image(np.random.default_rng(0).random((32, 32)) * 100, reset=True)
+    qtbot.wait(10)
+    view, hist = pane.view.geometry(), pane.hist.geometry()
+    assert pane.hist.parentWidget() is pane.side and pane.side.x() >= view.right()
+    assert hist.height() > 0.6 * view.height()
+    assert pane.hist.item.axis.isVisible()
+    assert pane.display_box.isAncestorOf(pane.scale_buttons)
+    pane.set_scaling(Scaling.LOG)
+    assert "log" in pane.hist.item.axis.labelText
+    pane.set_scaling(Scaling.LINEAR)
+    assert pane.hist.item.axis.labelText == ""
+    pane.set_controls_visible(False)  # the footer and display controls go, not the levels
+    assert pane.hist.isVisible() and not pane.footer.isVisible()
+    assert not pane.display_box.isVisible()
+
+
+def test_footer_controls_wrap_to_the_pane_width(pane, qtbot):
+    from PySide6 import QtWidgets
+
+    a = pane.add_control(QtWidgets.QPushButton("A wide control " * 3), "First")
+    b = pane.add_control(QtWidgets.QPushButton("Another wide one " * 3), "Second")
+    pane.show()
+    pane.resize(1400, 500)
+    qtbot.wait(10)
+    one_row = pane.footer.height()
+    assert pane._rows[a].y() == pane._rows[b].y()
+    pane.resize(420, 500)
+    qtbot.wait(10)
+    assert pane._rows[b].y() > pane._rows[a].y() and pane.footer.height() > one_row
+    pane.set_control_visible(b, False)  # a hidden group takes no row
+    qtbot.wait(10)
+    assert pane.footer.height() == one_row
