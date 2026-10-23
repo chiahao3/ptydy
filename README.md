@@ -46,7 +46,8 @@ appear in the ribbon under the main menu.
   amplitude / complex, modes, depth sum, mean or product / slice / orthogonal sections, FFT, change since
   the previous save), probe (real / Fourier, amplitude / phase, modes, propagation through
   z with the focus, **aberration fit** with PtyRAD params to copy and the coefficients over
-  iterations), positions, PtyRAD's figures (saved, or redrawn by PtyRAD's plotting
+  iterations), positions (the scan pattern thinned to stay readable, PtyRAD's scan arrow,
+  the reference on demand, one view range over the iterations), PtyRAD's figures (saved, or redrawn by PtyRAD's plotting
   functions), metadata (filterable) and the log. Play through the saved iterations; a
   running job is followed as it saves. **Several runs stay open**, one tab each:
   switching keeps the tab, the display settings, the zoom and the iteration, so runs

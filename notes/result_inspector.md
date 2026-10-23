@@ -126,6 +126,36 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    its own display memory (its range is far below a slice's on a thick sample); the mean
    shares the slice's. Δ previous save: sum and mean of the difference are exact, the
    product projects both iterations, then subtracts. `views.PROJECTIONS`.
+14. **Phase depth mean; the amplitude opens at its mean (session 13, 2026-10-23;
+   amends 13).** The user's request: chips *Depth sum · Depth mean · Slice · Ortho* for the
+   phase, and the amplitude at *Depth mean* by default (PtyRAD's `obja_zmean`). Every
+   quantity now keeps its own projection (`ObjectView.projections`, replacing
+   `amplitude_projection`): with the old rule, the amplitude's mean would carry the phase
+   to its mean. The phase sum gets its own display memory (its range is the mean's ×
+   the slice count), like the product.
+15. **The positions tab shows the scan's shape (session 13).** The old tab drew every
+   position and magnified displacement arrows (× 10): on a 128 × 128 scan one orange
+   block. Now: the positions only, thinned to every k-th row and column of the raster so
+   at most *Max* dots are drawn (as fast-acbf thins its shift arrows; `views.scan_grid`,
+   `views.sample_positions`; every k²-th position when `N_scan_slow × N_scan_fast` does
+   not match). As PtyRAD's `plot_scan_positions`: coloured by scan order, a red arrow
+   from position 0 to position 9, and with the reference shown the reference C0 and the
+   positions C1. The arrow's head is 16 screen px (PtyRAD's 5 object px vanish with the
+   whole scan in view). *Range Scan* = the reference positions ± 10 px (PtyRAD's xlim /
+   ylim), set when a run opens or on a click and never by an iteration step. Axes in px
+   or Å through the axis scale (the data stay in px). Dots are probe centres, so ptydy's
+   axes read half a probe more than PtyRAD's figure (window top-left corners). The user
+   chose scan order over fast-scan colouring and asked for the arrow after a first round
+   with three colour modes and no arrow.
+16. **Only the shipped position formats (session 13).** A run from PtyRAD's
+   `codex/AD-affine` side branch (optimised `probe_pos_affine`, `pos_ref`,
+   `probe_pos_offsets`) looked nearly unrefined in ptydy: its positions are
+   `crop_pos + probe_pos_offsets`, not `+ probe_pos_shifts`. A reader for it was written
+   and then rolled back at the user's request: that design is not being adopted (v1 keeps
+   the iteration-wise affine constraint). ptydy follows PtyRAD v1 public `dev`
+   (`crop_pos + probe_pos_shifts`; initial positions are not saved, so the first saved
+   model is the reference) and v2 (`crop_pos + shifts`, `init_shifts`). A side-branch file
+   opens, with positions that leave the affine out.
 
 ## Compatibility matrix
 
@@ -217,8 +247,13 @@ stack is not rebuilt), probe z slider step (81 planes) 10.5 ms, χ / residual to
 - **Aberration fit defaults:** order 3 and the aperture threshold 0.25 (as v2's
   `fit.threshold`). The fit takes the strongest mode; is a fit of the incoherent mode
   sum (or each mode) more useful for mixed-state probes?
-- **v1 initial positions:** v1 saves none; the first saved model is the reference. Rebuild
-  them from the params (scan step, rotation, random displacement seed) instead?
+- **v1 initial positions:** v1 saves none (public `dev` keeps them in `init_variables`
+  only); the first saved model is the reference, already refined for a few iterations.
+  Save `init_variables['probe_pos_shifts']` in PtyRAD v1's HDF5 (as v2's `init_shifts`),
+  or rebuild them from the params (scan step, rotation, random displacement seed)?
+- **Positions tab (session 13):** is *Max* 1024 / 6 px right for 128² – 256² scans? Should
+  the *Scan* range's ± 10 px margin be adjustable, or grow when the positions drift past
+  it?
 
 ## Several runs open (session 8, 2026-10-19)
 
@@ -314,3 +349,34 @@ that list is the reason to open a folder of runs (the Runs chip is gone). Hidden
 not follow the runs (it catches up when shown), so it costs nothing per switch. Cards
 and tabs highlight the same tokens (`label_segments` compares on the same folders as
 `short_labels`).
+
+## Positions tab and object depth (session 13, 2026-10-23)
+
+Branch `feat/inspector-positions-scatter` (from `dev` = v0.5.0), three rounds of the
+user's feedback; decisions 14 – 16 above. Released as v0.5.1.
+
+Timed on a real 128 × 128 run (`smoke_gpu/02_positivity`, 6 slices; `_draw` + paint of
+the whole tab, median of 5, offscreen):
+
+| positions tab | dots | time |
+|---|---|---|
+| 0.5.0 (dots, reference, arrows) | 16 384 × 2 + 16 384 segments | 52.7 ms |
+| 0.5.1 default (*Max* 1024, arrow) | 1 024 | 14.0 ms |
+| 0.5.1, every position | 16 384 | 41.7 ms |
+
+One brush per dot took 509 ms for every position: the scatter caches a sprite per
+brush, so the scan-order colours use 64 shared brushes. The fixed range was checked on
+`donut/runs/i_acx60_dz10` (v2, 18 saved iterations): one view range for all of them.
+
+| feature | setting | status |
+|---|---|---|
+| thinning | raster with `N_scan_slow × N_scan_fast` = positions | works (tests, real runs) |
+| thinning | `INDICES_MODE` subset | works (raster index from the global index; unit test) |
+| thinning | scan size missing or not matching | works: every k²-th position (unit test) |
+| thinning / arrow | serpentine scan | untested; the arrow shows the first row only, as PtyRAD |
+| reference | v2 | initial positions (`init_shifts`) |
+| reference | v1 public `dev` | the first saved model (folder open); none for a single file |
+| range *Scan* | no reference | the current positions ± 10 px, set when the run opens |
+| axes in Å | no `dx` | the Å chip is disabled |
+| positions | PtyRAD `codex/AD-affine` side branch | unsupported: the affine is left out (decision 16) |
+| phase depth mean | modes, FFT, Δ previous save | works (the amplitude mean's path) |

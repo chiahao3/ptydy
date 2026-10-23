@@ -10,13 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inspector object tab: the phase offers *Depth mean* beside *Depth sum* (chips: sum,
   mean, slice, ortho); the amplitude opens at *Depth mean* instead of the product; each
   quantity keeps its own projection
-- Inspector positions tab: the positions as dots, thinned to every k-th row and column
-  of the scan (at most *Max*, 1024 by default) so the pattern's shape reads, coloured by
-  scan order with PtyRAD's scan arrow (first to 10th position), a dot size and a toggle
-  for both; beside the reference they take PtyRAD's colours (initial C0, optimised C1). The displacement arrows are gone (the RMS / largest / mean displacement stays
-  in the footer); the reference positions are a toggle, off by default. Axes in px or Å;
-  *Range* fixes the view to the reference positions ± 10 px (PtyRAD's scan-position
-  figure) or the object canvas, the same for every iteration
+- Inspector positions tab, which was unreadable on a 128 × 128 scan (16 384 dots and
+  magnified displacement arrows): the positions as dots, thinned to every k-th row and
+  column of the scan (at most *Max*, 1024 by default) so the pattern's shape reads,
+  coloured by scan order, with PtyRAD's scan arrow (first to 10th position); a dot size
+  and one toggle for both. The displacement arrows are gone (the RMS / largest / mean
+  displacement stays in the footer). The reference positions are a toggle, off by
+  default; beside them the positions take PtyRAD's colours (initial C0, optimised C1).
+  Axes in px or Å. *Range* fixes the view to the reference positions ± 10 px (PtyRAD's
+  scan-position figure) or the object canvas, the same for every iteration, so a drift
+  or an affine distortion shows against a fixed frame. Draws in ~14 ms instead of ~53 ms.
+  Notes: [notes/result_inspector.md](notes/result_inspector.md)
 
 ## [0.5.0] - 2026-10-23
 ### Changed
