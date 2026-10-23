@@ -6,4 +6,4 @@ and output inspection. The data viewer, fast-acbf and the result inspector work;
 apps are planned.
 """
 
-__version__ = "0.4.0" # 2026.10.22
+__version__ = "0.5.0" # 2026.10.23

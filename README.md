@@ -2,7 +2,7 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development (0.4.0).** The data viewer, fast-acbf and the result
+> **Status: early development (0.5.0).** The data viewer, fast-acbf and the result
 > inspector work; the other planned apps do not exist yet. Expect the interface to change between releases;
 > installing from source is recommended while it does.
 
@@ -25,7 +25,7 @@ appear in the ribbon under the main menu.
   panes, and a result pane (FFT, EWPC or a task's output) on demand; point / rectangle /
   circle / annulus detectors with integrating, maximum, centre-of-mass and iCoM responses;
   scan point or rectangle for the diffraction pattern; statistics, colour map, scaling and
-  a level histogram next to each pane; scale bars from the calibration; TIFF / PNG /
+  a level histogram on a numbered axis beside each image; scale bars from the calibration; TIFF / PNG /
   clipboard export.
 - **Files:** EMPAD `.raw` (memory-mapped), py4DSTEM / emdfile HDF5 with its calibration,
   any HDF5 / MATLAB v7.3 / Zarr / NumPy array through a flexible loader that maps the axes
