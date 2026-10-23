@@ -3,9 +3,9 @@ projection or one slice, an orthogonal view of the slices, the scanned area or t
 canvas, and the image's FFT.
 
 The projections offered follow the quantity (:data:`~ptydy.recon.views.PROJECTIONS`):
-the phase's depth sum, the amplitude's depth mean or product (PtyRAD's obja_zmean /
-obja_zprod; the choice is kept while another quantity is shown) and the complex
-transmissions' product.
+the phase's depth sum or mean, the amplitude's depth mean or product (PtyRAD's
+obja_zmean / obja_zprod) and the complex transmissions' product. Each quantity keeps
+its own choice while another is shown.
 
 The controls sit in the pane's footer (as in the data viewer). *Slice* and *Ortho* add a
 slice slider (as the fast-acbf dashboard) with the slice's depth. The ortho view shows
@@ -47,8 +47,8 @@ class ObjectView(View):
         self.depth = "sum"
         """A projection of the quantity (``"sum"``, ``"mean"``, ``"prod"``), ``"slice"``
         or ``"ortho"``."""
-        self.amplitude_projection = views.default_projection("amplitude")
-        """The amplitude's projection, kept while another quantity is shown."""
+        self.projections = {q: views.default_projection(q) for q in views.PROJECTIONS}
+        """Each quantity's projection, kept while another quantity is shown."""
         self.slice = 0
         self.fov = "scan"
         self.fft = False
@@ -86,7 +86,7 @@ class ObjectView(View):
             d = Segmented([("Depth sum", "sum"), ("Depth mean", "mean"),
                            ("Depth product", "prod"), ("Slice", "slice"), ("Ortho", "ortho")],
                           tips={"sum": "Phase summed over the slices",
-                                "mean": "Amplitude averaged over the slices",
+                                "mean": "Averaged over the slices",
                                 "prod": "Multiplied over the slices (what the beam sees)",
                                 "ortho": "xy slice with xz / yz sections"})
             d.picked.connect(self.set_depth)
@@ -122,7 +122,7 @@ class ObjectView(View):
     def set_quantity(self, q: str) -> None:
         self.quantity = q
         if self.projected:
-            self.depth = self._projection(self.depth)
+            self.depth = self.projections[q]
         self._render()
 
     def set_mode(self, m) -> None:
@@ -135,18 +135,14 @@ class ObjectView(View):
 
     def _projection(self, wanted: str) -> str:
         """``wanted`` if the quantity offers it, else the quantity's own projection."""
-        offered = views.PROJECTIONS[self.quantity]
-        if wanted in offered:
+        if wanted in views.PROJECTIONS[self.quantity]:
             return wanted
-        if self.quantity == "amplitude":
-            return self.amplitude_projection
-        return offered[0]
+        return self.projections[self.quantity]
 
     def set_depth(self, d: str) -> None:
         if d in ("sum", "mean", "prod"):
             d = self._projection(d)
-            if self.quantity == "amplitude":
-                self.amplitude_projection = d
+            self.projections[self.quantity] = d
         self.depth = d
         if d == "ortho":
             self.fft = False
@@ -231,7 +227,7 @@ class ObjectView(View):
         if self.mode is not None and self.mode >= model.n_omodes:
             self.mode = None
         if model.n_slices <= 1 and not self.projected:
-            self.depth = self._projection("sum")
+            self.depth = self.projections[self.quantity]
         if modes_changed:
             self._rebuild_modes()
         self._render()
@@ -246,10 +242,11 @@ class ObjectView(View):
         self._last_key = key
         dx = m.dx or 1.0
         units = UNITS if m.dx else "pixels"
-        # the product of the slices has its own range (the mean and a slice share one)
+        # the sum and the product of the slices have their own ranges (the mean and a
+        # slice share one)
         self.displays[self.depth == "ortho"].use(
             (self.quantity, self.fft and self.depth != "ortho", self.change,
-             self.depth == "prod"))
+             self.depth if self.depth in ("sum", "prod") else None))
         q = {"phase": "phase", "amplitude": "amplitude", "complex": "complex"}[self.quantity]
         stack = views.object_stack(m, q, self.mode, self.fov)
         what = {"phase": "phase (rad)", "amplitude": "amplitude",

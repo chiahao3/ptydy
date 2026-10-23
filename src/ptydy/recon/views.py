@@ -51,15 +51,14 @@ def object_stack(m: ReconModel, quantity: str = "phase", mode: int | None = None
     return np.asarray(stack, dtype=np.float32)
 
 
-PROJECTIONS = {"phase": ("sum",), "amplitude": ("mean", "prod"), "complex": ("prod",)}
-"""Depth projections that make sense per quantity (the first is the default, except the
-amplitude's, whose default is the product: what the beam sees). Phase adds over the
-slices and transmissions multiply; PtyRAD saves the amplitude both ways (obja_zmean,
-obja_zprod)."""
+PROJECTIONS = {"phase": ("sum", "mean"), "amplitude": ("mean", "prod"), "complex": ("prod",)}
+"""Depth projections that make sense per quantity, the first being the default. Phase
+adds over the slices (its mean: the sum over the slice count) and transmissions
+multiply; PtyRAD saves the amplitude both ways (obja_zmean, obja_zprod)."""
 
 
 def default_projection(quantity: str) -> str:
-    return "prod" if quantity == "amplitude" else PROJECTIONS[quantity][0]
+    return PROJECTIONS[quantity][0]
 
 
 def project(stack: np.ndarray, how: str) -> np.ndarray:

@@ -53,8 +53,12 @@ def test_projection_sums_phase_multiplies_or_averages_amplitude(model):
     np.testing.assert_allclose(mean, model.obj_amp[0].mean(0), rtol=1e-5)
     one = views.object_image(model, "phase", mode=0, depth=1, fov="full")
     np.testing.assert_array_equal(one, model.obj_phase[0, 1])
-    assert views.PROJECTIONS == {"phase": ("sum",), "amplitude": ("mean", "prod"),
+    assert views.PROJECTIONS == {"phase": ("sum", "mean"), "amplitude": ("mean", "prod"),
                                  "complex": ("prod",)}
+    pmean = views.object_image(model, "phase", mode=0, depth="mean", fov="full")
+    np.testing.assert_allclose(pmean, model.obj_phase[0].mean(0), rtol=1e-5)
+    assert [views.default_projection(q) for q in ("phase", "amplitude", "complex")] == \
+        ["sum", "mean", "prod"]
 
 
 def test_position_stats_v2_and_v1(tmp_path):

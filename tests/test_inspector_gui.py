@@ -127,8 +127,8 @@ def test_object_tab_controls(ins, run, qtbot):
     ov.set_fov("full")
     assert ov.pane.raw.shape == m.obj_phase.shape[2:]
     ov.set_quantity("amplitude")
-    assert ov.depth == "prod"  # what the beam sees
-    np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].prod(0), rtol=1e-5)
+    assert ov.depth == "mean"  # PtyRAD's obja_zmean
+    np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].mean(0), rtol=1e-5)
     ov.set_slice(2)
     assert ov.depth == "slice"
     np.testing.assert_array_equal(ov.pane.raw, m.obj_amp[0, 2])
@@ -144,8 +144,9 @@ def test_object_tab_controls(ins, run, qtbot):
 
 
 def test_object_depth_chips_follow_the_quantity(ins, run, qtbot):
-    """Phase: depth sum; amplitude: depth mean or product (PtyRAD's obja_zmean /
-    obja_zprod); complex: the product of the transmissions."""
+    """Phase: depth sum or mean; amplitude: depth mean (the default) or product
+    (PtyRAD's obja_zmean / obja_zprod); complex: the product of the transmissions. Each
+    quantity keeps its own projection."""
     ins.open_path(run)
     settle(qtbot, ins)
     ins.show_tab("object")
@@ -153,17 +154,24 @@ def test_object_depth_chips_follow_the_quantity(ins, run, qtbot):
     m = ins.model
     chips = ov.depth_buttons[0]
     shown = lambda: [d for d, b in chips.buttons.items() if not b.isHidden()]  # noqa: E731
-    assert ov.depth == "sum" and shown() == ["sum", "slice", "ortho"]
-    ov.set_quantity("amplitude")
-    assert shown() == ["mean", "prod", "slice", "ortho"]
+    assert ov.depth == "sum" and shown() == ["sum", "mean", "slice", "ortho"]
     ov.set_fov("full")
     ov.set_depth("mean")
+    np.testing.assert_allclose(ov.pane.raw, m.obj_phase[0].mean(0), rtol=1e-5)
+    ov.set_depth("sum")
+    ov.set_quantity("amplitude")  # starts at its depth mean
+    assert ov.depth == "mean" and shown() == ["mean", "prod", "slice", "ortho"]
     np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].mean(0), rtol=1e-5)
     assert "mean of" in ov.pane.info.text()
     ov.set_quantity("phase")  # back to the phase's sum
     assert ov.depth == "sum"
+    ov.set_quantity("amplitude")
+    ov.set_depth("prod")
+    ov.set_quantity("phase")
+    assert ov.depth == "sum"
     ov.set_quantity("amplitude")  # the amplitude's projection is remembered
-    assert ov.depth == "mean"
+    assert ov.depth == "prod"
+    ov.set_depth("mean")
     ov.set_quantity("complex")
     assert ov.depth == "prod" and shown() == ["prod", "slice", "ortho"]
     ov.set_depth("sum")  # any projection asked for: the quantity's own
