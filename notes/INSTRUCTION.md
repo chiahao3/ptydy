@@ -243,15 +243,17 @@ no tabs of its own: it shows the dataset on screen in the data viewer.
   (brightness = amplitude, hue = phase), the aberration surface **χ**, its gradient
   **∇χ**, or **Shifts**.
   - **χ** is drawn modulo 2π in gray (*Gray 2π*); *Cyclic 2π* (seamless phase wraps)
-    and the plain maps are in its controls (each view remembers its own). It is the χ of the probe-forming aperture: every detector pixel shows χ at its
-    k *after* the orientation (flips and transpose; in the scan frame the aberrations are
-    rotated too), i.e. what the probe sees.
-  - **∇χ** draws the gradient of the χ image (rad·Å) as arrows on the detector grid.
+    and the plain maps are in its controls (each view remembers its own). It is the χ of the probe-forming aperture on the output frame's own k grid: in the
+    *Detector* frame it is PtyRAD's χ after `meas_flipT` = the flags (the same array the
+    inspector fits for a PtyRAD run, so coefficients and pictures port both ways); in the
+    *Scan* frame the aberrations are rotated with the scan, like the image. The probe
+    views are on the same grid.
+  - **∇χ** draws the gradient of the χ image (rad·Å) as arrows on the χ image's axes.
   - **Shifts** draws the image shift of each bright-field pixel's vBF image as an arrow
     at the *recorded* detector pixel (before any flip or rotation). The **Axes** row
     picks the axes of the vectors: *Output frame* (what the reconstruction shifts the
     vBF images by) or *Detector grid* (flips, transpose and rotation undone; then the
-    arrows are parallel to ∇χ of the detector-frame χ).
+    arrows are parallel to ∇χ of fast-acbf's χ on the raw detector grid).
   - The arrows' **Length**, **Width** and the most arrows drawn (**Max**) are in the
     controls under the arrows.
 - **Depth 3D** reconstructs a stack over C10: *Slices* values *Step* Å apart, centred on

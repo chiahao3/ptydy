@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- fast-acbf dashboard (and Live View): the probe and χ were drawn on fast-acbf's raw
+  detector grid, so with a flip or transpose set they looked mirrored or transposed
+  against PtyRAD's probe for the same coefficients (e.g. the inspector's fit of a
+  `flipT [1, 0, 1]` run typed into the aberration panel: χ off by up to π). They are now
+  laid out on the output frame's own grid (PtyRAD's `meas_flipT`, mirrored about the
+  k = 0 pixel): in the detector frame they are PtyRAD's probe and χ. The coefficients
+  and the reconstruction were right and are unchanged; the shift arrows stay at the
+  recorded pixels
 
 ## [0.5.1] - 2026-10-23
 ### Changed

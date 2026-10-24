@@ -353,12 +353,18 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   probe. Do *not* pass `get_probe(...)` arrays as they are: fast-acbf keeps the raw
   detector grid and flips k *values* (mirror about the k = 0 pixel N // 2), PtyRAD flips
   the *array* (mirror about N/2 − ½); for even N they differ by one pixel, and any flip
-  changes the array. The scan-frame probe (the dashboard's default output frame) is
-  rotated with the scan and is not PtyRAD's. Still unverified: fast-acbf's rotation sign
+  changes the array. The dashboard therefore lays the probe and χ out on the output
+  frame's grid (`utils.to_output_grid`: `meas_flipT` mirrored about k = 0) before
+  showing them; in the detector frame they are then PtyRAD's arrays (pinned by
+  `test_dashboard_detector_frame_probe_and_chi_are_ptyrads`; until 0.5.1 the dashboard
+  showed the raw-grid arrays, so with a flip set the probe looked mirrored or
+  transposed against PtyRAD's). The scan-frame probe (the dashboard's default output
+  frame) is rotated with the scan and is not PtyRAD's. Still unverified: fast-acbf's rotation sign
   vs PtyRAD's `pos_scan_affine` (fast-acbf's docstring says they match).
 - **Frames of χ and the vBF shifts in fast-acbf (checked numerically, and pinned by
-  `test_shift_axes_on_the_detector_grid_follow_grad_chi`).** Both live on the raw
-  detector grid. `get_chi_surface(frame)` evaluates χ at each pixel's k *after* flipud →
+  `test_shift_axes_on_the_detector_grid_follow_grad_chi`).** In fast-acbf both live on
+  the raw detector grid (the dashboard moves χ and the probe to the output frame's grid,
+  see above; the shift arrows stay at the raw pixels). `get_chi_surface(frame)` evaluates χ at each pixel's k *after* flipud →
   fliplr → transpose (`F`); in the scan frame it uses the rotated coefficients on the
   same (unrotated) grid, so the scan-frame χ pattern is rotated. `get_yx_shifts_ang`
   gives, per recorded pixel, `s_det = F ∇χ_det / 2π` and `s_scan = R s_det` (R the scan
