@@ -16,6 +16,10 @@ aberrations up to 3-fold astigmatism):
 
 So the reliable handoff to PtyRAD is the detector-frame coefficients plus the flags (and
 the rotation for the scan positions), not the fast-acbf probe array.
+
+The dashboard (and Live View) shows the probe and χ after ``utils.to_output_grid`` (that
+mirror): in the detector frame PtyRAD's arrays, in the scan frame the scan-frame
+coefficients' on the plain grid, rotated with the scan like the image (the tests below).
 """
 
 import itertools
@@ -109,3 +113,81 @@ def test_scan_frame_probe_is_not_the_detector_frame_probe():
     det = s.get_probe(frame="detector").detach().numpy()
     scan = s.get_probe(frame="scan").detach().numpy()
     assert np.abs(scan - det).max() > 0.1 * np.abs(det).max()
+
+
+# ---- what the dashboard shows: the output frame's own k grid (PtyRAD's in the detector frame)
+
+def _ptyrad_chi(solver, n, frame="detector"):
+    from ptydy.recon import aberrations as ab
+
+    kx, ky = ab.k_grid((n, n), 1 / (n * DK))
+    return ab.chi_surface(solver.get_aberrations_dict(frame=frame, layout="flat"), kx, ky,
+                          constants.get_wavelength_ang(kv=KV))
+
+
+@pytest.mark.parametrize("n", [64, 63])
+@pytest.mark.parametrize("flags", FLAGS, ids=lambda f: "".join(str(int(v)) for v in f.values()))
+def test_dashboard_detector_frame_probe_and_chi_are_ptyrads(flags, n):
+    """The probe and χ the dashboard shows in the detector frame are PtyRAD's arrays for
+    ``meas_flipT`` = the flags (not the raw detector grid's), whatever the rotation."""
+    from ptydy.plugins.fast_acbf.worker import optics_diagnostics
+
+    s = _solver(n, flags, rotation_deg=25.0)
+    d = optics_diagnostics(s, "detector", 1.0)
+    disk = np.isfinite(d["chi"])
+    expected = _ptyrad_chi(s, n)
+    assert np.abs(d["chi"] - expected)[disk].max() < 1e-3 * np.abs(expected[disk]).max()
+    k_pr = _ptyrad_kspace(s, n)
+    assert np.abs(_kspace(d["probe_complex"]) - k_pr).max() < 1e-4 * np.abs(k_pr).max()
+
+
+def test_dashboard_upscaled_probe_is_ptyrads():
+    from ptydy.plugins.fast_acbf.worker import optics_diagnostics
+
+    flags = {"flipud": True, "fliplr": False, "transpose": True}
+    s = _solver(64, flags)
+    probe = optics_diagnostics(s, "detector", 1.5)["probe_complex"]
+    assert probe.shape == (96, 96)
+    k_pr = _ptyrad_kspace(s, 96)
+    assert np.abs(_kspace(probe) - k_pr).max() < 1e-4 * np.abs(k_pr).max()
+
+
+@pytest.mark.parametrize("flags", FLAGS, ids=lambda f: "".join(str(int(v)) for v in f.values()))
+def test_dashboard_scan_frame_probe_rotates_like_the_image(flags):
+    """In the scan frame the probe is the scan coefficients' χ on the plain grid: rotated
+    by ``rotation_deg`` (what brings the scan image to the detector frame) it is the
+    detector-frame probe, for every flip."""
+    import torch
+    from torchvision.transforms.functional import rotate
+
+    from ptydy.plugins.fast_acbf.worker import optics_diagnostics
+
+    n, rot = 64, 30.0
+    s = _solver(n, flags, rotation_deg=rot)
+    det = np.abs(optics_diagnostics(s, "detector", 1.0)["probe_complex"])
+    scan = optics_diagnostics(s, "scan", 1.0)
+    disk = np.isfinite(scan["chi"])
+    np.testing.assert_allclose(scan["chi"][disk], _ptyrad_chi(s, n, "scan")[disk], atol=1e-2)
+
+    def corr(angle):
+        r = rotate(torch.tensor(np.abs(scan["probe_complex"]))[None], angle=angle)
+        return np.corrcoef(det.ravel(), r.squeeze(0).numpy().ravel())[0, 1]
+
+    assert corr(rot) > 0.95 > corr(-rot) + 0.2
+
+
+def test_live_view_probe_and_chi_match_the_dashboard():
+    from ptydy.plugins.fast_acbf.config import FastAcbfConfig
+    from ptydy.plugins.fast_acbf.live_view.output import compute_one_live_output
+    from ptydy.plugins.fast_acbf.worker import optics_diagnostics
+
+    flags = {"flipud": True, "fliplr": False, "transpose": True}
+    s = _solver(64, flags)
+    cfg = FastAcbfConfig(**flags, output_frame="detector", upscale=1.0)
+    d = optics_diagnostics(s, "detector", 1.0)
+    np.testing.assert_allclose(compute_one_live_output(s, cfg, "probe"),
+                               np.abs(d["probe_complex"]), atol=1e-6)
+    disk = np.isfinite(d["chi"])
+    wrapped = np.angle(np.exp(1j * d["chi"]))
+    live = compute_one_live_output(s, cfg, "chi")
+    assert np.abs(np.angle(np.exp(1j * (live - wrapped))))[disk].max() < 1e-4

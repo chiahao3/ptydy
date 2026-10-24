@@ -1,8 +1,8 @@
 """Views of the fast-acbf dashboard that the viewer's image pane does not cover.
 
 - :class:`QuiverView`: a vector per bright-field pixel (the vBF image shifts, or ∇χ),
-  drawn as an arrow at that pixel on the detector grid (same grid, orientation and origin
-  as the χ and probe-in-k-space images: x = column, y = row, row 0 at the top), with a
+  drawn as an arrow at that pixel of the grid it is given (the raw detector grid for the
+  shifts, the χ image's grid for ∇χ: x = column, y = row, row 0 at the top), with a
   footer of controls for the arrow length, width and density
 - :class:`OrthoView` (orthogonal sections of a depth stack) now lives in
   :mod:`ptydy.gui.widgets.ortho`, shared with the result inspector; it is re-exported here
