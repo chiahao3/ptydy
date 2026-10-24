@@ -176,6 +176,22 @@ def test_dashboard_scan_frame_probe_rotates_like_the_image(flags):
     assert corr(rot) > 0.95 > corr(-rot) + 0.2
 
 
+@pytest.mark.xfail(strict=True, reason=(
+    "fast-acbf get_probe(frame='scan', upscale > 1) evaluates the rotated coefficients on a "
+    "rotated grid (apply_to_grids(in_scan_frame=True)), so the rotation cancels and the "
+    "detector-frame probe comes back; get_chi_surface and the upscale-1 path use the "
+    "unrotated grid"))
+def test_dashboard_upscaled_scan_frame_probe_is_the_scan_coefficients():
+    from ptydy.plugins.fast_acbf.worker import optics_diagnostics
+
+    flags = {"flipud": True, "fliplr": False, "transpose": True}
+    s = _solver(64, flags, rotation_deg=30.0)
+    probe = optics_diagnostics(s, "scan", 1.5)["probe_complex"]
+    scan = s.get_aberrations_dict(frame="scan")
+    k_pr = _kspace(probe_mod.make_stem_probe(KV, ALPHA, 96, 1 / (96 * DK), scan))
+    assert np.abs(_kspace(probe) - k_pr).max() < 1e-4 * np.abs(k_pr).max()
+
+
 def test_live_view_probe_and_chi_match_the_dashboard():
     from ptydy.plugins.fast_acbf.config import FastAcbfConfig
     from ptydy.plugins.fast_acbf.live_view.output import compute_one_live_output

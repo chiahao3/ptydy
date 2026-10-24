@@ -213,6 +213,75 @@ def test_ptyrad_simulated_data_give_back_ptyrads_coefficients(flip, ptyrad_patte
         assert np.sign(got[nm]) == np.sign(truth[nm]), nm
 
 
+def ptyrad_affine(scan_affine):
+    """PtyRAD's ``compose_affine_matrix`` (its own when installed; the same in 1.x and 2)."""
+    try:
+        from ptyrad.utils.affine import compose_affine_matrix
+    except ImportError:
+        scale, asymmetry, rotation, shear = scan_affine
+        t, sh = np.radians(rotation), np.radians(shear)
+        return (np.diag([scale, scale]) @ np.diag([1 + asymmetry / 2, 1 - asymmetry / 2])
+                @ np.array([[np.cos(t), np.sin(t)], [-np.sin(t), np.cos(t)]])
+                @ np.array([[1, 0], [np.tan(sh), 1]]))
+    return compose_affine_matrix(*scan_affine)
+
+
+def simulate_ptyrad_rotated(coeffs, rotation, n=48, scan=32, step=2.0, seed=0):
+    """Like :func:`simulate_ptyrad`, with the probe positions PtyRAD makes for
+    ``scan_affine = [1, 0, rotation, 0]``: the raster (rows (y, x), centred) times
+    ``compose_affine_matrix`` from the right, sub-pixel parts as a Fourier shift of the probe."""
+    dk = K_AP / 12
+    dx = 1 / (n * dk)
+    probe = stem_probe(n, dx, KV, CONV, coeffs)
+    pos = step * np.array([(y, x) for y in range(scan) for x in range(scan)], float)
+    pos = (pos - pos.mean(0)) @ ptyrad_affine([1.0, 0.0, rotation, 0.0])
+    size = int(np.ceil(np.ptp(pos, 0).max())) + n + 4
+    pos += size / 2 - n / 2
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:size, :size]
+    phase = np.zeros((size, size))
+    for y0, x0 in rng.uniform(0, size, (int(size * size * dx * dx / 2), 2)):
+        phase += 0.4 * np.exp(-((yy - y0) ** 2 + (xx - x0) ** 2) / (2 * (0.35 / dx) ** 2))
+    obj = np.exp(1j * phase)
+    ky, kx = np.fft.fftfreq(n)[:, None], np.fft.fftfreq(n)[None, :]
+    fprobe = np.fft.fft2(probe)
+    dps = np.empty((scan, scan, n, n), np.float32)
+    for i, p in enumerate(pos):
+        c = np.round(p).astype(int)
+        s = p - c
+        shifted = np.fft.ifft2(fprobe * np.exp(-2j * np.pi * (ky * s[0] + kx * s[1])))
+        exit_wave = shifted * obj[c[0]:c[0] + n, c[1]:c[1] + n]
+        dps[i // scan, i % scan] = np.abs(np.fft.fftshift(np.fft.fft2(exit_wave, norm="ortho"))) ** 2
+    return dps, dx, step * dx
+
+
+@pytest.mark.parametrize("flip", [(0, 0, 0), (1, 0, 1)], ids=lambda f: "flipT" + "".join(map(str, f)))
+def test_rotation_deg_is_ptyrads_scan_affine_rotation(flip):
+    """fast-acbf's ``rotation_deg`` is PtyRAD's ``scan_affine`` rotation, same sign, applied
+    after the flips: on patterns made with PtyRAD's positions for a 25° rotation, the tcBF
+    image with the true coefficients is sharp only for ``rotation_deg = +25``, and refinement
+    from C10 alone gives back the azimuths there."""
+    from fast_acbf.optimization.metrics import QualityMetrics
+    from fast_acbf.optimization.refinement import refine_aberrations
+
+    truth = {"C10": 150.0, "C12a": 20.0, "C12b": -30.0, "C23a": -600.0, "C23b": 900.0}
+    dps, dx, step = simulate_ptyrad_rotated(truth, 25.0)
+    data, dk = undo_meas_flipT(dps, flip), 1 / (dps.shape[-1] * dx)
+
+    def sharpness(rotation):
+        s = solver_for(data, flip, dk, step, truth, rotation_deg=rotation)
+        with torch.no_grad():
+            return float(QualityMetrics.evaluate(s.reconstruct(mode="tcBF"), metric="sobel"))
+
+    right, wrong, none = sharpness(25.0), sharpness(-25.0), sharpness(0.0)
+    assert right > 20 * wrong and right > 5 * none, (right, wrong, none)
+    solver = solver_for(data, flip, dk, step, {"C10": 120.0}, rotation_deg=25.0)
+    refine_aberrations(solver, lr=1, iters=150)
+    got = {k: float(v) for k, v in solver.get_aberrations_dict(layout="flat").items()}
+    mismatch = azimuth_mismatch(got, truth)
+    assert mismatch["C12"] < 6 and mismatch["C23"] < 6, mismatch
+
+
 def test_remapped_is_chi_of_the_flipped_grid():
     kx, ky = k_grid((33, 33), 0.2)
     base = {k: v for k, v in COEFFS.items() if int(k[1]) <= 2}
