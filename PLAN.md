@@ -359,8 +359,12 @@ commit subjects with the area (`Core:`, `IO:`, `GUI:`, `fast-acbf:`, `Docs:`, `P
   `test_dashboard_detector_frame_probe_and_chi_are_ptyrads`; up to 0.5.1 the dashboard
   showed the raw-grid arrays, so with a flip set the probe looked mirrored or
   transposed against PtyRAD's). The scan-frame probe (the dashboard's default output
-  frame) is rotated with the scan and is not PtyRAD's. Still unverified: fast-acbf's rotation sign
-  vs PtyRAD's `pos_scan_affine` (fast-acbf's docstring says they match).
+  frame) is rotated with the scan and is not PtyRAD's. fast-acbf's `rotation_deg` is PtyRAD's
+  `pos_scan_affine` rotation, same sign, after the flips (synthetic, pinned by
+  `test_rotation_deg_is_ptyrads_scan_affine_rotation`; `notes/frame_conventions.md`). The
+  upscaled scan-frame probe is wrong in fast-acbf (`get_probe(frame="scan", upscale > 1)`
+  is the detector-frame probe; strict xfail
+  `test_dashboard_upscaled_scan_frame_probe_is_the_scan_coefficients`).
 - **Frames of χ and the vBF shifts in fast-acbf (checked numerically, and pinned by
   `test_shift_axes_on_the_detector_grid_follow_grad_chi`).** In fast-acbf both live on
   the raw detector grid (the dashboard moves χ and the probe to the output frame's grid,

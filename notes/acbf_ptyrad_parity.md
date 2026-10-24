@@ -98,8 +98,8 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
 
 ## Not verified
 
-- The sign / centre convention of fast-acbf's `rotation_deg` against PtyRAD's
-  `pos_scan_affine` rotation (fast-acbf's docstring says they match; no run with a
-  rotation was compared).
+- ~~The sign of fast-acbf's `rotation_deg` against PtyRAD's `pos_scan_affine` rotation~~:
+  verified on 2026-10-24 (same sign, flips first; `test_rotation_deg_is_ptyrads_scan_affine_rotation`,
+  see `notes/frame_conventions.md`). Still not compared on a real dataset with a rotation.
 - PtyRAD 2's measurement pipeline was checked by code reading (`_geometry`: flip −2, flip −1,
   transpose), not by running it on the parity patterns.
