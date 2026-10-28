@@ -423,11 +423,85 @@ def test_aberration_fit_from_the_ribbon(ins, run, qtbot):
     from PySide6 import QtWidgets
 
     assert "C10: 50" in QtWidgets.QApplication.clipboard().text()
-    panel.track()
+
+
+def _table_names(panel):
+    t = panel.table
+    return [t.item(r, 0).text() for r in range(t.rowCount())]
+
+
+def test_aberration_tilt_and_global_phase_shown_on_request(ins, run, qtbot):
+    """The fit always removes the tilt and global phase; the box only shows them (in the
+    table, and added back to both maps)."""
+    ins.open_path(run)
     settle(qtbot, ins)
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    panel = ins.views["probe"].aberrations
+    fit, crop, box = panel.result, panel.crop, panel.tilt_box
+    assert not box.isChecked()
+    tip = box.toolTip().lower()
+    assert "always remove" in tip and "display only" in tip
+    assert _table_names(panel) == list(fit.coefficients)
+    yaml = fit.as_ptyrad_yaml()
+    box.setChecked(True)
+    assert panel.result is fit  # no refit
+    assert _table_names(panel) == [*fit.coefficients, "C01a", "C01b", "φ0 (rad)"]
+    np.testing.assert_allclose(panel.probe_pane.raw, fit.saved_phase(tilt=True)[crop],
+                               equal_nan=True)
+    assert "as saved" in panel.probe_pane.info.text()
+    panel.set_map("chi")
+    np.testing.assert_allclose(panel.fit_pane.raw, fit.fitted_phase(tilt=True)[crop],
+                               equal_nan=True)
+    assert "tilt" in panel.fit_pane.title.text()
+    panel.set_map("residual")
+    np.testing.assert_allclose(panel.fit_pane.raw, fit.residual[crop], equal_nan=True)
+    panel.copy_yaml()
+    from PySide6 import QtWidgets
+
+    assert QtWidgets.QApplication.clipboard().text() == yaml  # never the tilt
+    box.setChecked(False)
+    assert _table_names(panel) == list(fit.coefficients)
+    np.testing.assert_allclose(panel.probe_pane.raw, fit.saved_phase()[crop], equal_nan=True)
+    assert "removed" in panel.probe_pane.info.text()
+    panel.set_map("chi")
+    np.testing.assert_allclose(panel.fit_pane.raw, fit.fitted_phase()[crop], equal_nan=True)
+
+
+def test_aberration_track_tab_signed_cartesian(ins, run, qtbot):
+    """Track over iterations is its own tab: signed Cartesian coefficients up to *Show
+    order* (2 by default), fitted at the Fit tab's order (so they match the table)."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    panel = ins.views["probe"].aberrations
+    tabs = panel.tabs
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ["Fit", "Track"]
+    assert tabs.currentIndex() == 0 and not panel.track_plot.isVisible()
+    assert panel.track_order.value() == 2
+    tabs.setCurrentIndex(1)  # opening the tab tracks
+    settle(qtbot, ins)
+    assert panel.track_plot.isVisible()
     assert sorted(panel.track_result) == ins.iterations
-    assert all(abs(v["C10"][0] if isinstance(v["C10"], tuple) else v["C10"] - 50) < 1
-               for v in panel.track_result.values())
+    assert panel.track_fit_order == panel.order.value() == 3
+    # the synthetic probe: C10 = 50, C12a = 8, C12b = -5 Å; signed, not magnitudes
+    for v in panel.track_result.values():
+        assert v["C10"] == pytest.approx(50.0, abs=1)
+        assert v["C12b"] == pytest.approx(-5.0, abs=1)
+    assert list(panel.track_curves) == ["C10", "C12a", "C12b", "C21a", "C21b", "C23a",
+                                        "C23b"]
+    _, ys = panel.track_curves["C12b"].getData()
+    assert np.all(ys < 0)
+    result = panel.track_result
+    panel.track_order.setValue(1)  # fewer terms: no refit
+    settle(qtbot, ins)
+    assert panel.track_result is result
+    assert list(panel.track_curves) == ["C10", "C12a", "C12b"]
+    panel.track_order.setValue(4)  # above the fitted order: refit at 4
+    settle(qtbot, ins)
+    assert panel.track_fit_order == 4
+    assert "C41a" in panel.track_curves and "C45b" in panel.track_curves
 
 
 def test_v2_aberration_probe_shows_ptyrad_coefficients(ins, tmp_path, qtbot):

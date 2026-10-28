@@ -44,7 +44,6 @@ from .widgets import ModeStrip
 
 QUANTITIES = (("Amplitude", "amplitude"), ("Intensity", "intensity"), ("Phase", "phase"),
               ("Complex", "complex"))
-TRACKED = ("C10", "C12", "C21", "C23", "C30")
 MARECHAL_RAD = 2 * np.pi / 14
 """Maréchal's limit on the RMS phase error, λ/14 of wavefront = 0.449 rad (Strehl ratio
 ≈ exp(-σ²) ≈ 0.8): below it a probe is as good as its χ says."""
@@ -136,7 +135,8 @@ class PropagationControls(QtWidgets.QWidget):
 
 
 class AberrationPanel(QtWidgets.QFrame):
-    """The fit controls, table, χ / residual maps and the trajectory over iterations."""
+    """The fit controls over two tabs: *Fit* (the table, χ / residual maps) and *Track*
+    (the coefficients over every saved iteration)."""
 
     fitted = QtCore.Signal(object)
 
@@ -165,34 +165,52 @@ class AberrationPanel(QtWidgets.QFrame):
         self.fit_button.clicked.connect(lambda *_: self.fit_now())
         lay.addWidget(hbox(label("Order"), self.order, label("Mode"), self.mode,
                            label("Aperture >"), self.threshold, self.fit_button))
+        self.tabs = QtWidgets.QTabWidget()
+        self.tabs.setObjectName("analysisTabs")
+        self.tabs.setDocumentMode(True)
+        lay.addWidget(self.tabs, 1)
+
+        fit_tab = QtWidgets.QWidget()
+        fl = QtWidgets.QVBoxLayout(fit_tab)
+        fl.setContentsMargins(0, 6, 0, 0)
+        fl.setSpacing(6)
         self.summary = label("", "paneStats")
         self.summary.setWordWrap(True)
         # a wrapped label in a layout gets one line's height unless told otherwise
         self.summary.setMinimumHeight(3 * self.summary.fontMetrics().lineSpacing() + 4)
         self.summary.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop
                                   | QtCore.Qt.AlignmentFlag.AlignLeft)
-        lay.addWidget(self.summary)
+        fl.addWidget(self.summary)
         self.table = QtWidgets.QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Term", "Value (Å)", "|C| (Å)", "φ (°)"])
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(
             QtWidgets.QHeaderView.ResizeMode.Stretch)
-        lay.addWidget(self.table, 2)
+        fl.addWidget(self.table, 2)
         self.map_buttons = Segmented([("Fitted χ", "chi"), ("Residual", "residual")], tips={
-            "chi": "The fitted χ (aberrations only), on the saved probe's colours",
+            "chi": "The fitted χ (aberrations only; + tilt - φ0 when they are shown), on "
+                   "the saved probe's colours",
             "residual": "Saved minus fitted phase, wrapped to (-π, π]: white = explained"})
         self.map_buttons.picked.connect(self.set_map)
         self.range_buttons = Segmented([(f"±{t}", r) for r, t in RESIDUAL_RANGES], tips={
             np.pi / 4: "Rayleigh's quarter wave: a residual inside ±π/4 everywhere is "
                        "diffraction limited"})
         self.range_buttons.picked.connect(self.set_residual_range)
-        lay.addWidget(hbox(self.map_buttons, label("Residual range"), self.range_buttons,
-                           stretch=True))
+        self.tilt_box = QtWidgets.QCheckBox("Show tilt && φ0")
+        self.tilt_box.setToolTip(
+            "The fit always removes the global phase φ0 and the tilt C01 (the probe's "
+            "offset from the window centre: a phase ramp across k). Neither changes the "
+            "probe's shape, so χ, the residual and the PtyRAD params never include them.\n"
+            "This box is for display only: it lists them in the table and adds them back "
+            "to both maps (the saved probe as saved, and χ + tilt - φ0).")
+        self.tilt_box.toggled.connect(lambda *_: self._show_fit())
+        fl.addWidget(hbox(self.map_buttons, label("Residual range"), self.range_buttons,
+                          stretch=True))
         maps = QtWidgets.QHBoxLayout()
         self.probe_pane = ImagePane("Saved probe", cmap=CYCLIC, colormaps=PHASE_COLORMAPS)
-        self.probe_pane.title.setToolTip("-arg ψ(k) of the fitted mode, with the fitted tilt "
-                                         "and global phase removed (what χ is fitted to)")
+        self.probe_pane.title.setToolTip("-arg ψ(k) of the fitted mode: what χ is fitted "
+                                         "to (the tilt and φ0 removed unless shown)")
         self.fit_pane = ImagePane("Fitted χ", cmap=CYCLIC,
                                   colormaps=(*PHASE_COLORMAPS, RESIDUAL_CMAP))
         for p in (self.probe_pane, self.fit_pane):
@@ -201,32 +219,50 @@ class AberrationPanel(QtWidgets.QFrame):
             p.value_units = "rad"
             p.setMinimumHeight(190)
             maps.addWidget(p)
-        lay.addLayout(maps, 2)
+        fl.addLayout(maps, 2)
         self.verdict = label("", "paneStats")
         self.verdict.setWordWrap(True)
         self.verdict.setMinimumHeight(2 * self.verdict.fontMetrics().lineSpacing() + 4)
-        lay.addWidget(self.verdict)
+        fl.addWidget(self.verdict)
+        self.copy_button = tool_button("Copy as PtyRAD params", self.copy_yaml,
+                                       tip="probe_aberrations: {C10: ..., ...} to paste into "
+                                           "a params file (never the tilt or φ0)")
+        self.copy_button.setObjectName("chipButton")
+        fl.addWidget(hbox(self.copy_button, self.tilt_box, stretch=True))
+        self.tabs.addTab(fit_tab, "Fit")
+
+        track_tab = QtWidgets.QWidget()
+        tl = QtWidgets.QVBoxLayout(track_tab)
+        tl.setContentsMargins(0, 6, 0, 0)
+        tl.setSpacing(6)
+        self.track_order = QtWidgets.QSpinBox()
+        self.track_order.setRange(1, 5)
+        self.track_order.setValue(2)
+        self.track_order.setToolTip(
+            "Plot the signed coefficients up to this radial order, one plot per order. "
+            "They are fitted at the order above (the same values as the Fit table), or at "
+            "this order if it is higher: a lower fit order lets the missing terms leak "
+            "into the lower ones (even flipping their signs)")
+        self.track_order.setKeyboardTracking(False)
+        self.track_order.valueChanged.connect(lambda *_: self._track_order_changed())
+        self.track_button = tool_button("Track again", self.track,
+                                        tip="Fit every saved iteration again (new "
+                                            "iterations, or other fit settings)")
+        self.track_button.setObjectName("chipButton")
+        self.track_status = label("", "paneStats")
+        tl.addWidget(hbox(label("Show order"), self.track_order, self.track_button,
+                          self.track_status, stretch=True))
+        self.track_plot = pg.GraphicsLayoutWidget()
+        self.track_plot.setMinimumHeight(150)
+        tl.addWidget(self.track_plot, 1)
+        tl.addWidget(label("Solid: a (cos) part, dashed: b (sin) part · click a legend "
+                           "entry to hide it", "paneStats"))
+        self.tabs.addTab(track_tab, "Track")
+        self.tabs.currentChanged.connect(lambda *_: self._track_if_stale())
+
         self.map = "residual"
         self.residual_range = np.pi / 4
         self.crop: tuple[slice, slice] = (slice(None), slice(None))
-        self.copy_button = tool_button("Copy as PtyRAD params", self.copy_yaml,
-                                       tip="probe_aberrations: {C10: ..., ...} to paste into "
-                                           "a params file")
-        self.track_button = tool_button("Track over iterations", self.track,
-                                        tip="Fit every saved iteration and plot the "
-                                            "coefficients")
-        for b in (self.copy_button, self.track_button):
-            b.setObjectName("chipButton")
-        lay.addWidget(hbox(self.copy_button, self.track_button, stretch=True))
-        self.track_plot = pg.PlotWidget()
-        self.track_plot.setMenuEnabled(False)
-        self.track_plot.setLabel("bottom", "iteration")
-        self.track_plot.setLabel("left", "|C| (Å)")
-        self.track_plot.addLegend(offset=(5, 5))
-        self.track_plot.setMinimumHeight(150)
-        self.track_plot.hide()
-        lay.addWidget(self.track_plot, 2)
-
         self.model: ReconModel | None = None
         self.ctx = Context()
         self.result: ab.AberrationFit | None = None
@@ -234,6 +270,13 @@ class AberrationPanel(QtWidgets.QFrame):
         """The model file of :attr:`result`."""
         self._fitting: ReconModel | None = None
         self.track_result: dict[int, dict[str, float]] = {}
+        """``{iteration: {Cartesian name: Å}}`` at :attr:`track_fit_order`."""
+        self.track_fit_order = 0
+        self.track_curves: dict[str, pg.PlotDataItem] = {}
+        self._track_key = None
+        """(folder, fit order, mode, threshold) of :attr:`track_result`."""
+        self._track_plots: list[pg.PlotItem] = []
+        self._tracking = False
         self.busy = False
         self.restyle()
 
@@ -247,8 +290,11 @@ class AberrationPanel(QtWidgets.QFrame):
             for i in range(model.n_pmodes):
                 self.mode.addItem(str(i), i)
             self.mode.blockSignals(False)
+        if self._track_key is not None and self._wanted_track_key()[0] != self._track_key[0]:
+            self._clear_track()  # another run
         if self.isVisible():
             self.fit_now()
+        self._mark_iteration()
 
     def fit_now(self) -> None:
         m = self.model
@@ -261,6 +307,7 @@ class AberrationPanel(QtWidgets.QFrame):
         run_async(ab.fit_aberrations, m.probe, m.dx, m.lambd, self.order.value(),
                   self.mode.currentData(), self.threshold.value(),
                   on_done=self._fitted, on_error=self._failed)
+        self._track_if_stale()
 
     def _failed(self, msg: str) -> None:
         self.busy = False
@@ -275,31 +322,6 @@ class AberrationPanel(QtWidgets.QFrame):
             return
         self.result = fit
         self.fitted_path = self._fitting.path if self._fitting is not None else None
-        saved = {}
-        if self.model is not None and self.model.aberrations:
-            k = fit.mode if fit.mode < len(self.model.aberrations) else 0
-            saved = self.model.aberrations[k]
-        cols = ["Term", "Value (Å)", "|C| (Å)", "φ (°)"] + (["PtyRAD (Å)"] if saved else [])
-        self.table.setColumnCount(len(cols))
-        self.table.setHorizontalHeaderLabels(cols)
-        rows = fit.rows()
-        self.table.setRowCount(len(rows))
-        polar_seen = set()
-        for r, (name, value, mag, ang) in enumerate(rows):
-            n, m_, _ = ab.parse_name(name)
-            key = f"C{n}{m_}"
-            first = key not in polar_seen
-            polar_seen.add(key)
-            cells = [name, f"{value:.4g}", f"{mag:.4g}" if first else "",
-                     (f"{ang:.1f}" if m_ else "") if first else ""]
-            if saved:
-                cells.append(f"{saved[name]:.4g}" if name in saved else "")
-            for c, text in enumerate(cells):
-                item = QtWidgets.QTableWidgetItem(text)
-                if c:
-                    item.setTextAlignment(QtCore.Qt.AlignmentFlag.AlignRight
-                                          | QtCore.Qt.AlignmentFlag.AlignVCenter)
-                self.table.setItem(r, c, item)
         oy, ox = fit.probe_offset
         self.summary.setText(
             f"Mode {fit.mode} ({100 * fit.mode_power:.1f} % of the intensity) · aperture "
@@ -307,12 +329,53 @@ class AberrationPanel(QtWidgets.QFrame):
             f"{fit.fidelity:.4f} · defocus {fit.defocus:.4g} Å · offset [y, x] = "
             f"[{oy:.3g}, {ox:.3g}] Å" + ("".join(f"\n⚠ {n}" for n in fit.notes)))
         self.crop = aperture_box(fit.support)
-        self.probe_pane.set_image(fit.measured[self.crop], reset=True, pixel_size=self._mrad(),
-                                  units="mrad")
-        self.probe_pane.info.setText(f"-arg ψ(k) · mode {fit.mode}")
-        self._show_map(reset=True)
+        self._show_fit(reset=True)
         self.verdict.setText(self._verdict(fit))
         self.fitted.emit(fit)
+
+    def _show_fit(self, reset: bool = False) -> None:
+        """The table and both maps, with or without the tilt and φ0 (:attr:`tilt_box`)."""
+        fit = self.result
+        if fit is None:
+            return
+        tilt = self.tilt_box.isChecked()
+        saved = {}
+        if self.model is not None and self.model.aberrations:
+            k = fit.mode if fit.mode < len(self.model.aberrations) else 0
+            saved = self.model.aberrations[k]
+        cols = ["Term", "Value (Å)", "|C| (Å)", "φ (°)"] + (["PtyRAD (Å)"] if saved else [])
+        self.table.setColumnCount(len(cols))
+        self.table.setHorizontalHeaderLabels(cols)
+        rows = [(name, f"{value:.4g}", mag, ang) for name, value, mag, ang in fit.rows(tilt)]
+        if tilt:
+            rows.append(("φ0 (rad)", f"{fit.global_phase:.3f}", None, None))
+        self.table.setRowCount(len(rows))
+        polar_seen = set()
+        for r, (name, value, mag, ang) in enumerate(rows):
+            cells = [name, value, "", ""]
+            if mag is not None:
+                n, m_, _ = ab.parse_name(name)
+                key = f"C{n}{m_}"
+                if key not in polar_seen:
+                    cells[2:] = [f"{mag:.4g}", f"{ang:.1f}" if m_ else ""]
+                polar_seen.add(key)
+            if saved:
+                cells.append(f"{saved[name]:.4g}" if name in saved else "")
+            for c, text in enumerate(cells):
+                item = QtWidgets.QTableWidgetItem(text)
+                if c:
+                    item.setTextAlignment(QtCore.Qt.AlignmentFlag.AlignRight
+                                          | QtCore.Qt.AlignmentFlag.AlignVCenter)
+                if name.startswith("C01") or name.startswith("φ0"):
+                    item.setToolTip("Removed by the fit; shown for display only (C01a / "
+                                    "C01b: the probe's x / y offset from the window centre)")
+                self.table.setItem(r, c, item)
+        self.probe_pane.set_image(fit.saved_phase(tilt)[self.crop], reset=reset,
+                                  pixel_size=self._mrad(), units="mrad")
+        self.probe_pane.info.setText(
+            f"-arg ψ(k) as saved · mode {fit.mode}" if tilt else
+            f"-arg ψ(k), tilt & φ0 removed · mode {fit.mode}")
+        self._show_map(reset=reset)
 
     def _mrad(self) -> float:
         x0, x1 = self.result.k_extent_mrad[:2]
@@ -336,9 +399,11 @@ class AberrationPanel(QtWidgets.QFrame):
             return
         p = self.fit_pane
         if self.map == "chi":
+            tilt = self.tilt_box.isChecked()
             p.apply_display({"cmap": CYCLIC, "scaling": Scaling.LINEAR, "autoscale": True})
             p.enable_colorbar(ticks=PHASE_TICKS)
-            img, title = np.where(fit.support, fit.chi, np.nan)[self.crop], "Fitted χ"
+            img = fit.fitted_phase(tilt)[self.crop]
+            title = "Fitted χ + tilt - φ0" if tilt else "Fitted χ"
             note = "mod 2π"
         else:
             r = self.residual_range
@@ -371,14 +436,34 @@ class AberrationPanel(QtWidgets.QFrame):
         if self.result is not None:
             QtWidgets.QApplication.clipboard().setText(self.result.as_ptyrad_yaml())
 
+    def _wanted_track_key(self):
+        folder = self.ctx.folder
+        return (str(folder.path) if folder is not None else None,
+                max(self.order.value(), self.track_order.value()),
+                self.mode.currentData(), self.threshold.value())
+
+    def _track_if_stale(self) -> None:
+        """Track when the Track tab is showing and the fit settings or run changed."""
+        if self.tabs.currentIndex() == 1 and self.isVisible() \
+                and self._wanted_track_key() != self._track_key:
+            self.track()
+
+    def _track_order_changed(self) -> None:
+        if self.track_result and self.track_order.value() <= self.track_fit_order:
+            self._draw_track()  # those terms are fitted already
+        else:
+            self._track_if_stale()
+
     def track(self) -> None:
         folder = self.ctx.folder
-        if folder is None or not folder.iterations or self.model is None:
+        if folder is None or not folder.iterations or self.model is None or self._tracking:
             return
+        key = self._wanted_track_key()
         paths = [(it, str(folder.model_path(it))) for it in folder.iterations]
-        order, mode, thr = self.order.value(), self.mode.currentData(), self.threshold.value()
+        _, order, mode, thr = key
+        self._tracking = True
         self.track_button.setEnabled(False)
-        self.track_button.setText("Tracking…")
+        self.track_status.setText("Tracking…")
 
         def work(progress=None):
             out = {}
@@ -386,38 +471,89 @@ class AberrationPanel(QtWidgets.QFrame):
                 m = open_model(p, arrays=False)  # the probe only
                 if m.probe is None or not m.dx or not m.lambd:
                     continue
-                fit = ab.fit_aberrations(m.probe, m.dx, m.lambd, order, mode, thr)
-                out[it] = {k: v[0] for k, v in fit.polar().items()}
+                out[it] = ab.fit_aberrations(m.probe, m.dx, m.lambd, order, mode,
+                                             thr).coefficients
                 if progress is not None:
                     progress(i + 1, len(paths))
             return out
 
-        run_async(work, on_done=self._tracked, on_error=self._track_failed,
-                  on_progress=lambda i, n: self.track_button.setText(f"Tracking… {i}/{n}"))
+        run_async(work, on_done=lambda r: self._tracked(r, key), on_error=self._track_failed,
+                  on_progress=lambda i, n: self.track_status.setText(f"Tracking… {i}/{n}"))
 
     def _track_failed(self, msg: str) -> None:
+        self._tracking = False
         self.track_button.setEnabled(True)
-        self.track_button.setText("Track over iterations")
-        self.summary.setText("Tracking failed: " + msg.strip().splitlines()[-1])
+        self.track_status.setText("Tracking failed: " + msg.strip().splitlines()[-1])
 
-    def _tracked(self, result: dict) -> None:
+    def _tracked(self, result: dict, key) -> None:
+        self._tracking = False
         self.track_button.setEnabled(True)
-        self.track_button.setText("Track over iterations")
-        self.track_result = result
+        self.track_result, self._track_key, self.track_fit_order = result, key, key[1]
+        self._draw_track()
+        self._track_if_stale()  # the settings changed while tracking
+
+    def _clear_track(self) -> None:
+        self.track_result, self._track_key, self.track_fit_order = {}, None, 0
+        self._draw_track()
+
+    def _draw_track(self) -> None:
+        """One plot per radial order up to :attr:`track_order` (shared iteration axis):
+        the signed Cartesian coefficients, a solid, b dashed, a zero line."""
         self.track_plot.clear()
-        self.track_plot.show()
+        self._track_plots, self.track_curves = [], {}
+        result = self.track_result
         its = sorted(result)
-        for i, key in enumerate(TRACKED):
-            ys = [result[it].get(key) for it in its]
-            if any(y is None for y in ys):
-                continue
-            pen = pg.mkPen(pg.intColor(i, hues=len(TRACKED)), width=1.6)
-            self.track_plot.plot(its, np.abs(ys), pen=pen, symbol="o", symbolSize=4,
-                                 symbolBrush=pen.color(), name=key)
-        self.track_plot.setLogMode(y=True)
+        if not its:
+            self.track_status.setText("")
+            return
+        names = [n for n in ab.term_names(self.track_order.value()) if n in result[its[0]]]
+        fg = theme.current().plot_fg
+        for order in sorted({ab.parse_name(n)[0] for n in names}):
+            plot = self.track_plot.addPlot(row=len(self._track_plots), col=0)
+            plot.setMenuEnabled(False)
+            plot.setLabel("left", f"order {order} (Å)")
+            plot.addLegend(offset=(5, 5))
+            plot.addLine(y=0, pen=pg.mkPen(fg or "#888888", width=1,
+                                           style=QtCore.Qt.PenStyle.DotLine))
+            if self._track_plots:
+                plot.setXLink(self._track_plots[0])
+            if fg:
+                for ax in ("left", "bottom"):
+                    plot.getAxis(ax).setPen(fg)
+                    plot.getAxis(ax).setTextPen(fg)
+            terms = [n for n in names if ab.parse_name(n)[0] == order]
+            pairs = sorted({ab.parse_name(n)[1] for n in terms})
+            for name in terms:
+                _, m, part = ab.parse_name(name)
+                color = pg.intColor(pairs.index(m), hues=max(len(pairs), 2))
+                pen = pg.mkPen(color, width=1.6, style=QtCore.Qt.PenStyle.DashLine
+                               if part == "b" else QtCore.Qt.PenStyle.SolidLine)
+                self.track_curves[name] = plot.plot(
+                    its, [result[it][name] for it in its], pen=pen, symbol="o",
+                    symbolSize=4, symbolBrush=color, name=name)
+            self._track_plots.append(plot)
+        self._track_plots[-1].setLabel("bottom", "iteration")
+        self._mark_iteration()
+        mode = "strongest" if self._track_key[2] is None else self._track_key[2]
+        self.track_status.setText(f"{len(its)} iterations · fitted at order "
+                                  f"{self.track_fit_order} · mode {mode}")
+
+    def _mark_iteration(self) -> None:
+        """A vertical line at the shown iteration on every track plot."""
+        it = getattr(self.model, "niter", None)
+        for plot in self._track_plots:
+            line = getattr(plot, "_iter_line", None)
+            if line is None:
+                line = plot._iter_line = plot.addLine(x=0, pen=pg.mkPen(
+                    theme.current().accent, width=1))
+            line.setVisible(it is not None)
+            if it is not None:
+                line.setValue(it)
 
     def restyle(self) -> None:
         self.track_plot.setBackground(theme.current().plot_bg)
+        if self.track_result:
+            self._draw_track()
 
 
 class ProbeView(View):
