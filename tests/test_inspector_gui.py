@@ -825,3 +825,20 @@ def test_real_runs(ins, qtbot, pattern):
     ins.fit_aberrations()
     settle(qtbot, ins, timeout=60)
     assert ins.views["probe"].aberrations.result is not None
+
+
+def test_aberration_track_follows_the_run(ins, tmp_path, qtbot):
+    """With the Track tab open, opening another run tracks that run's iterations."""
+    a = write_recon_folder(tmp_path / "a", iterations=(5, 10))
+    b = write_recon_folder(tmp_path / "b", iterations=(3, 6, 9))
+    ins.open_path(a)
+    settle(qtbot, ins)
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    panel = ins.views["probe"].aberrations
+    panel.tabs.setCurrentIndex(1)
+    settle(qtbot, ins)
+    assert sorted(panel.track_result) == [5, 10]
+    ins.open_path(b)
+    settle(qtbot, ins)
+    assert sorted(panel.track_result) == [3, 6, 9]

@@ -13,10 +13,13 @@ an orthogonal view, and the fitted aberrations.
   and linear, whatever the amplitude was shown with, and the amplitude's settings come
   back with it.
 - *Aberrations* (the drawer on the right) fits χ to one mode
-  (:func:`ptydy.recon.aberrations.fit_aberrations`): the coefficients (Krivanek Cartesian,
-  with magnitude and angle), the saved probe's phase -arg ψ(k) next to the fitted χ or
-  the residual (each with a colour bar and the value under the cursor, in rad), the
-  PtyRAD params to copy, and the coefficients over every saved iteration (*Track*). The
+  (:func:`ptydy.recon.aberrations.fit_aberrations`). Tab *Fit*: the coefficients
+  (Krivanek Cartesian, with magnitude and angle), the saved probe's phase -arg ψ(k) next
+  to the fitted χ or the residual (each with a colour bar and the value under the cursor,
+  in rad), the PtyRAD params to copy; the fitted tilt and global phase are always
+  removed, *Show tilt & φ0* only displays them (table rows, added back to both maps).
+  Tab *Track*: the signed Cartesian coefficients over every saved iteration, one plot
+  per radial order up to *Show order*, fitted at max(*Order*, *Show order*). The
   residual is drawn on a fixed symmetric range (±π/4, Rayleigh's quarter wave, by
   default) so that its colours mean the same on every probe, and its intensity-weighted
   RMS σ is compared with the Maréchal limit (σ ≤ 0.45 rad). For a v2 aberration probe
@@ -255,8 +258,8 @@ class AberrationPanel(QtWidgets.QFrame):
         self.track_plot = pg.GraphicsLayoutWidget()
         self.track_plot.setMinimumHeight(150)
         tl.addWidget(self.track_plot, 1)
-        tl.addWidget(label("Solid: a (cos) part, dashed: b (sin) part · click a legend "
-                           "entry to hide it", "paneStats"))
+        tl.addWidget(label("Dashed: the b (sin) parts · click a legend entry to hide it",
+                           "paneStats"))
         self.tabs.addTab(track_tab, "Track")
         self.tabs.currentChanged.connect(lambda *_: self._track_if_stale())
 
@@ -498,7 +501,7 @@ class AberrationPanel(QtWidgets.QFrame):
 
     def _draw_track(self) -> None:
         """One plot per radial order up to :attr:`track_order` (shared iteration axis):
-        the signed Cartesian coefficients, a solid, b dashed, a zero line."""
+        the signed Cartesian coefficients (b parts dashed), a zero line."""
         self.track_plot.clear()
         self._track_plots, self.track_curves = [], {}
         result = self.track_result
@@ -512,7 +515,8 @@ class AberrationPanel(QtWidgets.QFrame):
             plot = self.track_plot.addPlot(row=len(self._track_plots), col=0)
             plot.setMenuEnabled(False)
             plot.setLabel("left", f"order {order} (Å)")
-            plot.addLegend(offset=(5, 5))
+            terms = [n for n in names if ab.parse_name(n)[0] == order]
+            plot.addLegend(offset=(5, 5), colCount=len(terms))
             plot.addLine(y=0, pen=pg.mkPen(fg or "#888888", width=1,
                                            style=QtCore.Qt.PenStyle.DotLine))
             if self._track_plots:
@@ -521,16 +525,13 @@ class AberrationPanel(QtWidgets.QFrame):
                 for ax in ("left", "bottom"):
                     plot.getAxis(ax).setPen(fg)
                     plot.getAxis(ax).setTextPen(fg)
-            terms = [n for n in names if ab.parse_name(n)[0] == order]
-            pairs = sorted({ab.parse_name(n)[1] for n in terms})
-            for name in terms:
-                _, m, part = ab.parse_name(name)
-                color = pg.intColor(pairs.index(m), hues=max(len(pairs), 2))
-                pen = pg.mkPen(color, width=1.6, style=QtCore.Qt.PenStyle.DashLine
-                               if part == "b" else QtCore.Qt.PenStyle.SolidLine)
+            for i, name in enumerate(terms):
+                color = pg.intColor(i, hues=max(len(terms), 3))
+                pen = pg.mkPen(color, width=1, style=QtCore.Qt.PenStyle.DashLine
+                               if name.endswith("b") else QtCore.Qt.PenStyle.SolidLine)
                 self.track_curves[name] = plot.plot(
                     its, [result[it][name] for it in its], pen=pen, symbol="o",
-                    symbolSize=4, symbolBrush=color, name=name)
+                    symbolSize=4, symbolBrush=color, name=name, antialias=True)
             self._track_plots.append(plot)
         self._track_plots[-1].setLabel("bottom", "iteration")
         self._mark_iteration()

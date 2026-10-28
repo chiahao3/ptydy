@@ -342,10 +342,11 @@ Tabs:
   steps through z (it opens at the focus and shows z and the distance from it). On the
   sections the sample is shaded, its *entrance* (z = 0) and *exit* (z = thickness)
   dashed, and the *focus* solid, labelled on xz; **Sample & focus** turns them off.
-  **Aberrations ›** (or **Fit aberrations**) fits χ to a mode: the
-  coefficients (Krivanek C10, C12a/b, ..., in Å, with magnitude and angle), the phase
-  RMS and fidelity, the probe offset. Below, the **saved probe** −arg ψ(k) (the fitted
-  mode, tilt and global phase removed: what χ is fitted to) is always shown next to
+  **Aberrations ›** (or **Fit aberrations**) fits χ to a mode; *Order*, *Mode* and
+  *Aperture* sit above two tabs. **Fit**: the coefficients (Krivanek C10, C12a/b, ...,
+  in Å, with magnitude and angle), the phase RMS and fidelity, the probe offset. Below,
+  the **saved probe** −arg ψ(k) (the fitted mode, tilt and global phase removed: what χ
+  is fitted to) is always shown next to
   **Fitted χ** (same colours, modulo 2π) or the **Residual** (saved − fitted, wrapped);
   both have a colour bar and the value under the cursor in rad. The residual is drawn
   on a fixed symmetric range, white = 0: *±π/4* (Rayleigh's quarter wave; default),
@@ -354,9 +355,19 @@ Tabs:
   and whether σ is below the Maréchal limit (0.45 rad = λ/14 of wavefront: χ explains
   the phase) or above it (a higher order, another mode, or not a pure phase plate);
   **Copy as PtyRAD params** gives `probe_aberrations: {...}` for a params file (v1
-  `init_params.probe_aberrations`, v2 `model.probe.init.aberrations`); **Track over
-  iterations** fits every saved iteration and plots |C| against iteration. For a v2
-  *aberration* probe the coefficients PtyRAD optimised are shown next to the fit.
+  `init_params.probe_aberrations`, v2 `model.probe.init.aberrations`). The fit always
+  removes the global phase φ0 and the tilt C01 (the probe's offset from the window
+  centre, a phase ramp across k: on a probe that drifted a few Å off centre it turns
+  χ's rings into dense stripes); **Show tilt & φ0** is for display only: it lists
+  C01a / C01b (x / y offset, Å) and φ0 in the table and adds them back to both maps
+  (the saved probe as saved, and χ + tilt − φ0); the residual and the PtyRAD params
+  never include them. For a v2 *aberration* probe the coefficients PtyRAD optimised
+  are shown next to the fit. **Track** (fitted when the tab opens; *Track again* after
+  new iterations): the signed Cartesian coefficients against iteration, one plot per
+  radial order up to *Show order* (2 by default; b parts dashed, the shown iteration
+  marked, click a legend entry to hide it). They are fitted at *Order* (the Fit
+  table's values) or at *Show order* if higher: a lower fit order leaks the missing
+  terms into the lower ones and can flip their signs.
 - **Positions:** the shape of the reconstructed scan: the probe positions as dots over
   the object phase, coloured by scan order (dark to bright, first to last), with a red
   arrow from the first position to the 10th (the fast-scan direction), as PtyRAD's

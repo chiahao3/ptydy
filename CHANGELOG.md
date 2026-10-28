@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Inspector aberration fit: *Fit* and *Track* tabs under the shared Order / Mode /
+  Aperture controls. *Track* (was a plot under the fit that could not be closed) fits
+  when the tab opens and plots the **signed** Cartesian coefficients (was |C|, which
+  hid a defocus crossing zero, e.g. C10 −130 → +140 Å) against iteration, one plot per
+  radial order up to *Show order* (2 by default), fitted at max(Order, Show order) so
+  they match the table; the shown iteration is marked
+### Added
+- Inspector aberration fit: *Show tilt & φ0* (display only, off by default) lists the
+  tilt C01a / C01b and global phase φ0 the fit always removes, and adds them back to the
+  saved probe (as saved) and χ: the saved Fourier phase of a probe off centre in its
+  window is dense stripes, not χ's rings. `AberrationFit.tilt`, `.global_phase`,
+  `.tilt_phase`, `.saved_phase(tilt)`, `.fitted_phase(tilt)`, `.rows(tilt)`
 
 ## [0.5.2] - 2026-10-24
 ### Fixed
