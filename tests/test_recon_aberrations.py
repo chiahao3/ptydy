@@ -97,6 +97,44 @@ def test_fit_ignores_global_phase_probe_shift_noise_and_weak_modes():
     assert shift == pytest.approx((3 * DX, -2 * DX), abs=0.05)
 
 
+def test_fit_reports_the_tilt_and_global_phase_it_removes():
+    """A shift and a global phase are fitted and removed (neither changes the probe's
+    shape); they are reported apart from χ, and adding them back gives the saved phase."""
+    p = np.roll(_ptyrad_probe(TRUE), (3, -2), axis=(0, 1)) * np.exp(1j * 1.3)
+    fit = ab.fit_aberrations(p[None], dx=DX, lambd=wavelength(KV), max_order=3)
+    # C01 = the shift: a = x, b = y (Å); the offset is [y, x]
+    assert fit.tilt["C01a"] == pytest.approx(-2 * DX, abs=0.01)
+    assert fit.tilt["C01b"] == pytest.approx(3 * DX, abs=0.01)
+    assert fit.probe_offset == (fit.tilt["C01b"], fit.tilt["C01a"])
+    assert np.angle(np.exp(1j * (fit.global_phase - 1.3))) == pytest.approx(0, abs=0.01)
+    assert "C01a" not in fit.coefficients and "C01" not in fit.as_ptyrad_yaml()
+    kx, ky = ab.k_grid(p.shape, DX)
+    np.testing.assert_allclose(fit.tilt_phase,
+                               2 * np.pi * (kx * fit.tilt["C01a"] + ky * fit.tilt["C01b"]),
+                               atol=1e-9)
+    s = fit.support
+
+    def same_angle(a, b, atol):
+        assert np.all(np.abs(np.angle(np.exp(1j * (a[s] - b[s])))) < atol)
+
+    raw = -np.angle(ab.to_fourier(p))
+    same_angle(fit.saved_phase(tilt=True), raw, 1e-9)  # as saved
+    same_angle(fit.saved_phase(), fit.measured, 1e-9)  # tilt and global phase removed
+    assert np.isnan(fit.saved_phase(tilt=True)[~s]).all()
+    same_angle(fit.fitted_phase(), fit.chi, 1e-9)
+    same_angle(fit.fitted_phase(tilt=True), raw, 0.05)  # χ + tilt - φ0 explains it all
+    assert np.isnan(fit.fitted_phase()[~s]).all()
+    # the residual is the same either way
+    same_angle(fit.fitted_phase(tilt=True) - fit.saved_phase(tilt=True),
+               fit.fitted_phase() - fit.saved_phase(), 1e-9)
+    names = [r[0] for r in fit.rows(tilt=True)]
+    assert names == list(fit.coefficients) + ["C01a", "C01b"]
+    _, _, mag, ang = fit.rows(tilt=True)[-1]
+    assert mag == pytest.approx(np.hypot(3, 2) * DX, abs=0.01)
+    assert ang == pytest.approx(np.degrees(np.arctan2(3, -2)), abs=1.0)
+    assert [r[0] for r in fit.rows()] == list(fit.coefficients)
+
+
 def test_fit_large_defocus_no_unwrapping_problem():
     """Tens of radians of phase across the aperture: the gradient start needs no
     unwrapping (C10 = 250 Å is about the most the 19 Å window holds: ~2 rad per k pixel

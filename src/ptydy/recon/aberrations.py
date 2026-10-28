@@ -138,6 +138,13 @@ class AberrationFit:
     """``(x_min, x_max, y_min, y_max)`` of the k grid (pixel edges) in mrad."""
     lambd: float
     max_order: int
+    tilt: dict[str, float] = field(default_factory=dict)
+    """The fitted tilt ``{"C01a": x, "C01b": y}`` in Å (χ = 2π k·C01): the probe's offset
+    from the window centre. Removed from χ, the maps and the PtyRAD params."""
+    global_phase: float = 0.0
+    """The fitted global phase φ0 (rad), removed like the tilt."""
+    tilt_phase: np.ndarray | None = None
+    """``2π k·C01`` on the k grid, rad."""
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -148,19 +155,7 @@ class AberrationFit:
     def polar(self) -> dict[str, tuple[float, float]]:
         """``{"C12": (magnitude Å, angle deg)}``; the angle is ``atan2(b, a) / m`` (the
         same as PtyRAD's ``phi_nm``)."""
-        out = {}
-        for name in self.coefficients:
-            n, m, part = parse_name(name)
-            key = f"C{n}{m}"
-            if key in out:
-                continue
-            if m == 0:
-                out[key] = (self.coefficients[name], 0.0)
-            else:
-                a = self.coefficients.get(f"{key}a", 0.0)
-                b = self.coefficients.get(f"{key}b", 0.0)
-                out[key] = (float(np.hypot(a, b)), float(np.degrees(np.arctan2(b, a)) / m))
-        return out
+        return _polar(self.coefficients)
 
     def haider(self) -> dict[str, float]:
         """Magnitudes by Haider name (``C1``, ``A1``, ``B2``, ...)."""
@@ -175,15 +170,54 @@ class AberrationFit:
                 f"# fitted to probe mode {self.mode} ({100 * self.mode_power:.1f} % of the "
                 f"intensity); phase RMS {self.phase_rms:.3f} rad, fidelity {self.fidelity:.4f}")
 
-    def rows(self) -> list[tuple[str, float, float, float]]:
-        """``(name, value Å, magnitude Å, angle deg)`` per coefficient, for a table."""
-        polar = self.polar()
+    def rows(self, tilt: bool = False) -> list[tuple[str, float, float, float]]:
+        """``(name, value Å, magnitude Å, angle deg)`` per coefficient, for a table; with
+        ``tilt``, ``C01a`` / ``C01b`` (the tilt) last."""
+        coeffs = {**self.coefficients, **self.tilt} if tilt else self.coefficients
+        polar = _polar(coeffs)
         out = []
-        for name, v in self.coefficients.items():
+        for name, v in coeffs.items():
             n, m, _ = parse_name(name)
             mag, ang = polar[f"C{n}{m}"]
             out.append((name, v, mag, ang))
         return out
+
+
+    def saved_phase(self, tilt: bool = False) -> np.ndarray:
+        """``-arg psi_k`` of the mode, wrapped, NaN outside the aperture: as saved with
+        ``tilt``, else with the tilt and global phase removed (:attr:`measured`)."""
+        if not tilt:
+            return self.measured
+        return np.where(self.support, _wrap(self.measured + self.tilt_phase
+                                            - self.global_phase), np.nan)
+
+    def fitted_phase(self, tilt: bool = False) -> np.ndarray:
+        """χ (NaN outside the aperture); with ``tilt``, ``χ + 2π k·C01 - φ0``, the fitted
+        model of the saved phase (wrapped)."""
+        if not tilt:
+            return np.where(self.support, self.chi, np.nan)
+        return np.where(self.support, _wrap(self.chi + self.tilt_phase - self.global_phase),
+                        np.nan)
+
+
+def _wrap(phase: np.ndarray) -> np.ndarray:
+    return np.angle(np.exp(1j * phase))
+
+
+def _polar(coeffs: dict[str, float]) -> dict[str, tuple[float, float]]:
+    out = {}
+    for name in coeffs:
+        n, m, part = parse_name(name)
+        key = f"C{n}{m}"
+        if key in out:
+            continue
+        if m == 0:
+            out[key] = (coeffs[name], 0.0)
+        else:
+            a = coeffs.get(f"{key}a", 0.0)
+            b = coeffs.get(f"{key}b", 0.0)
+            out[key] = (float(np.hypot(a, b)), float(np.degrees(np.arctan2(b, a)) / m))
+    return out
 
 
 def mode_powers(modes: np.ndarray) -> np.ndarray:
@@ -282,4 +316,5 @@ def fit_aberrations(modes: np.ndarray, dx: float, lambd: float, max_order: int =
         mode_power=float(powers[mode]), phase_rms=phase_rms, fidelity=fidelity,
         alpha_mrad=alpha, chi=chi, residual=residual, measured=measured, support=support,
         amplitude=amp, k_extent_mrad=tuple(ext), lambd=float(lambd), max_order=max_order,
+        tilt={"C01a": c01a, "C01b": c01b}, global_phase=float(_wrap(phi0)), tilt_phase=tilt,
         notes=notes)
