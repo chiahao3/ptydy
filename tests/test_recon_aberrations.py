@@ -124,7 +124,8 @@ def test_fit_reports_the_tilt_and_global_phase_it_removes():
     same_angle(fit.fitted_phase(), fit.chi, 1e-9)
     same_angle(fit.fitted_phase(tilt=True), raw, 0.05)  # χ + tilt - φ0 explains it all
     assert np.isnan(fit.fitted_phase()[~s]).all()
-    # the residual is the same either way
+    # the residual is fitted minus saved (as the panel says), the same either way
+    same_angle(fit.residual, fit.fitted_phase() - fit.saved_phase(), 1e-9)
     same_angle(fit.fitted_phase(tilt=True) - fit.saved_phase(tilt=True),
                fit.fitted_phase() - fit.saved_phase(), 1e-9)
     names = [r[0] for r in fit.rows(tilt=True)]

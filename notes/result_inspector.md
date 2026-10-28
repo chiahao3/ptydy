@@ -94,7 +94,8 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    (Log / Sqrt clamp at `max(x, 0)` / `1e-…`: a phase in Sqrt lost its negative half)
    and its buttons show the scaling drawn. *Superseded for signed images by 12.* Cost: the sign check is `np.any(raw < 0)`
    per `set_image`, 0.18 ms on 1024², 4.5 ms on 4096² (1–2 % of `set_image`).
-11. **How small is the residual (feedback round 2).** The residual map is drawn on a
+11. **How small is the residual (feedback round 2).** The residual (fitted χ − saved
+   phase, `AberrationFit.residual`; the label said the reverse until 0.5.3) is drawn on a
    fixed symmetric range with a diverging map (CET-D1, white = 0), never on its own
    percentiles, so its colours mean the same on every probe. Default ±π/4: Rayleigh's
    quarter-wave criterion (λ/4 of wavefront peak to valley = π/2 of phase). The verdict

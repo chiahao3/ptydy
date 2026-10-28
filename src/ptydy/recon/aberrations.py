@@ -128,7 +128,8 @@ class AberrationFit:
     chi: np.ndarray
     """Fitted χ (aberrations only, no tilt or global phase) on the k grid, rad."""
     residual: np.ndarray
-    """Measured minus fitted phase, wrapped to (-π, π]; NaN outside the aperture."""
+    """Fitted minus saved phase (χ - :attr:`measured`), wrapped to (-π, π]; NaN outside the
+    aperture."""
     measured: np.ndarray
     """``-angle(psi_k)`` with the tilt and global phase removed, wrapped; NaN outside."""
     support: np.ndarray

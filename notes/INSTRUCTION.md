@@ -347,7 +347,7 @@ Tabs:
   in Å, with magnitude and angle), the phase RMS and fidelity, the probe offset. Below,
   the **saved probe** −arg ψ(k) (the fitted mode, tilt and global phase removed: what χ
   is fitted to) is always shown next to
-  **Fitted χ** (same colours, modulo 2π) or the **Residual** (saved − fitted, wrapped);
+  **Fitted χ** (same colours, modulo 2π) or the **Residual** (fitted − saved, wrapped; red: χ above the saved phase);
   both have a colour bar and the value under the cursor in rad. The residual is drawn
   on a fixed symmetric range, white = 0: *±π/4* (Rayleigh's quarter wave; default),
   *±π* or *±0.1*. The line under the maps gives the intensity-weighted residual RMS σ,

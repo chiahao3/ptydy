@@ -15,7 +15,7 @@ an orthogonal view, and the fitted aberrations.
 - *Aberrations* (the drawer on the right) fits χ to one mode
   (:func:`ptydy.recon.aberrations.fit_aberrations`). Tab *Fit*: the coefficients
   (Krivanek Cartesian, with magnitude and angle), the saved probe's phase -arg ψ(k) next
-  to the fitted χ or the residual (each with a colour bar and the value under the cursor,
+  to the fitted χ or the residual (fitted − saved; each with a colour bar and the value under the cursor,
   in rad), the PtyRAD params to copy; the fitted tilt and global phase are always
   removed, *Show tilt & φ0* only displays them (table rows, added back to both maps).
   Tab *Track*: the signed Cartesian coefficients over every saved iteration, one plot
@@ -194,7 +194,8 @@ class AberrationPanel(QtWidgets.QFrame):
         self.map_buttons = Segmented([("Fitted χ", "chi"), ("Residual", "residual")], tips={
             "chi": "The fitted χ (aberrations only; + tilt - φ0 when they are shown), on "
                    "the saved probe's colours",
-            "residual": "Saved minus fitted phase, wrapped to (-π, π]: white = explained"})
+            "residual": "Fitted χ minus the saved phase, wrapped to (-π, π]: white = "
+                        "explained, red = χ above the saved phase, blue = below"})
         self.map_buttons.picked.connect(self.set_map)
         self.range_buttons = Segmented([(f"±{t}", r) for r, t in RESIDUAL_RANGES], tips={
             np.pi / 4: "Rayleigh's quarter wave: a residual inside ±π/4 everywhere is "

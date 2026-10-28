@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   saved probe (as saved) and χ: the saved Fourier phase of a probe off centre in its
   window is dense stripes, not χ's rings. `AberrationFit.tilt`, `.global_phase`,
   `.tilt_phase`, `.saved_phase(tilt)`, `.fitted_phase(tilt)`, `.rows(tilt)`
+### Fixed
+- Inspector aberration fit: the residual was labelled "saved − fitted" (tooltip, guide,
+  `AberrationFit.residual` docstring) but the map is fitted χ − saved phase; the labels
+  now say so (red: χ above the saved phase, blue: below). The map, σ, the Maréchal
+  verdict and the ±π/4 share are unchanged (none depends on the sign)
 
 ## [0.5.2] - 2026-10-24
 ### Fixed
