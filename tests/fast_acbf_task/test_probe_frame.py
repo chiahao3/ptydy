@@ -176,12 +176,10 @@ def test_dashboard_scan_frame_probe_rotates_like_the_image(flags):
     assert corr(rot) > 0.95 > corr(-rot) + 0.2
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "fast-acbf get_probe(frame='scan', upscale > 1) evaluates the rotated coefficients on a "
-    "rotated grid (apply_to_grids(in_scan_frame=True)), so the rotation cancels and the "
-    "detector-frame probe comes back; get_chi_surface and the upscale-1 path use the "
-    "unrotated grid"))
 def test_dashboard_upscaled_scan_frame_probe_is_the_scan_coefficients():
+    """Before fast-acbf 0.9.1 (commit 9d7124d), get_probe(frame="scan", upscale > 1)
+    evaluated the scan-frame coefficients on a rotated grid, so the rotation cancelled and
+    the detector-frame probe came back (ptydy needs fast-acbf >= 0.9.1)."""
     from ptydy.plugins.fast_acbf.worker import optics_diagnostics
 
     flags = {"flipud": True, "fliplr": False, "transpose": True}

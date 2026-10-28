@@ -34,7 +34,7 @@ dependencies = [
 [project.optional-dependencies]
 # fast-acbf tcBF/acBF reconstruction (brings in PyTorch)
 acbf = [
-  "fast-acbf>=0.8",
+  "fast-acbf>=0.9.1",
   "scikit-image",
 ]
 # Zarr stores in the flexible loader

@@ -32,15 +32,17 @@ frames and for any flips, as PtyRAD's is? Scripts and outputs: `~/scratch/ptydy_
    fast-acbf's detector-frame image is PtyRAD's object orientation (best extra rotation
    1°); the scan-frame image is the object turned clockwise on screen by θ.
 
-## Bug found (in fast-acbf, not fixed here)
+## Bug found (in fast-acbf; fixed in fast-acbf 0.9.1, which ptydy 0.5.4 requires)
 
 `BFSolver.get_probe(frame="scan", upscale > 1)` evaluates the scan-frame coefficients on
 `apply_to_grids(in_scan_frame=True)`, a grid rotated by the same angle: the two rotations
 cancel and the detector-frame probe is returned (error vs detector 8e-7, vs scan 0.80).
 `get_chi_surface` and the upscale-1 path use the unrotated grid. In ptydy this shows as an
 unrotated probe next to a rotated χ when the output frame is *Scan*, upscale ≠ 1 and the
-rotation ≠ 0. Fix: `in_scan_frame=False` in that call. Pinned by the strict xfail
-`test_dashboard_upscaled_scan_frame_probe_is_the_scan_coefficients`.
+rotation ≠ 0. Fix: `in_scan_frame=False` in that call, made in fast-acbf commit 9d7124d
+(0.9.1, 2026-10-25). `test_dashboard_upscaled_scan_frame_probe_is_the_scan_coefficients`
+was a strict xfail until then and is now a regression test (it fails at 9d7124d~1 and
+passes at 9d7124d).
 
 ## Conventions (all checked numerically)
 

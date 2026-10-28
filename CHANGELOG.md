@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- fast-acbf dashboard and Live View, output frame *Scan* with upscale ≠ 1 and a scan
+  rotation: the probe was drawn unrotated next to a rotated χ (fast-acbf's
+  `get_probe(frame="scan", upscale > 1)` returned the detector-frame probe). Fixed in
+  fast-acbf 0.9.1; ptydy now requires `fast-acbf>=0.9.1` (was `>=0.8`), and the test that
+  pinned the bug as an expected failure is a regression test
 
 ## [0.5.3] - 2026-10-28
 ### Changed
