@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.5.3] - 2026-10-28
 ### Changed
 - Inspector aberration fit: *Fit* and *Track* tabs under the shared Order / Mode /
   Aperture controls. *Track* (was a plot under the fit that could not be closed) fits
