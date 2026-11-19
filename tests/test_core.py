@@ -123,6 +123,9 @@ def test_virtual_diffraction(disk):
     rect["mode"] = DetectorMode.MAXIMUM
     np.testing.assert_allclose(det.virtual_diffraction(dc.data, rect),
                                dc.data[1:4, 2:6].max(axis=(0, 1)))
+    rect["mode"] = DetectorMode.MEAN
+    np.testing.assert_allclose(det.virtual_diffraction(dc.data, rect),
+                               dc.data[1:4, 2:6].astype(np.float64).mean(axis=(0, 1)))
     with pytest.raises(ValueError):
         det.virtual_diffraction(dc.data, det.circle(3, 3, 2))
 

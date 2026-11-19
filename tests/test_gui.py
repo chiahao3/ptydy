@@ -558,6 +558,23 @@ def test_detector_controls_in_panes(loaded, qtbot):
     settle(qtbot, win)
 
 
+def test_scan_rectangle_mean_pattern(loaded, qtbot):
+    """Patterns ▸ Mean: the mean of the patterns in the scan rectangle (Sum / its count)."""
+    win, dc, _ = loaded
+    assert DetectorMode.MEAN in win.scan_mode_buttons.buttons
+    win.scan_shape_buttons.buttons[DetectorShape.RECTANGLE].click()
+    settle(qtbot, win)
+    win.scan_mode_buttons.buttons[DetectorMode.MEAN].click()
+    assert win.scan_selector.mode is DetectorMode.MEAN
+    assert win.scan_mode_buttons.current() is DetectorMode.MEAN
+    settle(qtbot, win)
+    info = win.get_virtual_image_detector()
+    assert info.mode is DetectorMode.MEAN
+    rs, cs = det.clip_rectangle(info.geometry, dc.data.shape[:2])
+    np.testing.assert_allclose(win.diffraction_pane.raw,
+                               dc.data[rs, cs].astype(np.float64).mean(axis=(0, 1)))
+
+
 def test_close_dataset(loaded, qtbot):
     win, _, _ = loaded
     events = []

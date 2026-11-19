@@ -69,7 +69,8 @@ DETECTOR_SHAPES = (DetectorShape.POINT, DetectorShape.RECTANGLE, DetectorShape.C
 SCAN_SHAPES = (DetectorShape.POINT, DetectorShape.RECTANGLE)
 DETECTOR_MODES = (DetectorMode.INTEGRATING, DetectorMode.MAXIMUM, DetectorMode.COM,
                   DetectorMode.COM_X, DetectorMode.COM_Y, DetectorMode.ICOM)
-SCAN_MODES = {DetectorMode.INTEGRATING: "Sum", DetectorMode.MAXIMUM: "Maximum"}
+SCAN_MODES = {DetectorMode.INTEGRATING: "Sum", DetectorMode.MEAN: "Mean",
+              DetectorMode.MAXIMUM: "Maximum"}
 RESULT_SOURCES = ("Virtual image FFT", "Virtual image FFT (complex)", "EWPC", "Plugin")
 RESULT_LABELS = {"Virtual image FFT": "FFT", "Virtual image FFT (complex)": "FFT (complex)",
                  "EWPC": "EWPC", "Plugin": "Task"}

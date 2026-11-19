@@ -9,7 +9,7 @@ Two families of calculations:
 - :func:`virtual_image`: a detector on the diffraction plane gives one value per scan
   position (bright field, annular dark field, centre of mass, ...).
 - :func:`virtual_diffraction`: a selection on the scan plane gives one diffraction
-  pattern (a single position, or the sum / maximum over a rectangle).
+  pattern (a single position, or the sum / mean / maximum over a rectangle).
 
 Both stream the scan in row chunks, so they work on ``numpy.memmap`` data larger than RAM,
 and report progress through an optional ``progress(done, total)`` callback.
@@ -41,6 +41,7 @@ class DetectorShape(enum.Enum):
 class DetectorMode(enum.Enum):
     INTEGRATING = "Integrating"
     MAXIMUM = "Maximum"
+    MEAN = "Mean"
     COM = "CoM"
     COM_X = "CoM X"
     COM_Y = "CoM Y"
@@ -181,6 +182,8 @@ def virtual_image(data: np.ndarray, info: DetectorInfo, progress: Progress | Non
     mass into the scan frame before iCoM integration; they do not affect other modes.
     """
     mode: DetectorMode = info["mode"]
+    if mode is DetectorMode.MEAN:  # a scan-plane response only (virtual_diffraction)
+        raise ValueError("Virtual images do not take the Mean response")
     det_shape = data.shape[2:]
     g = info["geometry"]
 
@@ -306,7 +309,8 @@ def virtual_diffraction(data: np.ndarray, info: DetectorInfo) -> np.ndarray:
     """Diffraction pattern from a selection on the scan plane (point or rectangle).
 
     Rectangles use ``info["mode"]``: :attr:`DetectorMode.INTEGRATING` sums the patterns,
-    :attr:`DetectorMode.MAXIMUM` takes their pixel-wise maximum.
+    :attr:`DetectorMode.MEAN` averages them (the sum over the number of positions in the
+    rectangle) and :attr:`DetectorMode.MAXIMUM` takes their pixel-wise maximum.
     """
     scan_shape = data.shape[:2]
     g = info["geometry"]
@@ -318,5 +322,8 @@ def virtual_diffraction(data: np.ndarray, info: DetectorInfo) -> np.ndarray:
         block = data[rs, cs]  # no float64 copy: a whole-scan rectangle would double the data
         if info["mode"] is DetectorMode.MAXIMUM:
             return np.asarray(block.max(axis=(0, 1)), dtype=np.float64)
-        return block.sum(axis=(0, 1), dtype=np.float64)
+        total = block.sum(axis=(0, 1), dtype=np.float64)
+        if info["mode"] is DetectorMode.MEAN:
+            total /= max(block.shape[0] * block.shape[1], 1)
+        return total
     raise ValueError(f"Scan-plane selections are points or rectangles, not {info['shape']}")

@@ -139,8 +139,9 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
   measures (Sum, Max, CoM (colour: hue = direction), CoM x, CoM y, iCoM). The centre and
   radius are kept when you switch shapes.
 - **Virtual image pane (right):** drag the scan selector. **Scan** sets Point or Rectangle;
-  for a rectangle, **Patterns** chooses whether the patterns inside it are summed or
-  maximised.
+  for a rectangle, **Patterns** chooses whether the patterns inside it are summed,
+  averaged (**Mean**: the sum over the number of positions, so it stays on the scale of
+  one pattern as the rectangle grows) or maximised.
 - **Result pane:** **Result** (ribbon or the virtual pane's header, Ctrl+R) shows it under
   the virtual image. **Show** picks the FFT of the virtual image, its complex FFT, the EWPC
   of the diffraction pattern, or the output of a task (a task that writes there opens the
