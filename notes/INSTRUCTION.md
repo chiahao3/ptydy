@@ -164,8 +164,8 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
   range and autoscales once. **View ▸ Controls** in the ribbon hides them to give the
   images the space; the histogram stays.
 - **Reciprocal space under the cursor:** on a calibrated diffraction pattern, and on the
-  FFT of a calibrated virtual image, the readout adds **|k|** in Å⁻¹ and the scattering
-  angle in **mrad** (θ = λ|k|, the small-angle conversion PtyRAD and py4DSTEM use). The
+  FFT of a calibrated virtual image, the readout adds a line with **|k|** in Å⁻¹, the
+  spacing **d = 1/|k|** in Å and the scattering angle in **mrad** (θ = λ|k|, the small-angle conversion PtyRAD and py4DSTEM use). The
   pattern's |k| is measured from its centre (see *Calibration*), the FFT's from zero
   frequency. The other unit needs the accelerating voltage: without it only the
   calibrated one is shown.
@@ -345,8 +345,8 @@ Tabs:
   handles). Slice and Ortho add a **Slice** slider with the slice's depth from the
   entrance (z = i·dz to (i+1)·dz); it and the ortho handles follow each other. *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
   **Δ previous save** (what changed since the iteration saved before). On the FFT the
-  cursor readout adds |k| in Å⁻¹ from zero frequency and the angle in mrad (from the
-  run's beam energy), and a **Rings** row (only while the FFT is shown) draws the
+  cursor readout adds |k| in Å⁻¹ from zero frequency, d = 1/|k| in Å and the angle in
+  mrad (from the run's beam energy), and a **Rings** row (only while the FFT is shown) draws the
   convergence semi-angle **α** and **2α** as dashed circles at k = α/λ and 2α/λ, each
   toggled on its own (off by default; the tooltip gives k and d). They need the run's
   convergence angle and beam energy.

@@ -1059,6 +1059,7 @@ def _check_diffraction_readout(win, dc, pane, cal):
     pane.show_value_at(r0 + 3, c0 + 4)
     lam = electron_wavelength(300.0)
     assert "|k| 0.1 Å⁻¹" in pane.k_readout.text()
+    assert "d 10 Å" in pane.k_readout.text()  # d = 1 / |k|
     assert f"{0.1 * lam * 1e3:.4g} mrad" in pane.k_readout.text()
     cal.set_Q_origin(r0 + 3, c0 + 4)
     win.set_calibration_changed()

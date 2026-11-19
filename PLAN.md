@@ -768,8 +768,8 @@ only). (2) Zarr folders: a file dialog cannot pick a folder, so picking a store'
 `zarr.json` went to HDF5 (*file signature not found*); `io.zarr_store_root` maps it (or
 an inner group / array folder) to the store's top, a store need not be named `.zarr`,
 drops and the files panel open it; *Open with flexible loader* is a flyout (*File…* /
-*Zarr folder…*, as the py4D-browser plugin). (3) |k| (Å⁻¹) and θ = λ|k| (mrad) on a
-second readout line (`ImagePane.kspace`; the fixed-width readout clipped `[y, x]` when
+*Zarr folder…*, as the py4D-browser plugin). (3) |k| (Å⁻¹), d = 1/|k| (Å, added on request after the
+first report) and θ = λ|k| (mrad) on a second readout line (`ImagePane.kspace`; the fixed-width readout clipped `[y, x]` when
 they shared it) for the calibrated diffraction pattern, the virtual-image FFT and the
 inspector's object FFT. k = 0 on a pattern: new calibration *pattern centre*
 (`Q_origin_row/col`), the detector centre N // 2 unless set from the Circle / Annulus
@@ -777,8 +777,7 @@ detector; `transform_calibration(cal, t, shape)` carries it (7 cases tested with
 pixel), a scan/detector swap resets it, exports keep it. (4) Object FFT *Rings* α / 2α
 (k = α/λ, 2α/λ), toggled, the row shown with the FFT only. Timed against a v0.5.4
 worktree: no regression (readout 7 µs per mouse move with k). Open: auto-fill the
-pattern centre from fast-acbf's BF-disk estimate; d = 1/|k|; rings on the probe's
-Fourier view. Tests 917 → 950 (941 pass, 9 skipped here: data / GPU). Report:
+pattern centre from fast-acbf's BF-disk estimate; rings on the probe's Fourier view. Tests 917 → 950 (941 pass, 9 skipped here: data / GPU). Report:
 `notes/reports/2026-11-18-viewer-mean-zarr-kspace.html`.
 
 ---

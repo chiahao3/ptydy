@@ -31,6 +31,9 @@ def test_kspace_magnitude_and_angle():
     assert theta == pytest.approx(0.05 * lam * 1e3)
     text = ks.text(13, 24)
     assert "0.05 Å⁻¹" in text and "mrad" in text
+    assert "d 20 Å" in text  # d = 1 / |k|
+    assert ks.d(13, 24) == pytest.approx(20.0)
+    assert ks.d(10, 20) is None and "d " not in ks.text(10, 20)  # k = 0: no spacing
     # from an angular calibration: the same thing the other way round
     ks2 = KSpace.of((10, 20), mrad=ks.dtheta, wavelength=lam)
     assert ks2.dk == pytest.approx(0.01)
@@ -39,6 +42,7 @@ def test_kspace_magnitude_and_angle():
     assert only_k.dtheta is None and "mrad" not in only_k.text(3, 4)
     only_mrad = KSpace.of((0, 0), mrad=0.5)
     assert only_mrad.dk is None and "Å⁻¹" not in only_mrad.text(3, 4)
+    assert only_mrad.d(3, 4) is None and "d " not in only_mrad.text(3, 4)  # needs |k|
     assert "2.5 mrad" in only_mrad.text(3, 4)
     assert ks.radius_px(ks.dtheta * 7) == pytest.approx(7)
     assert only_k.radius_px(10.0) is None

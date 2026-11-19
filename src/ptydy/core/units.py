@@ -49,7 +49,8 @@ def electron_wavelength(kv: float) -> float:
 
 @dataclass(frozen=True)
 class KSpace:
-    """Where an image's pixels sit in reciprocal space, for the cursor readout.
+    """Where an image's pixels sit in reciprocal space, for the cursor readout: |k|, the
+    spacing d = 1 / |k| and the scattering angle.
 
     ``origin``: image pixel ``(row, col)`` of k = 0 (continuous). ``dk``: Å⁻¹ per pixel,
     ``dtheta``: mrad per pixel; either may be unknown (``None``). The angle is the
@@ -78,11 +79,20 @@ class KSpace:
         return (None if self.dk is None else r * self.dk,
                 None if self.dtheta is None else r * self.dtheta)
 
+    def d(self, row: float, col: float) -> float | None:
+        """The spacing ``1 / |k|`` in Å at ``(row, col)`` (``None`` at k = 0 or without a
+        step in Å⁻¹)."""
+        k, _ = self.at(row, col)
+        return 1.0 / k if k else None
+
     def text(self, row: float, col: float) -> str:
+        """``|k| … Å⁻¹ · d … Å · … mrad``, as much of it as is known."""
         k, theta = self.at(row, col)
         parts = []
         if k is not None:
             parts.append(f"|k| {k:.4g} Å⁻¹")
+        if k:
+            parts.append(f"d {1.0 / k:.4g} Å")
         if theta is not None:
             parts.append(f"{theta:.4g} mrad")
         return " · ".join(parts)

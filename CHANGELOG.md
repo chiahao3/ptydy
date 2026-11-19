@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   *Flexible loader* button opens the same flyout. `ptydy.io.zarr_store_root` /
   `store_path`
 - Reciprocal space under the cursor: the data viewer's diffraction pattern (calibrated)
-  and the FFT of its virtual image, and the inspector's object FFT, add |k| in Å⁻¹ and
-  the angle in mrad (θ = λ|k|; the other unit from the voltage / the run's beam energy)
+  and the FFT of its virtual image, and the inspector's object FFT, add |k| in Å⁻¹, the
+  spacing d = 1/|k| in Å (`KSpace.d`) and the angle in mrad (θ = λ|k|; the other unit from the voltage / the run's beam energy)
   to the readout. `ptydy.core.units.KSpace`, `fft_kspace`, `electron_wavelength`;
   `ImagePane.kspace` (a second readout line on panes that have one, so the readout's
   fixed width still holds the [y, x] and the value)
