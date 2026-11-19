@@ -220,10 +220,7 @@ class ImagePane(QtWidgets.QWidget):
         """The quantity shown takes no Log / Sqrt (e.g. a probe phase): drawn linearly."""
         self.value_units = ""
         """Unit appended to the value in the cursor readout (e.g. "rad")."""
-        self.kspace = None
-        """Where the pixels sit in reciprocal space (:class:`~ptydy.core.units.KSpace`), or
-        a callable giving it for the image on screen (``None``: not a k-space image): the
-        cursor readout adds |k| in Å⁻¹ and the angle in mrad."""
+        self._kspace = None
         self.colorbar: pg.ColorBarItem | None = None
         self._hist_off = False
         """No histogram (``set_footer_mode("readout")``: a colour bar shows the levels)."""
@@ -259,6 +256,14 @@ class ImagePane(QtWidgets.QWidget):
         fl.setContentsMargins(8, 3, 8, 5)
         fl.setSpacing(3)
         fl.addLayout(self._build_stats())
+        self.k_readout = QtWidgets.QLabel("")
+        self.k_readout.setObjectName("paneReadout")
+        self.k_readout.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight
+                                    | QtCore.Qt.AlignmentFlag.AlignVCenter)
+        self.k_readout.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
+                                     QtWidgets.QSizePolicy.Policy.Preferred)
+        self.k_readout.hide()
+        fl.addWidget(self.k_readout)
         self.controls = self._build_controls()
         fl.addWidget(self.controls)
         lay.addWidget(self.footer)
@@ -491,6 +496,7 @@ class ImagePane(QtWidgets.QWidget):
         self.info.setText("")
         self.stats_label.setText("")
         self.readout.setText("")
+        self.k_readout.setText("")
 
     def render(self, reset: bool = False) -> None:
         if self.raw is None:
@@ -758,6 +764,7 @@ class ImagePane(QtWidgets.QWidget):
     def _mouse_moved(self, pos) -> None:
         if self.raw is None or not self.vb.sceneBoundingRect().contains(pos):
             self.readout.setText("")
+            self.k_readout.setText("")
             return
         p = self.vb.mapSceneToView(pos)
         row, col = (int(np.floor(v)) for v in self.view_to_pixel(p.x(), p.y()))
@@ -774,9 +781,7 @@ class ImagePane(QtWidgets.QWidget):
             if self.value_units:
                 text += f" {self.value_units}"
             ks = self.current_kspace()
-            k_text = ks.text(row, col) if ks is not None else ""
-            if k_text:
-                text += f"   {k_text}"
+            self.k_readout.setText(ks.text(row, col) if ks is not None else "")
             if self.transform is None or p is None:
                 self.readout.setText(f"[y, x] = [{row}, {col}]   {text}")
             else:  # a placed image: where the cursor is on the view's grid (e.g. the scan)
@@ -784,6 +789,22 @@ class ImagePane(QtWidgets.QWidget):
                                      f"[{int(np.floor(p.y()))}, {int(np.floor(p.x()))}]   {text}")
         else:
             self.readout.setText("")
+            self.k_readout.setText("")
+
+    @property
+    def kspace(self):
+        """Where the pixels sit in reciprocal space (:class:`~ptydy.core.units.KSpace`), or
+        a callable giving it for the image on screen (``None``: not a k-space image). A
+        pane with one has a second readout line, under the first: |k| in Å⁻¹ and the
+        angle in mrad (its own line, so the panes keep their width)."""
+        return self._kspace
+
+    @kspace.setter
+    def kspace(self, value) -> None:
+        self._kspace = value
+        self.k_readout.setVisible(value is not None)
+        if value is None:
+            self.k_readout.setText("")
 
     def current_kspace(self):
         """:attr:`kspace` for the image on screen (``None`` if it has none)."""

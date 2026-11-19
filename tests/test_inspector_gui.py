@@ -861,9 +861,13 @@ def test_object_fft_readout_shows_k_and_mrad(ins, run, qtbot):
     n = ov.pane.raw.shape[1]
     ov.pane.show_value_at(n // 2 + 3, n // 2 + 4)  # 5 pixels from zero frequency
     k = 5 / (n * m.dx)
-    text = ov.pane.readout.text()
+    text = ov.pane.k_readout.text()
+    assert ov.pane.k_readout.isVisibleTo(ov.pane)  # its own line, under the readout
+    assert "Å⁻¹" not in ov.pane.readout.text()
     assert f"|k| {k:.4g} Å⁻¹" in text
     assert f"{k * electron_wavelength(m.kv) * 1e3:.4g} mrad" in text
     ov.set_fft(False)  # the image itself: no k
     ov.pane.show_value_at(3, 4)
-    assert "Å⁻¹" not in ov.pane.readout.text()
+    assert "Å⁻¹" not in ov.pane.k_readout.text()
+    assert not ov.pane.k_readout.isVisibleTo(ov.pane)  # no k space: no second line
+

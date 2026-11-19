@@ -1058,20 +1058,20 @@ def _check_diffraction_readout(win, dc, pane, cal):
     r0, c0 = dc.det_shape[0] // 2, dc.det_shape[1] // 2
     pane.show_value_at(r0 + 3, c0 + 4)
     lam = electron_wavelength(300.0)
-    assert "|k| 0.1 Å⁻¹" in pane.readout.text()
-    assert f"{0.1 * lam * 1e3:.4g} mrad" in pane.readout.text()
+    assert "|k| 0.1 Å⁻¹" in pane.k_readout.text()
+    assert f"{0.1 * lam * 1e3:.4g} mrad" in pane.k_readout.text()
     cal.set_Q_origin(r0 + 3, c0 + 4)
     win.set_calibration_changed()
     pane.show_value_at(r0 + 3, c0 + 4)
-    assert "|k| 0 Å⁻¹" in pane.readout.text()
+    assert "|k| 0 Å⁻¹" in pane.k_readout.text()
     cal["voltage"] = None  # no wavelength: Å⁻¹ only
     pane.show_value_at(r0, c0 + 4)
-    assert "Å⁻¹" in pane.readout.text() and "mrad" not in pane.readout.text()
+    assert "Å⁻¹" in pane.k_readout.text() and "mrad" not in pane.k_readout.text()
     cal.set_Q_pixel_size(1.0)
     cal.set_Q_pixel_units("pixels")  # uncalibrated: nothing added
     pane.show_value_at(r0, c0 + 4)
-    assert "Å⁻¹" not in pane.readout.text() and "mrad" not in pane.readout.text()
-    assert "[y, x]" in pane.readout.text()
+    assert "Å⁻¹" not in pane.k_readout.text() and "mrad" not in pane.k_readout.text()
+    assert "[y, x]" in pane.readout.text() and pane.k_readout.text() == ""
 
 
 def test_virtual_image_fft_readout_shows_k(loaded, qtbot):
@@ -1082,10 +1082,10 @@ def test_virtual_image_fft_readout_shows_k(loaded, qtbot):
     n = pane.raw.shape[1]
     pane.show_value_at(n // 2, n // 2 + 5)
     dk = 1 / (n * dc.calibration.get_R_pixel_size())  # 0.5 Å scan step
-    assert f"|k| {5 * dk:.4g} Å⁻¹" in pane.readout.text() and "mrad" in pane.readout.text()
+    assert f"|k| {5 * dk:.4g} Å⁻¹" in pane.k_readout.text() and "mrad" in pane.k_readout.text()
     win.set_result_source("EWPC")
     pane.show_value_at(1, 1)
-    assert "Å⁻¹" not in pane.readout.text()
+    assert "Å⁻¹" not in pane.k_readout.text()
 
 
 def test_calibration_dialog_sets_the_centre_from_the_circle(win, disk):
