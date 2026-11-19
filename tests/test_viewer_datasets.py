@@ -455,3 +455,26 @@ def test_ctrl_tab_key_switches_datasets(shell, qtbot):  # noqa: F811
                    QtCore.Qt.KeyboardModifier.ControlModifier
                    | QtCore.Qt.KeyboardModifier.ShiftModifier)
     assert win.datacube is b
+
+
+def test_mean_patterns_kept_per_dataset(win, two, qtbot):
+    """Patterns ▸ Mean on one dataset's scan rectangle comes back with that dataset."""
+    from ptydy.core.detectors import DetectorMode, DetectorShape
+
+    a, _ = two
+    win.switch_to(win.open_datasets[0])
+    settle(qtbot, win)
+    win.set_scan_shape(DetectorShape.RECTANGLE)
+    win.set_scan_mode(DetectorMode.MEAN)
+    settle(qtbot, win)
+    shown = win.diffraction_pane.raw.copy()
+    win.switch_to(win.open_datasets[1])
+    settle(qtbot, win)
+    win.switch_to(win.open_datasets[0])
+    settle(qtbot, win)
+    assert win.scan_selector.mode is DetectorMode.MEAN
+    assert win.scan_mode_buttons.current() is DetectorMode.MEAN
+    np.testing.assert_allclose(win.diffraction_pane.raw, shown)
+    info = win.get_virtual_image_detector()
+    rs, cs = det.clip_rectangle(info.geometry, a.data.shape[:2])
+    np.testing.assert_allclose(shown, a.data[rs, cs].astype(np.float64).mean(axis=(0, 1)))
