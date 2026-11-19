@@ -1,6 +1,7 @@
 """The object tab: phase / amplitude / complex, one mode or their weighted sum, a depth
 projection or one slice, an orthogonal view of the slices, the scanned area or the whole
-canvas, and the image's FFT.
+canvas, and the image's FFT. On the FFT the cursor readout gives |k| (Å⁻¹) and the angle
+(mrad), and *Rings* draws the convergence semi-angle α and 2α (k = α / λ, 2α / λ).
 
 The projections offered follow the quantity (:data:`~ptydy.recon.views.PROJECTIONS`):
 the phase's depth sum or mean, the amplitude's depth mean or product (PtyRAD's
@@ -17,7 +18,8 @@ FFT or change) keeps its own display settings.
 from __future__ import annotations
 
 import numpy as np
-from PySide6 import QtWidgets
+import pyqtgraph as pg
+from PySide6 import QtCore, QtWidgets
 
 from ...core.imaging import Scaling, image_fft
 from ...core.units import electron_wavelength, fft_kspace
@@ -113,11 +115,80 @@ class ObjectView(View):
             self.fft_buttons.append(fft)
             self.change_buttons.append(ch)
         self.ortho.set_control_visible(self.fft_buttons[1].parentWidget(), False)
+        self.rings = {"alpha": False, "2alpha": False}
+        """The α / 2α rings asked for on the FFT (kept while the image is shown)."""
+        self._build_rings()
+        self._update_rings()
         self._last_key = None
         self._before = None
         self.displays = (DisplayMemory(self.pane, _display_defaults),
                          DisplayMemory(self.ortho, _display_defaults))
         self._sync()
+
+    def _build_rings(self) -> None:
+        """The *Rings* row (α, 2α; on the FFT only) and the rings drawn over it."""
+        self.ring_buttons: dict[str, QtWidgets.QToolButton] = {}
+        self.ring_items: dict[str, tuple[QtWidgets.QGraphicsEllipseItem, pg.TextItem]] = {}
+        for key, text, color in (("alpha", "α", "#40c0f0"), ("2alpha", "2α", "#f0a030")):
+            b = QtWidgets.QToolButton()
+            b.setText(text)
+            b.setCheckable(True)
+            b.setObjectName("chipButton")
+            b.toggled.connect(lambda on, k=key: self.set_ring(k, on))
+            self.ring_buttons[key] = b
+            ellipse = QtWidgets.QGraphicsEllipseItem()
+            pen = pg.mkPen(color, width=1.5, style=QtCore.Qt.PenStyle.DashLine)
+            pen.setCosmetic(True)
+            ellipse.setPen(pen)
+            ellipse.setZValue(20)
+            label = pg.TextItem(text, color=color, anchor=(0, 1))
+            label.setZValue(21)
+            for item in (ellipse, label):
+                item.hide()
+                self.pane.vb.addItem(item, ignoreBounds=True)
+            self.ring_items[key] = (ellipse, label)
+        self.rings_row = hbox(*self.ring_buttons.values(), spacing=6)
+        self.pane.add_control(self.rings_row, "Rings")
+
+    def set_ring(self, key: str, on: bool) -> None:
+        self.rings[key] = bool(on)
+        self._update_rings()
+
+    def _ring_angles(self) -> dict[str, float] | None:
+        """mrad of each ring (``None`` without the convergence angle)."""
+        a = self.model.conv_angle if self.model is not None else None
+        return {"alpha": float(a), "2alpha": 2.0 * float(a)} if a else None
+
+    def _update_rings(self) -> None:
+        """The rings row and the rings follow the FFT on screen."""
+        on_fft = self.fft and self.depth != "ortho" and self.model is not None
+        self.pane.set_control_visible(self.rings_row, on_fft)
+        angles = self._ring_angles()
+        ks = self.pane.current_kspace() if on_fft else None
+        lam = self.wavelength
+        for key, b in self.ring_buttons.items():
+            b.blockSignals(True)
+            b.setChecked(self.rings[key])
+            b.blockSignals(False)
+            b.setEnabled(angles is not None and ks is not None and ks.dtheta is not None)
+            if angles is None or lam is None:
+                b.setToolTip("Needs the run's convergence angle and beam energy")
+            else:
+                k = angles[key] * 1e-3 / lam
+                what = ("the bright-field disk's edge" if key == "alpha" else
+                        "the highest frequency the bright-field disk overlaps transfer")
+                b.setToolTip(f"{b.text()} = {angles[key]:.4g} mrad: k = {k:.4g} Å⁻¹, "
+                             f"d = {1 / k:.3g} Å ({what})")
+            ellipse, label = self.ring_items[key]
+            r = ks.radius_px(angles[key]) if b.isEnabled() else None
+            show = bool(self.rings[key] and r)
+            ellipse.setVisible(show)
+            label.setVisible(show)
+            if show:
+                # pixel (row, col) spans [col, col + 1] x [row, row + 1] in the view
+                cx, cy = ks.origin[1] + 0.5, ks.origin[0] + 0.5
+                ellipse.setRect(QtCore.QRectF(cx - r, cy - r, 2 * r, 2 * r))
+                label.setPos(cx + r * 0.7071, cy - r * 0.7071)
 
     # ------------------------------------------------------------------ controls
     def set_quantity(self, q: str) -> None:
@@ -280,6 +351,7 @@ class ObjectView(View):
             self.ortho.set_stack(stack, step=dz, pixel_size=dx, units=units)
             self.ortho.set_z(min(self.slice, len(stack) - 1))
             self.ortho.title.setText(f"Object {what} · {mode}".rstrip(" ·"))
+            self._update_rings()  # no FFT here: the rings go
             return
         if self.projected:
             how = self.depth
@@ -303,6 +375,7 @@ class ObjectView(View):
             self.pane.kspace = fft_kspace(img.shape[1], m.dx, self.wavelength)
             units, dx = "A^-1", 1.0 / (dx * img.shape[1])  # square: one k step
         self.pane.set_image(img, reset=reset, pixel_size=dx, units=units, title=title)
+        self._update_rings()
         self.pane.info.setText(" · ".join(s for s in (f"iter {m.niter}", where, mode,
                                                       "scanned area" if self.fov == "scan"
                                                       else "full canvas", change_note) if s))
@@ -317,6 +390,7 @@ class ObjectView(View):
         self.model = None
         self.pane.kspace = None
         self.pane.clear()
+        self._update_rings()
         self.ortho.clear()
 
     def set_controls_visible(self, on: bool) -> None:

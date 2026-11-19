@@ -871,3 +871,52 @@ def test_object_fft_readout_shows_k_and_mrad(ins, run, qtbot):
     assert "Å⁻¹" not in ov.pane.k_readout.text()
     assert not ov.pane.k_readout.isVisibleTo(ov.pane)  # no k space: no second line
 
+
+def test_object_fft_alpha_rings(ins, run, qtbot):
+    """α and 2α rings on the object FFT, each toggled; the Rings row is there only while
+    the FFT is shown, and the rings sit at k = α / λ and 2α / λ from zero frequency."""
+    from ptydy.core.units import electron_wavelength
+
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    m = ins.model
+    assert not ov.pane.control_row_visible(ov.rings_row)  # the image: no rings row
+    ov.set_fft(True)
+    assert ov.pane.control_row_visible(ov.rings_row)
+    alpha, two = ov.ring_buttons["alpha"], ov.ring_buttons["2alpha"]
+    assert alpha.isEnabled() and two.isEnabled()
+    assert not alpha.isChecked() and not two.isChecked()  # off until asked for
+    assert not any(e.isVisible() for e, _ in ov.ring_items.values())
+    alpha.setChecked(True)
+    ellipse, label = ov.ring_items["alpha"]
+    assert ellipse.isVisible() and label.isVisible()
+    assert not ov.ring_items["2alpha"][0].isVisible()
+    n = ov.pane.raw.shape[1]
+    r = m.conv_angle * 1e-3 / electron_wavelength(m.kv) * (n * m.dx)  # k_α / dk, pixels
+    rect = ellipse.rect()
+    assert rect.width() / 2 == pytest.approx(r, rel=1e-6)
+    # centred on zero frequency: pixel n // 2, whose centre is n // 2 + 0.5 in the view
+    assert rect.center().x() == pytest.approx(n // 2 + 0.5)
+    assert rect.center().y() == pytest.approx(n // 2 + 0.5)
+    two.setChecked(True)
+    assert ov.ring_items["2alpha"][0].rect().width() == pytest.approx(2 * rect.width())
+    # the rings stay with the FFT through other changes, and go with it
+    ov.set_quantity("amplitude")
+    assert ellipse.isVisible()
+    ov.set_fft(False)
+    assert not ov.pane.control_row_visible(ov.rings_row)
+    assert not any(e.isVisible() for e, _ in ov.ring_items.values())
+    ov.set_fft(True)
+    assert ellipse.isVisible() and alpha.isChecked()  # the choice is kept
+    ov.set_depth("ortho")  # no FFT in the ortho view
+    assert not any(e.isVisible() for e, _ in ov.ring_items.values())
+    ov.set_depth("sum")
+    ov.set_fft(True)
+    # without the convergence angle there is nothing to draw
+    m.conv_angle = None
+    ov.show_model(m, ov.ctx)
+    assert not alpha.isEnabled() and not two.isEnabled()
+    assert not any(e.isVisible() for e, _ in ov.ring_items.values())
+    assert "convergence" in alpha.toolTip().lower()

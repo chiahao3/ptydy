@@ -346,7 +346,10 @@ Tabs:
   entrance (z = i·dz to (i+1)·dz); it and the ortho handles follow each other. *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
   **Δ previous save** (what changed since the iteration saved before). On the FFT the
   cursor readout adds |k| in Å⁻¹ from zero frequency and the angle in mrad (from the
-  run's beam energy).
+  run's beam energy), and a **Rings** row (only while the FFT is shown) draws the
+  convergence semi-angle **α** and **2α** as dashed circles at k = α/λ and 2α/λ, each
+  toggled on its own (off by default; the tooltip gives k and d). They need the run's
+  convergence angle and beam energy.
 - **Probe:** *Space* real / Fourier (Fourier views open zoomed to the aperture; *Fit*
   shows the whole window); *Show* amplitude / intensity / phase / complex (the Fourier
   phase is shown as PtyRAD shows it, −arg ψ(k), which reads as χ; blank outside the

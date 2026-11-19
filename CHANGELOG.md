@@ -18,12 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the FFT of its virtual image, and the inspector's object FFT, add |k| in Å⁻¹ and
   the angle in mrad (θ = λ|k|; the other unit from the voltage / the run's beam energy)
   to the readout. `ptydy.core.units.KSpace`, `fft_kspace`, `electron_wavelength`;
-  `ImagePane.kspace`
+  `ImagePane.kspace` (a second readout line on panes that have one, so the readout's
+  fixed width still holds the [y, x] and the value)
 - Calibration: the pattern centre, k = 0 (`Q_origin_row` / `Q_origin_col`;
   `Calibration.get_Q_origin` / `set_Q_origin` / `q_space`), the detector centre N // 2
   unless set; *Set centre from circle* in the dialog. `transform_calibration(cal, t,
   shape)` carries it through crops, bins, flips and transposes and resets it on a
   scan/detector swap (or without the shape)
+- Inspector, object FFT: **Rings** α and 2α (the convergence semi-angle and twice it, at
+  k = α/λ and 2α/λ from zero frequency), each toggled, off by default; the row shows
+  only while the FFT is on screen
 ### Fixed
 - Zarr stores saved as folders: picking the store's `zarr.json` / `.zgroup` / `.zarray`
   in a file dialog (the only way a file dialog can enter one) failed with *file signature
