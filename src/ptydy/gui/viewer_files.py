@@ -19,6 +19,7 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..io.base import is_memmap, supported_suffixes
+from ..io.hierarchy import zarr_store_root
 from . import theme
 from .open_items import path_key
 from .widgets.files_panel import FileCard, FilesPanel, icon, thumbnail
@@ -174,7 +175,9 @@ class FolderBrowser(QtWidgets.QWidget):
 
     def _activated(self, index) -> None:
         p = Path(self.model.filePath(index))
-        if p.is_file() or p.suffix.lower() in supported_suffixes():  # a .zarr is a folder
+        # a .zarr is a folder, and so is a store not named .zarr
+        if p.is_file() or p.suffix.lower() in supported_suffixes() or \
+                zarr_store_root(p) == p:
             self.open_file(p)
 
     def restyle(self) -> None:

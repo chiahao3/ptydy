@@ -14,7 +14,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtCore, QtWidgets
 
-from ...io.hierarchy import DataNode, DataSource, open_source
+from ...io.hierarchy import DataNode, DataSource, open_source, store_path
 from ...io.selection import (
     ALL_ROLES,
     ROLE_FIXED,
@@ -34,6 +34,7 @@ USER_ROLE = QtCore.Qt.ItemDataRole.UserRole
 class FlexLoaderDialog(QtWidgets.QDialog):
     def __init__(self, filepath: str, parent=None):
         super().__init__(parent)
+        filepath = str(store_path(filepath))  # a file inside a Zarr folder: the folder
         self.filepath = filepath
         self.source: DataSource | None = None
         self.root_node: DataNode | None = None

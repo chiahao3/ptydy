@@ -323,7 +323,7 @@ def test_tab_texts_tell_the_datasets_apart(win, tmp_path):
 def test_plus_button_opens_the_open_menu(win):
     menu = win.tabs.add_button.menu()
     assert menu is win.open_menu
-    assert {a.text() for a in menu.actions()} >= {"Open…", "Open with flexible loader…"}
+    assert {a.text() for a in menu.actions()} >= {"Open…", "Open with flexible loader"}
 
 
 # ---------------------------------------------------------------------- files panel

@@ -25,10 +25,16 @@
   files ptydy exported (see *Exporting a dataset*).
 - Other HDF5, MATLAB v7.3 `.mat`, Zarr and NumPy files open directly when they hold exactly
   one 4D array. Otherwise the **flexible loader** opens (also: Open ▸ Open with flexible
-  loader, Ctrl+Shift+O): pick the array on the left, give each axis a role (scan Y/X,
+  loader ▸ **File…**, Ctrl+Shift+O, for HDF5, MATLAB, NumPy and Zarr `.zip`, or ▸ **Zarr
+  folder…** for a Zarr store saved as a folder; the start page's *Flexible loader* button
+  has the same two): pick the array on the left, give each axis a role (scan Y/X,
   detector Y/X, flattened scan with its Y × X factors, or a fixed index), check the preview
   (*Update preview* reads in the background), and Load. This includes the arrays of a
   NumPy `.npz` archive, of which only the one opened is read.
+- A **Zarr folder** opens like a file: drop it on the window, double-click it in the files
+  panel, or choose it with *Zarr folder…*. It need not end in `.zarr`. A file dialog
+  cannot pick a folder, so picking its `zarr.json` (or v2 `.zgroup` / `.zarray`) in *Open*
+  or *File…* opens the whole store, from its top folder.
 - **Open ▸ Load into memory**: *Automatic* copies the data into RAM when they use less than
   half of the free memory, and memory-maps them otherwise; *Always* / *Never* force it.
   **Open ▸ Bin detector on load** sums 2 × 2 or 4 × 4 detector pixels.

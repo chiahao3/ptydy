@@ -49,7 +49,42 @@ class DataSource:
         pass
 
 
+ZARR_METADATA = ("zarr.json", ".zgroup", ".zarray", ".zattrs", ".zmetadata")
+"""Files that mark a folder as a Zarr group or array (v3; v2)."""
+
+
+def _is_zarr_node(folder: Path) -> bool:
+    return any((folder / name).is_file() for name in ZARR_METADATA[:3])
+
+
+def zarr_store_root(path) -> Path | None:
+    """The top folder of the Zarr store ``path`` is or is in, else ``None``.
+
+    ``path`` is a store folder (with or without the ``.zarr`` suffix), a group or array
+    folder inside one, or one of their metadata files (``zarr.json``, ``.zgroup``, ...),
+    which is what a file dialog hands back for a store. The store's top is the highest
+    folder in the unbroken chain of Zarr groups / arrays above it. Other files (an
+    ``.h5`` in a plain folder, a chunk file) give ``None``.
+    """
+    p = Path(path).expanduser()
+    if p.is_file():
+        if p.name not in ZARR_METADATA:
+            return None
+        p = p.parent
+    if not p.is_dir() or not _is_zarr_node(p):
+        return None
+    while p.parent != p and _is_zarr_node(p.parent):
+        p = p.parent
+    return p
+
+
+def store_path(path) -> Path:
+    """``path``, or the top of the Zarr store it is in (:func:`zarr_store_root`)."""
+    return zarr_store_root(path) or Path(path).expanduser()
+
+
 def open_source(filepath: str) -> DataSource:
+    filepath = str(store_path(filepath))
     path = Path(filepath)
     suffixes = [suffix.lower() for suffix in path.suffixes]
     if path.is_dir() or ".zarr" in suffixes or suffixes[-2:] == [".zarr", ".zip"]:

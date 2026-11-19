@@ -405,7 +405,11 @@ class ZarrReader:
 
     def can_read(self, path: Path) -> bool:
         sfx = [s.lower() for s in path.suffixes]
-        return (path.is_dir() and path.suffix.lower() == ".zarr") or sfx[-2:] == [".zarr", ".zip"]
+        if path.is_dir():  # a store need not be named .zarr
+            from .hierarchy import zarr_store_root
+
+            return path.suffix.lower() == ".zarr" or zarr_store_root(path) == path
+        return sfx[-2:] == [".zarr", ".zip"]
 
     def read(self, path: Path, options: ReadOptions, progress: Progress | None = None) -> DataCube:
         from .hierarchy import ZarrSource
@@ -474,7 +478,8 @@ def read_from_source(source, path: Path, options: ReadOptions, progress: Progres
         notes.append("MATLAB v7.3 stores arrays column-major: axes appear in reverse order "
                      "compared with MATLAB")
     meta = {"format": source.backend, "dataset": key}
-    return DataCube(data, Calibration(), name=f"{path.name}:{key}", notes=notes, metadata=meta)
+    name = path.name if key.strip("/") == "" else f"{path.name}:{key}"  # the root: the store
+    return DataCube(data, Calibration(), name=name, notes=notes, metadata=meta)
 
 
 # ---------------------------------------------------------------------- RosettaSciIO

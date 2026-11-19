@@ -329,6 +329,102 @@ def test_open_file_async_and_needs_selection(win, qtbot, tmp_path, monkeypatch):
     assert opened == [str(amb)]
 
 
+def _zarr_group(path, data):
+    zarr = pytest.importorskip("zarr")
+    root = zarr.open_group(str(path), mode="w")
+    root.create_array("frames", data=data)
+    root.create_array("other", data=data)  # two 4D arrays: needs the flexible loader
+    return path
+
+
+def test_flexible_loader_flyout_has_file_and_zarr_folder(win, tmp_path, monkeypatch):
+    """Open ▸ Open with flexible loader is a flyout: a file (HDF5, MATLAB, NumPy, Zarr
+    zip) or a Zarr folder, which a file dialog cannot pick."""
+    from PySide6 import QtWidgets
+
+    data = np.zeros((2, 3, 4, 5), np.float32)
+    store = _zarr_group(tmp_path / "plain", data)  # a store without the .zarr suffix
+    titles = [a.text() for a in win.flex_menu.actions()]
+    assert win.flex_action in win.flex_menu.actions()
+    assert win.flex_zarr_action in win.flex_menu.actions()
+    assert any("Zarr folder" in t for t in titles)
+    assert win.flex_menu.menuAction() in win.open_menu.actions()
+    assert win.empty._flex_button.menu() is win.flex_menu
+    opened = []
+    monkeypatch.setattr(win, "_run_flex_dialog", lambda path: opened.append(path))
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory",
+                        staticmethod(lambda *a, **k: str(store)))
+    win.flex_zarr_action.trigger()
+    # a file picked inside a store (the file dialog's only way in) opens the store
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName",
+                        staticmethod(lambda *a, **k: (str(store / "frames" / "zarr.json"), "")))
+    win.flex_action.trigger()
+    assert opened == [str(store), str(store)]
+
+
+def test_flexloader_dialog_reads_a_zarr_folder(qtbot, tmp_path):
+    from ptydy.gui.dialogs.flexloader import FlexLoaderDialog
+
+    data = np.random.default_rng(3).random((2, 3, 4, 5)).astype(np.float32)
+    store = _zarr_group(tmp_path / "plain", data)
+    dialog = FlexLoaderDialog(str(store / "zarr.json"))
+    qtbot.addWidget(dialog)
+    assert dialog.filepath == str(store)
+    assert dialog.dataset_path() in ("/frames", "/other")
+    assert dialog.load_button.isEnabled()
+    dialog.reject()
+
+
+def test_dropping_a_zarr_folder_opens_it(shell, qtbot, tmp_path, monkeypatch):
+    """A Zarr folder dropped on the window (with or without .zarr, or a file in it) opens
+    in the data viewer; one with several 4D arrays goes to the flexible loader."""
+    from PySide6 import QtCore as QC
+    from PySide6 import QtGui
+
+    zarr = pytest.importorskip("zarr")
+    win = shell.viewer
+    data = np.random.default_rng(4).random((2, 3, 4, 5)).astype(np.float32)
+    single = tmp_path / "single"
+    zarr.save_array(str(single), data)
+    ambiguous = _zarr_group(tmp_path / "amb.zarr", data)
+
+    def drop(path):
+        mime = QC.QMimeData()
+        mime.setUrls([QC.QUrl.fromLocalFile(str(path))])
+        event = QtGui.QDropEvent(QC.QPointF(5, 5), QC.Qt.DropAction.CopyAction, mime,
+                                 QC.Qt.MouseButton.LeftButton,
+                                 QC.Qt.KeyboardModifier.NoModifier)
+        shell.dropEvent(event)
+
+    drop(single / "zarr.json")
+    qtbot.waitUntil(lambda: win.datacube is not None, timeout=10000)
+    settle(qtbot, win)
+    np.testing.assert_array_equal(np.asarray(win.datacube.data), data)
+    assert win.datacube.name == "single"
+    assert win.find_dataset(single) is not None
+    opened = []
+    monkeypatch.setattr(win, "open_flex_dialog", lambda path=None: opened.append(path))
+    drop(ambiguous)
+    qtbot.waitUntil(lambda: bool(opened), timeout=10000)
+    assert opened == [str(ambiguous)]
+
+
+def test_files_panel_opens_a_zarr_folder_without_suffix(win, tmp_path):
+    zarr = pytest.importorskip("zarr")
+    from ptydy.gui.viewer_files import FolderBrowser
+
+    store = tmp_path / "plain"
+    zarr.save_array(str(store), np.zeros((2, 3, 4, 5), np.float32))
+    (tmp_path / "sub").mkdir()
+    browser = FolderBrowser()
+    asked = []
+    browser.open_requested.connect(asked.append)
+    browser.set_root(tmp_path)
+    browser._activated(browser.model.index(str(store)))
+    browser._activated(browser.model.index(str(tmp_path / "sub")))  # a plain folder
+    assert asked == [str(store)]
+
+
 def test_opening_shows_progress_and_the_newest_open_is_on_screen(win, qtbot, tmp_path):
     from PySide6 import QtWidgets
 

@@ -20,6 +20,7 @@ from .base import (
     supported_suffixes,
 )
 from .formats import BUILTIN_READERS
+from .hierarchy import store_path, zarr_store_root
 from .writers import ExportOptions, save_datacube
 
 for _reader in BUILTIN_READERS:
@@ -28,5 +29,5 @@ for _reader in BUILTIN_READERS:
 __all__ = [
     "ExportOptions", "NeedsSelection", "ReadError", "ReadOptions", "ScanShapeRequired",
     "file_filter", "find_reader", "open_datacube", "readers", "register_reader", "save_datacube",
-    "supported_suffixes",
+    "store_path", "supported_suffixes", "zarr_store_root",
 ]

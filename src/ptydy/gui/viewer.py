@@ -48,6 +48,7 @@ from ..io import (
     file_filter,
     open_datacube,
     save_datacube,
+    store_path,
 )
 from ..io.base import available_memory, is_memmap
 from . import theme
@@ -170,8 +171,8 @@ class EmptyState(QtWidgets.QWidget):
         self.open_button = QtWidgets.QPushButton("Open…")
         self.open_button.setProperty("primary", True)
         self.open_button.clicked.connect(lambda *_: viewer.open_dialog())
-        flex = QtWidgets.QPushButton("Flexible loader…")
-        flex.clicked.connect(lambda *_: viewer.open_flex_dialog())
+        flex = QtWidgets.QPushButton("Flexible loader")
+        flex.setToolTip("Pick an array in a file or a Zarr folder and map its axes")
         for b in (self.open_button, flex):
             b.setMinimumWidth(130)
             buttons.addWidget(b)
@@ -220,6 +221,11 @@ class EmptyState(QtWidgets.QWidget):
             b.clicked.connect(lambda *_, p=p: self.viewer.open_path(p))
             self.recent_box.addWidget(b, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
         self.recent_title.setVisible(bool(recent))
+
+    def set_flex_menu(self, menu: QtWidgets.QMenu) -> None:
+        """The *Flexible loader* button opens the loader's flyout (a file or a Zarr
+        folder)."""
+        self._flex_button.setMenu(menu)
 
     def set_loading(self, text: str | None) -> None:
         """Show ``text`` with a busy bar while a file opens (``None`` hides them)."""
@@ -307,6 +313,7 @@ class DataViewer(PipelineApp):
         self.body.addWidget(self.stack)
         lay.addWidget(self.body, 1)
         self._build_ribbon()
+        self.empty.set_flex_menu(self.flex_menu)
         self.tabs = DocumentTabs(self.open_menu, "Open another dataset next to these")
         self.tabs.current_requested.connect(lambda k: self.switch_to(self.session.find_key(k)))
         self.tabs.close_requested.connect(lambda k: self.close_dataset(self.session.find_key(k)))
@@ -399,14 +406,24 @@ class DataViewer(PipelineApp):
         # ---- Dataset: open, close, info, calibration
         g = self.ribbon.add_group("dataset", "Dataset")
         self.open_action = self._action("Open…", self.open_dialog, "Ctrl+O")
-        self.flex_action = self._action("Open with flexible loader…", self.open_flex_dialog,
-                                        "Ctrl+Shift+O")
+        self.flex_action = self._action("File (HDF5, MATLAB, NumPy, Zarr zip)…",
+                                        self.open_flex_dialog, "Ctrl+Shift+O")
+        self.flex_action.setToolTip("Pick an array in a file and map its axes "
+                                    "(Ctrl+Shift+O)")
+        self.flex_zarr_action = self._action("Zarr folder…",
+                                             lambda: self.open_flex_dialog(folder=True))
+        self.flex_zarr_action.setToolTip("Pick an array in a Zarr store saved as a folder "
+                                         "(a file dialog cannot choose a folder)")
         self.raw_action = self._action("Open raw frames…", self.open_raw_dialog)
         self.close_action = self._action("Close", self.close_datacube, "Ctrl+W")
         self.close_all_action = self._action("Close all", self.close_all)
         menu = QtWidgets.QMenu(self)
         menu.addAction(self.open_action)
-        menu.addAction(self.flex_action)
+        self.flex_menu = menu.addMenu("Open with flexible loader")
+        """The flexible loader's flyout: a file, or a Zarr folder."""
+        self.flex_menu.setToolTipsVisible(True)
+        self.flex_menu.addAction(self.flex_action)
+        self.flex_menu.addAction(self.flex_zarr_action)
         menu.addAction(self.raw_action)
         self.recent_menu = menu.addMenu("Open recent")
         self.open_menu = menu
@@ -621,16 +638,27 @@ class DataViewer(PipelineApp):
         if path:
             self.open_path(path)
 
-    def open_flex_dialog(self, path: str | None = None) -> None:
-        from .dialogs.flexloader import FlexLoaderDialog
-
+    def open_flex_dialog(self, path: str | None = None, folder: bool = False) -> None:
+        """The flexible loader on ``path``; without one, ask for a file or (``folder``) a
+        Zarr folder. A file picked inside a Zarr folder (its ``zarr.json``, ...) opens the
+        folder."""
         if path is None:
-            path, _ = QtWidgets.QFileDialog.getOpenFileName(
-                self, "Open with the flexible loader", self.settings.value("last_dir", ""),
-                "HDF5 / MATLAB / Zarr / NumPy (*.h5 *.hdf5 *.emd *.mat *.py4dstem *.zip "
-                "*.npy *.npz);;All files (*)")
+            last = self.settings.value("last_dir", "")
+            if folder:
+                path = QtWidgets.QFileDialog.getExistingDirectory(
+                    self, "Open a Zarr folder with the flexible loader", last)
+            else:
+                path, _ = QtWidgets.QFileDialog.getOpenFileName(
+                    self, "Open with the flexible loader", last,
+                    "HDF5 / MATLAB / Zarr / NumPy (*.h5 *.hdf5 *.emd *.mat *.py4dstem *.zip "
+                    "*.npy *.npz zarr.json .zgroup .zarray);;All files (*)")
             if not path:
                 return
+        self._run_flex_dialog(str(store_path(path)))
+
+    def _run_flex_dialog(self, path: str) -> None:
+        from .dialogs.flexloader import FlexLoaderDialog
+
         dialog = FlexLoaderDialog(path, parent=self)
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self.open_path(path, dataset=dialog.dataset_path(), selection=dialog.get_selection())
@@ -669,7 +697,7 @@ class DataViewer(PipelineApp):
         """Open a dataset in a new tab (in the background; it comes on screen when read).
         A file open already comes on screen instead, unless ``options`` say how to read
         it (the loader dialogs), which reads it again in place of the open one."""
-        path = str(path)
+        path = str(store_path(path))  # a file inside a Zarr folder opens the folder
         self.settings.setValue("last_dir", str(Path(path).parent))
         key = self.dataset_key(path, options.get("dataset"))
         if not options and self.session.find_key(key) is not None:

@@ -10,6 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Data viewer, scan rectangle: a **Mean** chip in *Patterns* (between Sum and Maximum),
   the patterns in the rectangle averaged (`DetectorMode.MEAN`, scan plane only;
   `virtual_image` refuses it)
+- Data viewer, *Open ▸ Open with flexible loader* is a flyout: **File…** (Ctrl+Shift+O;
+  HDF5, MATLAB, NumPy, Zarr zip) and **Zarr folder…** (a folder picker); the start page's
+  *Flexible loader* button opens the same flyout. `ptydy.io.zarr_store_root` /
+  `store_path`
+### Fixed
+- Zarr stores saved as folders: picking the store's `zarr.json` / `.zgroup` / `.zarray`
+  in a file dialog (the only way a file dialog can enter one) failed with *file signature
+  not found*; it now opens the store, from its top folder (`open_datacube`,
+  `open_source`, the viewer and the flexible loader). A store not named `.zarr` opens
+  when dropped, opened or double-clicked in the files panel (was *No reader*). A store
+  whose root is the array is named after the folder (was `name:/`)
 
 ## [0.5.4] - 2026-10-28
 ### Fixed

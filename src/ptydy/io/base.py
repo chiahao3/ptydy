@@ -114,13 +114,18 @@ def supported_suffixes() -> set[str]:
 def file_filter() -> str:
     """Filter string for ``QFileDialog``."""
     pattern = " ".join(f"*{s}" for s in sorted(supported_suffixes()))
-    return f"4D-STEM data ({pattern});;All files (*)"
+    # a Zarr folder cannot be picked in a file dialog: its metadata file opens it
+    return f"4D-STEM data ({pattern} zarr.json .zgroup .zarray);;All files (*)"
 
 
 def open_datacube(path: str | os.PathLike, *, reader: Reader | None = None,
                   progress: Progress | None = None, **options: Any) -> DataCube:
-    """Read a 4D-STEM dataset. Keyword options are those of :class:`ReadOptions`."""
-    p = Path(path).expanduser()
+    """Read a 4D-STEM dataset. Keyword options are those of :class:`ReadOptions`.
+
+    A file inside a Zarr folder store (its ``zarr.json``, ...) reads the store."""
+    from .hierarchy import store_path
+
+    p = store_path(path)
     if not p.exists():
         raise FileNotFoundError(p)
     extra = {k: options.pop(k) for k in list(options) if k not in ReadOptions.__dataclass_fields__}

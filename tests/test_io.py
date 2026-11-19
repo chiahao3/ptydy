@@ -172,6 +172,52 @@ def test_zarr_store(tmp_path):
     np.testing.assert_array_equal(dc.data, data)
 
 
+@pytest.mark.parametrize("version", [2, 3])
+def test_zarr_folder_resolves_from_inside_and_without_suffix(tmp_path, version):
+    """A Zarr store is a folder: a file dialog hands back a file inside it (``zarr.json``,
+    ``.zgroup``, an array's metadata), and a store need not end in ``.zarr``. Each maps
+    to the store's top folder, which opens."""
+    zarr = pytest.importorskip("zarr")
+    from ptydy.io.hierarchy import open_source, zarr_store_root
+
+    data = cube()
+    for name in ("x.zarr", "plain"):
+        p = tmp_path / f"v{version}" / name
+        root = zarr.open_group(str(p), mode="w", zarr_format=version)
+        root.create_array("frames", data=data)
+        root.create_array("other", data=data[0])
+        meta = "zarr.json" if version == 3 else ".zgroup"
+        array_meta = "zarr.json" if version == 3 else ".zarray"
+        assert zarr_store_root(p) == p
+        assert zarr_store_root(p / meta) == p
+        assert zarr_store_root(p / "frames" / array_meta) == p  # the top, not the array
+        assert zarr_store_root(p / "frames") == p
+        for inside in (p, p / meta, p / "frames" / array_meta):
+            dc = open_datacube(inside)
+            np.testing.assert_array_equal(dc.data, data)
+            assert dc.name.split(":")[0] == name  # the store, not the file picked in it
+            source = open_source(str(inside))
+            try:
+                assert {c.name for c in source.scan().children} == {"frames", "other"}
+            finally:
+                source.close()
+    plain = tmp_path / "folder"
+    plain.mkdir()
+    h5 = plain / "a.h5"
+    h5.write_bytes(b"")
+    assert zarr_store_root(plain) is None and zarr_store_root(h5) is None
+
+
+def test_zarr_store_root_single_array(tmp_path):
+    zarr = pytest.importorskip("zarr")
+    from ptydy.io.hierarchy import zarr_store_root
+
+    p, data = tmp_path / "arr", cube()
+    zarr.save_array(str(p), data)
+    assert zarr_store_root(p / "zarr.json") == p
+    np.testing.assert_array_equal(open_datacube(p).data, data)
+
+
 def test_unknown_file(tmp_path):
     p = tmp_path / "x.txt"
     p.write_text("hi")
