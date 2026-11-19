@@ -163,6 +163,12 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
   maximum), colour map (gray by default) and **Auto**, whose arrow sets the percentile
   range and autoscales once. **View ▸ Controls** in the ribbon hides them to give the
   images the space; the histogram stays.
+- **Reciprocal space under the cursor:** on a calibrated diffraction pattern, and on the
+  FFT of a calibrated virtual image, the readout adds **|k|** in Å⁻¹ and the scattering
+  angle in **mrad** (θ = λ|k|, the small-angle conversion PtyRAD and py4DSTEM use). The
+  pattern's |k| is measured from its centre (see *Calibration*), the FFT's from zero
+  frequency. The other unit needs the accelerating voltage: without it only the
+  calibrated one is shown.
 - **Header of each image:** **Fit** shows the whole image, **Copy** copies it as displayed,
   **Export** saves it as TIFF (raw values, float32; complex images as two pages) or PNG
   (as displayed, in its colour map).
@@ -178,6 +184,10 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
 - Detector pixel (Å⁻¹, nm⁻¹ or mrad). To calibrate from a feature of known size, first draw
   a **Circle** detector over it (the bright-field disk for a known convergence angle, or a
   Bragg ring), then enter its size and press *Set pixel from circle*.
+- Pattern centre (k = 0, for the cursor's |k| / mrad): **Detector centre** (pixel
+  N // 2, as in an FFT; the default), or a pixel [y, x]. *Set centre from circle* takes
+  the centre of the Circle (or Annulus) detector: draw it on the bright-field disk.
+  Crops, bins and flips carry it; a scan/detector swap resets it to the detector centre.
 - Accelerating voltage ("not set" clears it), detector rotation and transpose (used by iCoM
   and fast-acbf).
 - **OK** changes only the fields you edited. Units the dialog does not list (a file's own,
@@ -334,7 +344,9 @@ Tabs:
   complex: product; each quantity keeps its own choice) / slice / **Ortho** (xy slice with xz and yz sections; drag the round
   handles). Slice and Ortho add a **Slice** slider with the slice's depth from the
   entrance (z = i·dz to (i+1)·dz); it and the ortho handles follow each other. *Field* scanned area (PtyRAD's `*_crop` box) / full object, Image / FFT, and
-  **Δ previous save** (what changed since the iteration saved before).
+  **Δ previous save** (what changed since the iteration saved before). On the FFT the
+  cursor readout adds |k| in Å⁻¹ from zero frequency and the angle in mrad (from the
+  run's beam energy).
 - **Probe:** *Space* real / Fourier (Fourier views open zoomed to the aperture; *Fit*
   shows the whole window); *Show* amplitude / intensity / phase / complex (the Fourier
   phase is shown as PtyRAD shows it, −arg ψ(k), which reads as χ; blank outside the

@@ -41,6 +41,7 @@ from ..core import detectors as det
 from ..core.datacube import DataCube
 from ..core.detectors import DetectorMode, DetectorShape
 from ..core.imaging import Scaling, ewpc, image_fft
+from ..core.units import electron_wavelength, fft_kspace, length_scale
 from ..io import (
     ExportOptions,
     NeedsSelection,
@@ -387,6 +388,10 @@ class DataViewer(PipelineApp):
         self.result_source_buttons.picked.connect(self.set_result_source)
         self._plugin_source_enabled(False)
         self.result_pane.add_control(self.result_source_buttons, "Show")
+
+        # the cursor readout adds |k| (Å⁻¹) and the angle (mrad) where they are known
+        self.diffraction_pane.kspace = self._diffraction_kspace
+        self.result_pane.kspace = self._result_kspace
 
         self.result_action = QtGui.QAction("Result", self)
         self.result_action.setCheckable(True)
@@ -1340,6 +1345,26 @@ class DataViewer(PipelineApp):
         self.result_pane.set_image(fft, reset=reset, title=self.result_source,
                                    pixel_size=1.0 / (pane.pixel_size * fft.shape[1]),
                                    units=_inverse(pane.units))
+
+    def _diffraction_kspace(self):
+        """The calibrated detector's k space, for the pattern on screen (a task's image of
+        another size has none)."""
+        dc, raw = self.datacube, self.diffraction_pane.raw
+        if dc is None or raw is None or tuple(raw.shape[:2]) != tuple(dc.det_shape):
+            return None
+        return dc.calibration.q_space(dc.det_shape)
+
+    def _result_kspace(self):
+        """The k space of the virtual image's FFT (its pixel size in a length unit)."""
+        dc, raw = self.datacube, self.result_pane.raw
+        if dc is None or raw is None or not self.result_source.startswith("Virtual image FFT"):
+            return None
+        scale = length_scale(self.virtual_pane.units)
+        if scale is None:
+            return None
+        kv = dc.calibration.voltage_kv
+        return fft_kspace(raw.shape[1], self.virtual_pane.pixel_size * scale,
+                          electron_wavelength(kv) if kv else None)
 
     # ================================================================== plugin host API
     def get_diffraction_detector(self) -> det.DetectorInfo:

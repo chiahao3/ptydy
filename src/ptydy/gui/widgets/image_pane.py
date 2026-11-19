@@ -220,6 +220,10 @@ class ImagePane(QtWidgets.QWidget):
         """The quantity shown takes no Log / Sqrt (e.g. a probe phase): drawn linearly."""
         self.value_units = ""
         """Unit appended to the value in the cursor readout (e.g. "rad")."""
+        self.kspace = None
+        """Where the pixels sit in reciprocal space (:class:`~ptydy.core.units.KSpace`), or
+        a callable giving it for the image on screen (``None``: not a k-space image): the
+        cursor readout adds |k| in Å⁻¹ and the angle in mrad."""
         self.colorbar: pg.ColorBarItem | None = None
         self._hist_off = False
         """No histogram (``set_footer_mode("readout")``: a colour bar shows the levels)."""
@@ -769,6 +773,10 @@ class ImagePane(QtWidgets.QWidget):
                     else f"{float(v):.5g}")
             if self.value_units:
                 text += f" {self.value_units}"
+            ks = self.current_kspace()
+            k_text = ks.text(row, col) if ks is not None else ""
+            if k_text:
+                text += f"   {k_text}"
             if self.transform is None or p is None:
                 self.readout.setText(f"[y, x] = [{row}, {col}]   {text}")
             else:  # a placed image: where the cursor is on the view's grid (e.g. the scan)
@@ -776,6 +784,16 @@ class ImagePane(QtWidgets.QWidget):
                                      f"[{int(np.floor(p.y()))}, {int(np.floor(p.x()))}]   {text}")
         else:
             self.readout.setText("")
+
+    def current_kspace(self):
+        """:attr:`kspace` for the image on screen (``None`` if it has none)."""
+        ks = self.kspace
+        if callable(ks):
+            try:
+                ks = ks()
+            except Exception:  # a readout must never break the mouse handler
+                ks = None
+        return ks
 
     def restyle(self) -> None:
         t = theme.current()

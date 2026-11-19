@@ -42,6 +42,8 @@ class Calibration:
     - ``Q_pixel_size`` / ``Q_pixel_units``: detector pixel (``"A^-1"``, ``"mrad"``, ...)
     - ``QR_rotation`` (rad) and ``QR_flip`` (transpose): detector vs scan orientation
     - ``voltage`` (V) and ``convergence_semiangle_mrad``
+    - ``Q_origin_row`` / ``Q_origin_col``: the detector pixel of k = 0 (the unscattered
+      beam), continuous; unset, the detector centre ``(N // 2)`` as in an FFT
     - ``R_calibrated`` / ``Q_calibrated``: whether the space is calibrated. Setting a
       pixel size or units sets it (length units: calibrated, pixels: not); a file without
       it (py4DSTEM, older exports) is judged by its units. A size of exactly 1 is a value
@@ -124,6 +126,42 @@ class Calibration:
 
     def set_QR_flip(self, value: bool) -> None:
         self._values["QR_flip"] = bool(value)
+
+    def get_Q_origin(self) -> tuple[float, float] | None:
+        """Detector pixel ``(row, col)`` of k = 0, if calibrated."""
+        r, c = self._values.get("Q_origin_row"), self._values.get("Q_origin_col")
+        return None if r is None or c is None else (float(r), float(c))
+
+    def set_Q_origin(self, row: float | None, col: float | None = None) -> None:
+        """Set the detector pixel of k = 0 (``None``: the detector centre)."""
+        if row is None or col is None:
+            self._values.pop("Q_origin_row", None)
+            self._values.pop("Q_origin_col", None)
+        else:
+            self._values["Q_origin_row"] = float(row)
+            self._values["Q_origin_col"] = float(col)
+
+    def q_origin(self, det_shape) -> tuple[float, float]:
+        """k = 0 on a detector of ``det_shape``: calibrated, else its centre (N // 2)."""
+        return self.get_Q_origin() or (det_shape[0] // 2, det_shape[1] // 2)
+
+    def q_space(self, det_shape):
+        """The detector's :class:`~ptydy.core.units.KSpace` (Å⁻¹ and mrad per pixel from
+        the pixel size and, for the other one, the voltage), or ``None`` while the
+        detector is not calibrated in a reciprocal length or an angle."""
+        from .units import KSpace, electron_wavelength, reciprocal_scale
+
+        if not self.q_is_calibrated():
+            return None
+        size, units = self.get_Q_pixel_size(), self.get_Q_pixel_units()
+        lam = electron_wavelength(self.voltage_kv) if self.voltage_kv else None
+        origin = self.q_origin(det_shape)
+        if str(units).strip().lower() == "mrad":
+            return KSpace.of(origin, mrad=size, wavelength=lam)
+        scale = reciprocal_scale(units)
+        if scale is None:
+            return None
+        return KSpace.of(origin, dk=size * scale, wavelength=lam)
 
     # ------------------------------------------------------------------ convenience
     @property

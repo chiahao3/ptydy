@@ -842,3 +842,28 @@ def test_aberration_track_follows_the_run(ins, tmp_path, qtbot):
     ins.open_path(b)
     settle(qtbot, ins)
     assert sorted(panel.track_result) == [3, 6, 9]
+
+
+# ---------------------------------------------------------------------- object FFT k space
+def _object_fft(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_fft(True)
+    return ov, ins.model
+
+
+def test_object_fft_readout_shows_k_and_mrad(ins, run, qtbot):
+    from ptydy.core.units import electron_wavelength
+
+    ov, m = _object_fft(ins, run, qtbot)
+    n = ov.pane.raw.shape[1]
+    ov.pane.show_value_at(n // 2 + 3, n // 2 + 4)  # 5 pixels from zero frequency
+    k = 5 / (n * m.dx)
+    text = ov.pane.readout.text()
+    assert f"|k| {k:.4g} Å⁻¹" in text
+    assert f"{k * electron_wavelength(m.kv) * 1e3:.4g} mrad" in text
+    ov.set_fft(False)  # the image itself: no k
+    ov.pane.show_value_at(3, 4)
+    assert "Å⁻¹" not in ov.pane.readout.text()

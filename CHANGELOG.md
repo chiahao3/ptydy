@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   HDF5, MATLAB, NumPy, Zarr zip) and **Zarr folder…** (a folder picker); the start page's
   *Flexible loader* button opens the same flyout. `ptydy.io.zarr_store_root` /
   `store_path`
+- Reciprocal space under the cursor: the data viewer's diffraction pattern (calibrated)
+  and the FFT of its virtual image, and the inspector's object FFT, add |k| in Å⁻¹ and
+  the angle in mrad (θ = λ|k|; the other unit from the voltage / the run's beam energy)
+  to the readout. `ptydy.core.units.KSpace`, `fft_kspace`, `electron_wavelength`;
+  `ImagePane.kspace`
+- Calibration: the pattern centre, k = 0 (`Q_origin_row` / `Q_origin_col`;
+  `Calibration.get_Q_origin` / `set_Q_origin` / `q_space`), the detector centre N // 2
+  unless set; *Set centre from circle* in the dialog. `transform_calibration(cal, t,
+  shape)` carries it through crops, bins, flips and transposes and resets it on a
+  scan/detector swap (or without the shape)
 ### Fixed
 - Zarr stores saved as folders: picking the store's `zarr.json` / `.zgroup` / `.zarray`
   in a file dialog (the only way a file dialog can enter one) failed with *file signature

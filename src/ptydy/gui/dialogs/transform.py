@@ -406,7 +406,7 @@ class TransformDialog(QtWidgets.QDialog):
             f"Result: scan {out_shape[0]} × {out_shape[1]}, detector {out_shape[2]} × "
             f"{out_shape[3]}, {dtype}, {format_bytes(nbytes)}<br>"
             f"<i>{t.describe(dc.shape)}</i>")
-        _, notes = transform_calibration(dc.calibration, t)
+        _, notes = transform_calibration(dc.calibration, t, dc.shape)
         self.notes.setText("\n".join(notes))
         self.apply_button.setEnabled(not identity)
         self._memory_texts(nbytes)

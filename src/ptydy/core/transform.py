@@ -324,10 +324,49 @@ def orientation_of(m: np.ndarray) -> tuple[float, bool]:
     return theta, flip
 
 
-def transform_calibration(cal: Calibration, t: Transform) -> tuple[Calibration, list[str]]:
-    """The calibration of the transformed data and notes on what could not be carried."""
+def _carry_origin(origin: tuple[float, float], t: Transform, shape) -> tuple[float, float]:
+    """Where detector pixel ``origin`` (continuous ``(row, col)``) lands after ``t`` on a
+    dataset of ``shape`` (detector axes kept as detector axes)."""
+    out, lengths = [], []
+    for o, crop, n in zip(origin, t.crop[2:], shape[2:], strict=True):
+        start, _, step = crop.resolved(n)
+        b = max(crop.bin, 1)
+        # output pixel j sums samples start + step (j b + i), i < b: centred half a bin in
+        out.append(((o - start) / step - (b - 1) / 2) / b)
+        lengths.append(crop.length(n))
+    (r, c), (nr, nc) = out, lengths
+    if t.det.ud:
+        r = nr - 1 - r
+    if t.det.lr:
+        c = nc - 1 - c
+    if t.det.transpose:
+        r, c = c, r
+    if tuple(t.permutation)[2] == 3:  # the permutation swaps the detector axes
+        r, c = c, r
+    return r, c
+
+
+def transform_calibration(cal: Calibration, t: Transform,
+                          shape=None) -> tuple[Calibration, list[str]]:
+    """The calibration of the transformed data and notes on what could not be carried.
+
+    ``shape``: the dataset's, which carrying the diffraction centre (``Q_origin``) through
+    a crop, bin or flip of the detector needs; without it such a centre is dropped."""
     new = cal.copy()
     notes: list[str] = []
+    origin = cal.get_Q_origin()
+    if origin is not None:
+        p = tuple(t.permutation)
+        det_same = (all(c == AxisCrop() for c in t.crop[2:]) and not t.det.any()
+                    and p[2:] == (2, 3))
+        if det_same and set(p[:2]) == {0, 1}:
+            pass
+        elif shape is not None and set(p[:2]) == {0, 1}:
+            new.set_Q_origin(*_carry_origin(origin, t, shape))
+        else:
+            new.set_Q_origin(None)
+            notes.append("The diffraction centre (k = 0) could not be carried: it is the "
+                         "detector centre again; set it in Calibration.")
     state = {"R": cal.r_is_calibrated(), "Q": cal.q_is_calibrated()}
     """Rescaled or swapped sizes are not a new calibration: the flags are set back below."""
     f = [c.step * c.bin for c in t.crop]
@@ -381,7 +420,7 @@ def _set_state(cal: Calibration, state: dict[str, bool]) -> None:
 def apply(dc: DataCube, t: Transform, progress: Progress | None = None) -> DataCube:
     """A new :class:`DataCube` with the transformed data (``dc`` is not changed)."""
     data = apply_to_array(dc.data, t, progress)
-    cal, notes = transform_calibration(dc.calibration, t)
+    cal, notes = transform_calibration(dc.calibration, t, dc.shape)
     metadata = dict(dc.metadata)
     metadata["transforms"] = list(dc.metadata.get("transforms", [])) + [t.to_dict()]
     out = replace(dc, data=data, calibration=cal, metadata=metadata,

@@ -3,7 +3,9 @@
 The detector pixel can be set directly or from the circle detector: draw a circle over a
 feature of known size (the bright-field disk for a known convergence angle, or a Bragg
 ring for a known spacing) and enter that size; the pixel size is the value divided by the
-circle's radius in pixels.
+circle's radius in pixels. The same circle (or an annulus) on the bright-field disk sets
+the pattern centre, k = 0 for the cursor's |k| / mrad readout; unset, it is the detector
+centre (N // 2, as in an FFT).
 """
 
 from __future__ import annotations
@@ -85,6 +87,7 @@ class CalibrationDialog(QtWidgets.QDialog):
             form.addRow(f"Circle radius ({self.radius_px:.2f} px) is",
                         _row(self.known, self.known_units))
             form.addRow("", self.from_circle)
+        self._add_origin_rows(form, cal, detector)
         lay.addWidget(box)
 
         # ---- beam and orientation
@@ -114,6 +117,51 @@ class CalibrationDialog(QtWidgets.QDialog):
         """What the fields showed at first: :meth:`apply` writes only what changed (the
         boxes round, e.g. to 5 decimals)."""
 
+    def _add_origin_rows(self, form: QtWidgets.QFormLayout, cal, detector) -> None:
+        """Pattern centre (k = 0): the detector centre, or a pixel (from the circle)."""
+        rows, cols = self.datacube.det_shape
+        origin = cal.get_Q_origin()
+        shown = origin or cal.q_origin((rows, cols))
+        self.origin_auto = QtWidgets.QCheckBox("Detector centre")
+        self.origin_auto.setToolTip(f"k = 0 at pixel [y, x] = [{rows // 2}, {cols // 2}], "
+                                    "as in an FFT")
+        self.origin_auto.setChecked(origin is None)
+        self.origin_row = _spin(shown[0], 2, rows)
+        self.origin_col = _spin(shown[1], 2, cols)
+        self.origin_row.setPrefix("y ")
+        self.origin_col.setPrefix("x ")
+        self.origin_auto.toggled.connect(lambda on: self._origin_auto_toggled(on))
+        self._origin_auto_toggled(self.origin_auto.isChecked())
+        form.addRow("Pattern centre (k = 0)",
+                    _row(self.origin_auto, self.origin_row, self.origin_col))
+        self.circle_centre = None
+        if detector is not None and detector["shape"] in (DetectorShape.CIRCLE,
+                                                          DetectorShape.ANNULUS):
+            g = detector["geometry"]
+            self.circle_centre = (float(g["row"]), float(g["col"]))
+        self.from_circle_centre = QtWidgets.QPushButton("Set centre from circle")
+        self.from_circle_centre.setToolTip(
+            "The centre of the Circle (or Annulus) detector: draw it on the bright-field "
+            "disk")
+        self.from_circle_centre.setEnabled(self.circle_centre is not None)
+        self.from_circle_centre.clicked.connect(lambda *_: self._origin_from_circle())
+        form.addRow("", self.from_circle_centre)
+
+    def _origin_auto_toggled(self, on: bool) -> None:
+        if on:
+            rows, cols = self.datacube.det_shape
+            self.origin_row.setValue(rows // 2)
+            self.origin_col.setValue(cols // 2)
+        self.origin_row.setEnabled(not on)
+        self.origin_col.setEnabled(not on)
+
+    def _origin_from_circle(self) -> None:
+        if self.circle_centre is None:
+            return
+        self.origin_auto.setChecked(False)
+        self.origin_row.setValue(self.circle_centre[0])
+        self.origin_col.setValue(self.circle_centre[1])
+
     @staticmethod
     def _set_quiet(box: QtWidgets.QDoubleSpinBox, value: float) -> None:
         box.blockSignals(True)
@@ -131,13 +179,19 @@ class CalibrationDialog(QtWidgets.QDialog):
                 "Q_pixel_size": self.q_size.value(), "Q_pixel_units": self.q_units.currentData(),
                 "voltage": self.voltage.value() * 1000.0 or None,
                 "QR_rotation": math.radians(self.rotation.value()),
-                "QR_flip": self.flip.isChecked()}
+                "QR_flip": self.flip.isChecked(),
+                "Q_origin": None if self.origin_auto.isChecked() else
+                (self.origin_row.value(), self.origin_col.value())}
 
     def apply(self) -> None:
         """Write the fields the user changed ("not set" clears the voltage)."""
         cal = self.datacube.calibration
         for key, value in self.values().items():
-            if value != self._shown[key]:
+            if value == self._shown[key]:
+                continue
+            if key == "Q_origin":
+                cal.set_Q_origin(*(value or (None, None)))
+            else:
                 cal[key] = value
 
 

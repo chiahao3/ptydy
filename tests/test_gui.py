@@ -1036,3 +1036,76 @@ def test_footer_rows_do_not_wrap(pane, qtbot):
     pane.resize(pane.minimumSizeHint().width(), 500)
     qtbot.wait(10)
     assert pane.footer.height() == height and rows[0].y() < rows[1].y() < rows[2].y()
+
+
+# ---------------------------------------------------------------------- k-space readout
+def test_diffraction_readout_shows_k_and_mrad(loaded):
+    """A calibrated detector: the cursor readout adds |k| in Å⁻¹ and the angle in mrad,
+    from k = 0 at the detector centre unless the calibration sets the centre."""
+    win, dc, _ = loaded
+    pane = win.diffraction_pane
+    saved = dc.calibration  # the session's dataset: put back afterwards
+    cal = dc.calibration = saved.copy()  # 0.02 Å⁻¹ per pixel, 300 kV (disk_datacube)
+    try:
+        _check_diffraction_readout(win, dc, pane, cal)
+    finally:
+        dc.calibration = saved
+
+
+def _check_diffraction_readout(win, dc, pane, cal):
+    from ptydy.core.units import electron_wavelength
+
+    r0, c0 = dc.det_shape[0] // 2, dc.det_shape[1] // 2
+    pane.show_value_at(r0 + 3, c0 + 4)
+    lam = electron_wavelength(300.0)
+    assert "|k| 0.1 Å⁻¹" in pane.readout.text()
+    assert f"{0.1 * lam * 1e3:.4g} mrad" in pane.readout.text()
+    cal.set_Q_origin(r0 + 3, c0 + 4)
+    win.set_calibration_changed()
+    pane.show_value_at(r0 + 3, c0 + 4)
+    assert "|k| 0 Å⁻¹" in pane.readout.text()
+    cal["voltage"] = None  # no wavelength: Å⁻¹ only
+    pane.show_value_at(r0, c0 + 4)
+    assert "Å⁻¹" in pane.readout.text() and "mrad" not in pane.readout.text()
+    cal.set_Q_pixel_size(1.0)
+    cal.set_Q_pixel_units("pixels")  # uncalibrated: nothing added
+    pane.show_value_at(r0, c0 + 4)
+    assert "Å⁻¹" not in pane.readout.text() and "mrad" not in pane.readout.text()
+    assert "[y, x]" in pane.readout.text()
+
+
+def test_virtual_image_fft_readout_shows_k(loaded, qtbot):
+    win, dc, _ = loaded
+    win.set_result_visible(True)
+    settle(qtbot, win)
+    pane = win.result_pane
+    n = pane.raw.shape[1]
+    pane.show_value_at(n // 2, n // 2 + 5)
+    dk = 1 / (n * dc.calibration.get_R_pixel_size())  # 0.5 Å scan step
+    assert f"|k| {5 * dk:.4g} Å⁻¹" in pane.readout.text() and "mrad" in pane.readout.text()
+    win.set_result_source("EWPC")
+    pane.show_value_at(1, 1)
+    assert "Å⁻¹" not in pane.readout.text()
+
+
+def test_calibration_dialog_sets_the_centre_from_the_circle(win, disk):
+    from ptydy.core.datacube import DataCube
+    from ptydy.gui.dialogs.calibration import CalibrationDialog
+
+    session_dc, _ = disk
+    dc = DataCube(session_dc.data, session_dc.calibration.copy())  # not the session's
+    circle = det.circle(14.25, 17.5, 6.0)
+    dialog = CalibrationDialog(dc, circle)
+    assert dialog.origin_row.value() == dc.det_shape[0] // 2  # unset: the detector centre
+    assert not dialog.origin_row.isEnabled()
+    dialog.from_circle_centre.click()
+    assert dialog.origin_auto.isChecked() is False
+    assert (dialog.origin_row.value(), dialog.origin_col.value()) == (14.25, 17.5)
+    dialog.apply()
+    assert dc.calibration.get_Q_origin() == (14.25, 17.5)
+    dialog = CalibrationDialog(dc, None)  # shows the calibrated centre; back to automatic
+    assert (dialog.origin_row.value(), dialog.origin_col.value()) == (14.25, 17.5)
+    assert not dialog.from_circle_centre.isEnabled()
+    dialog.origin_auto.setChecked(True)
+    dialog.apply()
+    assert dc.calibration.get_Q_origin() is None

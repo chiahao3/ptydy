@@ -20,6 +20,7 @@ import numpy as np
 from PySide6 import QtWidgets
 
 from ...core.imaging import Scaling, image_fft
+from ...core.units import electron_wavelength, fft_kspace
 from ...recon import views
 from ...recon.model import ReconModel
 from ..widgets import clear_layout
@@ -295,17 +296,26 @@ class ObjectView(View):
             img = stack[z]
             where = f"slice {z} of {len(stack)}"
         title = f"Object {what}"
+        self.pane.kspace = None
         if self.fft:
             img = image_fft(img)
             title = f"FFT of the object {q}"
+            self.pane.kspace = fft_kspace(img.shape[1], m.dx, self.wavelength)
             units, dx = "A^-1", 1.0 / (dx * img.shape[1])  # square: one k step
         self.pane.set_image(img, reset=reset, pixel_size=dx, units=units, title=title)
         self.pane.info.setText(" · ".join(s for s in (f"iter {m.niter}", where, mode,
                                                       "scanned area" if self.fov == "scan"
                                                       else "full canvas", change_note) if s))
 
+    @property
+    def wavelength(self) -> float | None:
+        """The electron wavelength (Å) of the model's beam energy, if it is known."""
+        kv = self.model.kv if self.model is not None else None
+        return electron_wavelength(kv) if kv else None
+
     def clear(self) -> None:
         self.model = None
+        self.pane.kspace = None
         self.pane.clear()
         self.ortho.clear()
 
