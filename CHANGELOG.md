@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Time per iteration from a log line of a minute or more (*1 min 2.5 sec* was read as 2.5 s),
   v1 and v2
 - The device of a JAX run is read from its log
+- A run whose model cannot be read says why on the Overview, until another model is shown
+  (it was in the status bar for 8 s, over blank panels)
 
 ## [0.6.0] - 2026-11-18
 ### Added

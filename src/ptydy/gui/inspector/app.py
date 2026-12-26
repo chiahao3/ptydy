@@ -641,6 +641,9 @@ class ResultInspector(PipelineApp):
     def _load_failed(self, path: str, message: str) -> None:
         self.statusBar().showMessage(f"Could not read {message}", 8000)
         self.ribbon.status.setText(self.header.path.text())
+        if self.model is None and self.wanted in self.iterations \
+                and Path(path) == self.path_of(self.wanted):  # not a prefetch
+            self.views["overview"].show_problem(f"Could not read {message}")
 
     def context(self) -> Context:
         prev_it = prev = None

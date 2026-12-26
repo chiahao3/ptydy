@@ -692,6 +692,27 @@ def test_live_run_follows_new_models_and_log(ins, tmp_path, qtbot):
     assert ins.status.state == fo.FINISHED and not ins.timeline.follow_button.isVisible()
 
 
+def test_run_of_an_early_v2_build_says_why_it_is_not_shown(ins, tmp_path, qtbot):
+    import h5py
+
+    old = write_recon_folder(tmp_path / "old", version="v2", iterations=(5, 10))
+    for p in old.glob("model_iter*.hdf5"):
+        with h5py.File(p, "w") as f:
+            f["ptyrad_schema"] = 2
+            f["components/probe/tensors/modes"] = np.ones((1, 4, 4), np.complex64)
+    ins.open_path(old)
+    settle(qtbot, ins)
+    ov = ins.views["overview"]
+    assert ins.model is None
+    assert ov.problem.isVisible() and "early PtyRAD 2 development build" in ov.problem.text()
+    assert "NotAPtyradModel" not in ov.problem.text()
+    ins.refresh()
+    assert ov.problem.isVisible()  # stays while the folder is polled
+    ins.open_path(write_recon_folder(tmp_path / "new", version="v2", iterations=(5,)))
+    settle(qtbot, ins)
+    assert ins.model is not None and not ov.problem.isVisible()
+
+
 def test_folder_of_runs(ins, tmp_path, qtbot):
     write_recon_folder(tmp_path / "out" / "a", version="v1", iterations=(5,))
     write_recon_folder(tmp_path / "out" / "b", version="v2", iterations=(5, 10))

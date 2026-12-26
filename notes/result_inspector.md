@@ -176,7 +176,13 @@ In the GUI (offscreen, `tools/inspector_smoke.py`): every tab, playback, *Draw w
 and one job followed while it ran (`--watch`). The fit of the parametric probe returns the
 coefficients PtyRAD stored (C10 36.63 Å, C12a 3.543 Å, both equal).
 
-Not checked: a GPU run, a large (> 1 GB) file, a real display. The benchmarks and the
+Then on the user's workstation, on real runs (PR 1): 34 model files of 16 cluster runs (v1
+1.0.0, v2 dev10 and dev11) and 802 local ones (dev11, dev12, dev13) equal direct h5py reads;
+dev10 – dev12 have dev13's layout. Files up to 2.3 GB, 262 144 positions, 112 slices. Cached
+files open in under 1 s; over the network mount 400 MB takes 6 s and 1.5 GB 19 s. Every GUI
+tab, and a running cluster job followed over the mount. `2.0.0.dev0` runs are refused.
+
+Not checked: a multi-GPU run, a large dev13 run on the cluster. The benchmarks and the
 real-run checks further down that name INR, k-planes, Gaussian or aberration-probe runs were
 made on v2 development builds before dev13, whose files are no longer read; dev13 has the
 pixel object and the pixel and parametric probes only.
@@ -184,7 +190,9 @@ pixel object and the pixel and parametric probes only.
 Real files for the data tests and benchmarks: v2 runs go in
 `~/scratch/ptydy_inspector/runs/v2/<run folder>/`.
 
-Open: the residual map of the aberration fit is autoscaled on the first draw after a fit,
+Open: a folder whose log stops before its saved model shows the log's iteration in the
+header; a v1 folder with one saved model says *moved 0 Å* (the model is its own reference).
+The residual map of the aberration fit is autoscaled on the first draw after a fit,
 although *±π/4* is lit; picking a range sets it (`render(reset=True)` in `image_pane.py`
 overrides the fixed levels; also in v0.6.0).
 

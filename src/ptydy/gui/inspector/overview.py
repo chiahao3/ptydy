@@ -93,17 +93,30 @@ class OverviewView(View):
         self.facts_tile = Tile("Run", self.facts, link="Metadata ›")
         self.facts_tile.open_requested.connect(lambda: self.open_tab.emit("metadata"))
 
-        grid.addWidget(self.object_tile, 0, 0)
-        grid.addWidget(self.probe_tile, 0, 1)
-        grid.addWidget(self.loss_tile, 1, 0)
-        grid.addWidget(self.facts_tile, 1, 1)
-        grid.setRowStretch(0, 3)
-        grid.setRowStretch(1, 2)
+        self.problem = label("", "paneTitle")  # why the run's model could not be read
+        self.problem.setWordWrap(True)
+        self.problem.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.problem.hide()
+
+        grid.addWidget(self.problem, 0, 0, 1, 2)
+        grid.addWidget(self.object_tile, 1, 0)
+        grid.addWidget(self.probe_tile, 1, 1)
+        grid.addWidget(self.loss_tile, 2, 0)
+        grid.addWidget(self.facts_tile, 2, 1)
+        grid.setRowStretch(1, 3)
+        grid.setRowStretch(2, 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self._shape = None
 
+    def show_problem(self, text: str) -> None:
+        """Why there is no model on screen, above the tiles (``""`` hides it)."""
+        self.problem.setText(text)
+        self.problem.setVisible(bool(text))
+
     def show_model(self, model: ReconModel, ctx: Context) -> None:
+        self.show_problem("")
         model.load()
         img = views.object_image(model, "phase", None, "sum", "scan")
         first = self._shape != img.shape
@@ -207,6 +220,9 @@ class OverviewView(View):
         self.facts.resizeColumnToContents(0)
 
     def clear(self) -> None:
+        self.show_problem("")
+        self.object_tile.info.setText("")
+        self.probe_tile.info.setText("")
         self.object_pane.clear()
         self.probe_pane.clear()
         self.modes.set_modes(np.zeros((0, 2, 2), np.complex64))

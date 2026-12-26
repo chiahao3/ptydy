@@ -89,9 +89,12 @@ class ModelLoader(QtCore.QObject):
         self.loaded.emit(path, model)
 
     def _failed(self, path: str, message: str) -> None:
+        from ...recon.model import NotAPtyradModel
+
         self._in_flight.discard(path)
         self._prefetching.discard(path)
         last = message.strip().splitlines()[-1] if message.strip() else "unknown error"
+        last = last.removeprefix(f"{NotAPtyradModel.__module__}.{NotAPtyradModel.__name__}: ")
         self.failed.emit(path, f"{Path(path).name}: {last}")
 
 
