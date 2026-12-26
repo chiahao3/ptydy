@@ -1,13 +1,16 @@
-"""Reading the HDF5 encoding PtyRAD uses for its model files (v1 and v2 alike).
+"""Reading the HDF5 encoding PtyRAD uses for its model files.
 
-PtyRAD writes nested dicts as groups and leaves as datasets, with a few conventions
-(``ptyrad.io.hierarchy.handle_hdf5_types``, identical in 1.0 and the v2 rewrite):
+PtyRAD writes nested dicts as groups and leaves as datasets. PtyRAD 1.x adds a few
+conventions (``ptyrad.io.hierarchy.handle_hdf5_types``):
 
 - ``None`` is the string ``"__NONE__"``
 - strings are variable-length bytes; a list of strings is a 1-D object array
 - values that HDF5 cannot hold (lists with ``None`` in them, ...) are their ``repr``,
   read back with ``ast.literal_eval``
 - 0-d datasets are Python scalars
+
+PtyRAD v2 stores strings as they are and leaves out what is absent, so its files are read
+with ``literals=False``: ``"13.2"``, ``"None"`` or a JSON text stay strings.
 
 :func:`decode` applies them to one value and :func:`read_group` to a whole group, leaving
 large arrays as :class:`ArrayInfo` placeholders so a metadata tree costs nothing to read.
@@ -45,8 +48,9 @@ class ArrayInfo:
         return f"{self.dtype} array {' × '.join(map(str, self.shape)) or 'scalar'}"
 
 
-def decode(x: Any) -> Any:
-    """One HDF5 value as the Python value PtyRAD saved."""
+def decode(x: Any, literals: bool = True) -> Any:
+    """One HDF5 value as the Python value PtyRAD saved; ``literals=False`` (v2) keeps
+    strings as written instead of parsing the 1.x conventions."""
     if isinstance(x, np.ndarray) and x.ndim == 0:
         x = x[()]
     if isinstance(x, np.generic):
@@ -56,6 +60,8 @@ def decode(x: Any) -> Any:
             x = x.decode("utf-8")
         except UnicodeDecodeError:
             return x
+    if isinstance(x, str) and not literals:
+        return x
     if isinstance(x, str):
         if x == NONE:
             return None
@@ -68,44 +74,46 @@ def decode(x: Any) -> Any:
                 return x
         return x
     if isinstance(x, np.ndarray) and x.dtype.kind in "OSU" and x.ndim == 1:
-        return [decode(v) for v in x]
+        return [decode(v, literals) for v in x]
     if isinstance(x, np.ndarray) and x.dtype.names == ("real", "imag"):  # MATLAB complex
         return x.view(np.complex128)
     return x
 
 
-def read_dataset(ds: h5py.Dataset) -> Any:
-    return decode(ds[()])
+def read_dataset(ds: h5py.Dataset, literals: bool = True) -> Any:
+    return decode(ds[()], literals)
 
 
-def read_group(group: h5py.Group, inline_limit: int = INLINE_LIMIT) -> dict:
+def read_group(group: h5py.Group, inline_limit: int | None = INLINE_LIMIT,
+               literals: bool = True) -> dict:
     """A group as a nested dict; datasets with more than ``inline_limit`` elements are
     :class:`ArrayInfo` (``inline_limit=None`` reads everything)."""
     out: dict = {}
     for key, node in group.items():
         if isinstance(node, h5py.Group):
-            out[key] = read_group(node, inline_limit)
+            out[key] = read_group(node, inline_limit, literals)
         elif inline_limit is not None and node.size > inline_limit:
             out[key] = ArrayInfo(node.name, tuple(node.shape), str(node.dtype))
         else:
-            out[key] = read_dataset(node)
+            out[key] = read_dataset(node, literals)
     return out
 
 
-def read_arrays(group: h5py.Group) -> dict:
+def read_arrays(group: h5py.Group, literals: bool = True) -> dict:
     """A group of (small, e.g. history) datasets as a dict of decoded values, recursively."""
-    return read_group(group, inline_limit=None)
+    return read_group(group, None, literals)
 
 
-def get(f: h5py.File | h5py.Group, path: str, default: Any = None) -> Any:
+def get(f: h5py.File | h5py.Group, path: str, default: Any = None,
+        literals: bool = True) -> Any:
     """Decoded value at ``path`` (``default`` if absent); a group comes back as a dict of
     its decoded datasets."""
     node = f.get(path)
     if node is None:
         return default
     if isinstance(node, h5py.Group):
-        return read_arrays(node)
-    return read_dataset(node)
+        return read_arrays(node, literals)
+    return read_dataset(node, literals)
 
 
 def nested(d: dict | None, dotted: str, default: Any = None) -> Any:
@@ -130,17 +138,24 @@ class Node:
 
 
 def walk(f: h5py.File, inline_limit: int = INLINE_LIMIT) -> list[Node]:
-    """Every group and dataset in ``f`` (sorted by path), with small values decoded."""
+    """Every group and dataset in ``f`` (sorted by path), with small values decoded.
+    Soft links are listed too (``visititems`` skips them): PtyRAD v2 links an object's
+    ``derived/amp`` to the tensor that holds it."""
     nodes: list[Node] = []
 
-    def visit(name: str, node) -> None:
-        if isinstance(node, h5py.Group):
-            nodes.append(Node(name, True))
-        else:
-            small = node.size <= inline_limit
-            nodes.append(Node(name, False, tuple(node.shape), str(node.dtype),
-                              read_dataset(node) if small else None))
+    def visit(group: h5py.Group, prefix: str) -> None:
+        for key in group:
+            node = group.get(key)
+            name = prefix + key
+            if isinstance(node, h5py.Group):
+                nodes.append(Node(name, True))
+                if not isinstance(group.get(key, getlink=True), h5py.SoftLink):
+                    visit(node, name + "/")  # a linked group is listed where it is
+            elif isinstance(node, h5py.Dataset):
+                small = node.size <= inline_limit
+                nodes.append(Node(name, False, tuple(node.shape), str(node.dtype),
+                                  read_dataset(node) if small else None))
 
-    f.visititems(visit)
+    visit(f, "")
     nodes.sort(key=lambda n: n.path)
     return nodes

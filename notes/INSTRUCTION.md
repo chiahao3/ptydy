@@ -293,8 +293,9 @@ no tabs of its own: it shows the dataset on screen in the data viewer.
 
 ## Result inspector (PtyRAD outputs)
 
-Reads the model files of **PtyRAD v1** (1.x) and **PtyRAD v2** (schema 2, the rewrite)
-without needing PtyRAD installed; the header says which format a file is.
+Reads the model files of **PtyRAD v1** (1.x) and **PtyRAD v2** (the rewrite; the
+latest tag, 2.0.0.dev13) without needing PtyRAD installed; the header says which format a
+file is. Files of earlier v2 development builds are not read.
 
 - **Open:** drop a `model_iter*.hdf5`, a run's output folder, or a folder of runs (an
   `output/` folder, a hypertune study) on the window; or **Open ▸ Model file…** (Ctrl+O)
@@ -377,13 +378,13 @@ Tabs:
   and whether σ is below the Maréchal limit (0.45 rad = λ/14 of wavefront: χ explains
   the phase) or above it (a higher order, another mode, or not a pure phase plate);
   **Copy as PtyRAD params** gives `probe_aberrations: {...}` for a params file (v1
-  `init_params.probe_aberrations`, v2 `model.probe.init.aberrations`). The fit always
+  `init_params.probe_aberrations`, v2 `probe.init.aberrations`). The fit always
   removes the global phase φ0 and the tilt C01 (the probe's offset from the window
   centre, a phase ramp across k: on a probe that drifted a few Å off centre it turns
   χ's rings into dense stripes); **Show tilt & φ0** is for display only: it lists
   C01a / C01b (x / y offset, Å) and φ0 in the table and adds them back to both maps
   (the saved probe as saved, and χ + tilt − φ0); the residual and the PtyRAD params
-  never include them. For a v2 *aberration* probe the coefficients PtyRAD optimised
+  never include them. For a v2 *parametric* probe the coefficients PtyRAD optimised
   are shown next to the fit. **Track** (fitted when the tab opens; *Track again* after
   new iterations): the signed Cartesian coefficients against iteration, one plot per
   radial order up to *Show order* (2 by default; b parts dashed, the shown iteration
@@ -409,12 +410,13 @@ Tabs:
   functions (loss, convergence dashboard, probe modes, positions, tilts, learning rates,
   slice thickness, aberration trajectories) drawn now from the model on screen; needs
   PtyRAD installed.
-- **Metadata:** everything in the file as a tree: summary, parameters, components (v2)
+- **Metadata:** everything in the file as a tree: summary, parameters, run and components (v2)
   or model attributes (v1), histories, provenance, and the raw HDF5 listing (read when
   expanded). Type in the filter (e.g. `kv`, `niter`, `lr`); right-click to copy a value,
   its path, or a section as JSON.
 - **Params:** the params file PtyRAD copied into the folder, as written (comments kept),
-  or *Saved in the model*: the validated params in the model file (defaults filled in).
+  or *Saved in the model*: the validated params in the model file (defaults filled in; for
+  v2 the YAML text PtyRAD stored).
   Line numbers; find with the field on the right (Enter: next, Shift+Enter: previous).
 - **Log:** the whole PtyRAD log with line numbers, following the job (it stays at the end
   if you are there); find as in Params; an error after the last iteration is shown in red.

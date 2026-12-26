@@ -1,21 +1,26 @@
 """PtyRAD model files (``model_iter*.hdf5``) as one normalised :class:`ReconModel`.
 
-Two layouts are read, told apart by what the file holds, not by its version string (the
-v2 rewrite still writes ``ptyrad_version = "1.0.0"``):
+Two layouts are read, told apart by what the file holds, not by its version string:
 
 - **PtyRAD v1** (1.x, ``ptyrad_schema`` absent): ``optimizable_tensors/{obja, objp,
   probe, probe_pos_shifts, obj_tilts, slice_thickness}``, ``model_attributes/{crop_pos,
   dx, dk, lambd, N_scan_slow, ...}``, histories at the top level (``loss_iters``,
   ``lr_iters/``, ...), ``params/`` = the validated v1 params (``init_params``,
   ``recon_params``, ...).
-- **PtyRAD v2** (``ptyrad_schema = 2``, still changing): ``components/<name>/{meta,
-  tensors, param_specs}`` for ``object``, ``probe``, ``positions``, ``detector``;
-  ``model_meta/``; histories under ``history/``; ``params/`` = the v2 params
-  (``experiment``, ``data``, ``model``, ``recon``, ...). Every object type (pixel, INR,
-  k-planes, Gaussians) saves its rendered ``amp`` / ``phase``, and every probe type its
-  complex ``modes``, so one reader covers them; the other tensors (hash tables, warp
-  fields, ...) are listed in :attr:`ReconModel.extra_tensors` without being read.
-  A newer schema is read with the v2 reader and flagged in :attr:`ReconModel.warnings`.
+- **PtyRAD v2** (``ptyrad_schema = 2`` with a ``provenance/`` group; checked against
+  :data:`V2_CHECKED`): ``components/<name>/{optimized, fixed, derived, config}`` for
+  ``object``, ``probe``, ``positions``, ``detector`` (what was learned, what was not,
+  the physical arrays, the settings); ``calibration/``; ``run/``; one group per history
+  under ``history/``; ``params/{original, resolved, active}`` = texts, ``resolved`` the
+  full params as YAML. ``derived/`` always holds the object's ``amp`` / ``phase`` and the
+  probe's complex ``modes``, so one reader covers every probe type; the other tensors
+  (aberrations in internal units, warp fields, ...) are listed in
+  :attr:`ReconModel.extra_tensors` without being read. A newer schema is read with the
+  v2 reader and flagged in :attr:`ReconModel.warnings`.
+
+  Earlier v2 development builds wrote another layout under the same schema number
+  (``components/<name>/tensors``, no ``provenance/``). They were never released and are
+  refused with a message that says so.
 
 Conventions kept from PtyRAD (``ptyrad.analysis.extract``): arrays are ``[y, x]`` with
 rows down; the object is ``(omode, Nz, Ny, Nx)`` and the complex object is
@@ -31,6 +36,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -44,6 +50,8 @@ V1 = "ptyrad-v1"
 V2 = "ptyrad-v2"
 FORMAT_LABELS = {V1: "PtyRAD v1", V2: "PtyRAD v2"}
 KNOWN_V2_SCHEMA = 2
+V2_CHECKED = "2.0.0.dev13"
+"""The PtyRAD v2 tag this reader was last checked against, with files it wrote."""
 
 
 class NotAPtyradModel(ValueError):
@@ -55,30 +63,30 @@ PARAMS: dict[str, tuple[str | None, str | None]] = {
     # canonical name: (v1 dotted path, v2 dotted path) in the saved params
     "kv": ("init_params.probe_kv", "experiment.kv"),
     "conv_angle": ("init_params.probe_conv_angle", "experiment.conv_angle"),
-    "illum_type": ("init_params.probe_illum_type", "experiment.illum_type"),
+    "illum_type": ("init_params.probe_illum_type", None),
     "niter": ("recon_params.NITER", "recon.niter"),
-    "save_iters": ("recon_params.SAVE_ITERS", "recon.save_iters"),
-    "batch_size": ("recon_params.BATCH_SIZE.size", "recon.batch.size"),
+    "save_iters": ("recon_params.SAVE_ITERS", "output.save_every"),
+    "batch_size": ("recon_params.BATCH_SIZE.size", "recon.batch_size"),
     "grouping": ("recon_params.GROUP_MODE", "recon.grouping"),
     "indices_mode": ("recon_params.INDICES_MODE.mode", "recon.indices.mode"),
-    "data_path": ("init_params.meas_params.path", "data.params.path"),
-    "data_key": ("init_params.meas_params.key", "data.params.key"),
-    "meas_npix": ("init_params.meas_Npix", "experiment.meas_Npix"),
+    "data_path": ("init_params.meas_params.path", "data.file.path"),
+    "data_key": ("init_params.meas_params.key", "data.file.key"),
+    "meas_npix": ("init_params.meas_Npix", None),
     "flipT": ("init_params.meas_flipT", "data.flipT"),
     "scan_step": ("init_params.pos_scan_step_size", "experiment.scan.step_size"),
-    "n_scan_slow": ("init_params.pos_N_scan_slow", "experiment.scan.N_slow"),
-    "n_scan_fast": ("init_params.pos_N_scan_fast", "experiment.scan.N_fast"),
-    "init_aberrations": ("init_params.probe_aberrations", "model.probe.init.aberrations"),
-    "n_slices": ("init_params.obj_Nlayer", "model.object.n_slices"),
-    "slice_thickness": ("init_params.obj_slice_thickness", "model.object.slice_thickness"),
-    "pmodes": ("init_params.probe_pmode_max", "model.probe.n_modes"),
-    "omodes": ("init_params.obj_omode_max", "model.object.omode"),
-    "object_type": (None, "model.object.type"),
-    "probe_type": (None, "model.probe.type"),
-    "optimizer": ("model_params.optimizer_params.name", "optim.optimizer.name"),
-    "output_dir": ("recon_params.output_dir", "recon.output_dir"),
-    "selected_figs": ("recon_params.selected_figs", "recon.selected_figs"),
-    "params_path": ("params_path", "params_path"),
+    "n_scan_slow": ("init_params.pos_N_scan_slow", "experiment.scan.n_slow"),
+    "n_scan_fast": ("init_params.pos_N_scan_fast", "experiment.scan.n_fast"),
+    "init_aberrations": ("init_params.probe_aberrations", "probe.init.aberrations"),
+    "n_slices": ("init_params.obj_Nlayer", "object.n_slices"),
+    "slice_thickness": ("init_params.obj_slice_thickness", "object.slice_thickness"),
+    "pmodes": ("init_params.probe_pmode_max", "probe.n_modes"),
+    "omodes": ("init_params.obj_omode_max", "object.n_modes"),
+    "object_type": (None, "object.type"),
+    "probe_type": (None, "probe.type"),
+    "optimizer": ("model_params.optimizer_params.name", "recon.optimizer.name"),
+    "output_dir": ("recon_params.output_dir", "output.dir"),
+    "selected_figs": ("recon_params.selected_figs", "output.figures"),
+    "params_path": ("params_path", None),
 }
 """One vocabulary for the settings both versions have, mapped to where each keeps them."""
 
@@ -92,7 +100,7 @@ def params_version(params: dict | None) -> str | None:
         return None
     if "init_params" in params or "recon_params" in params:
         return V1
-    if any(k in params for k in ("experiment", "recon", "data", "model")):
+    if any(k in params for k in ("experiment", "recon", "data", "probe", "object")):
         return V2
     return None
 
@@ -108,6 +116,24 @@ def param(params: dict | None, name: str, fmt: str | None = None, default: Any =
     if value is None:
         value = PARAM_DEFAULTS.get(name, default)
     return value
+
+
+_ITER_IN_NAME = re.compile(r"iter(\d+)\.(?:hdf5|h5)$", re.IGNORECASE)
+
+
+def planned_iterations(params: dict | None, first: int | None = None) -> int | None:
+    """The iteration a run with these params ends at. ``niter``, except for a v2 exact
+    continuation (``resume.mode: exact``), which counts on from the saved run: there it is
+    ``niter`` *more* iterations. ``first``: the first iteration the run did (its log),
+    else the start is read from the name of the file it continues (``None`` if neither
+    says)."""
+    n = _int(param(params, "niter"))
+    if n is None or h5.nested(params, "resume.mode") != "exact":
+        return n
+    if first is not None:
+        return first - 1 + n
+    found = _ITER_IN_NAME.search(str(h5.nested(params, "resume.from", "")))
+    return int(found.group(1)) + n if found else None
 
 
 # ---------------------------------------------------------------------- the model
@@ -158,22 +184,38 @@ class ReconModel:
     history: dict = field(default_factory=dict)
     """``loss_iters`` ``(n, 2)`` (iteration, loss), ``iter_times``, ``dz_iters``,
     ``lr_iters`` / ``avg_tilt_iters`` / ``convergence_iters`` / ``probe_aberr_iters`` /
-    ``warp_rms_iters`` (dicts), whichever the file has."""
+    ``warp_rms_iters`` (dicts), whichever the file has; v2 also ``loss_terms`` (each
+    active term per iteration) and any other group under its own name."""
     batch_losses: dict = field(default_factory=dict)
     avg_losses: dict = field(default_factory=dict)
     avg_iter_t: float | None = None
     random_seed: Any = None
 
     aberrations: list[dict] = field(default_factory=list)
-    """Per probe mode, the aberration coefficients PtyRAD optimised (v2 aberration
-    probes: Krivanek Cartesian names such as ``C10``, ``C12a``, in Å)."""
+    """Per base wave, the aberration coefficients PtyRAD optimised (v2 parametric probes
+    with an aberration phase: Krivanek Cartesian names such as ``C10``, ``C12a``, in Å;
+    one entry when every mode derives from the same wave)."""
     params: dict = field(default_factory=dict)
+    params_text: str | None = None
+    """v2: the resolved params as saved (YAML)."""
+    active: str | None = None
+    """v2: PtyRAD's summary of what was switched on in the run."""
+    run: dict = field(default_factory=dict)
+    """v2: the ``run/`` group (how it started, seed, compiled, GPUs, ...)."""
     provenance: dict | None = None
+    """v1: the init history of probe, object and positions; v2: the ``provenance/`` group
+    (version, git, host, data, ...) with that history under ``lineage``."""
     components: dict = field(default_factory=dict)
-    """v2: ``{name: meta dict}`` of each component; v1: ``{"model_attributes": ...}``."""
+    """v2: ``{name: {config, optimized, fixed, derived}}`` as in the file, large arrays as
+    :class:`~.h5.ArrayInfo`; v1: ``{"model_attributes": ...}``."""
     extra_tensors: dict[str, h5.ArrayInfo] = field(default_factory=dict)
     """Saved tensors the inspector does not interpret (listed, not read)."""
     warnings: list[str] = field(default_factory=list)
+
+    @property
+    def learned_extras(self) -> list[str]:
+        """The names in :attr:`extra_tensors` that the run optimised."""
+        return sorted(k for k, v in self.extra_tensors.items() if "/optimized/" in v.path)
 
     # ------------------------------------------------------------------ basics
     @property
@@ -226,6 +268,23 @@ class ReconModel:
 
     def param(self, name: str, default: Any = None) -> Any:
         return param(self.params, name, self.format, default)
+
+    @property
+    def planned_iterations(self) -> int | None:
+        """The iteration the run ends at (see :func:`planned_iterations`)."""
+        return planned_iterations(self.params)
+
+    @property
+    def started_from(self) -> str | None:
+        """What a resumed v2 run started from, in PtyRAD's words (``None``: fresh)."""
+        start = self.run.get("start")
+        return start if start and start != "fresh" else None
+
+    @property
+    def device(self) -> str | None:
+        """The device the run used, where the file says so (v2)."""
+        gpu = (self.provenance or {}).get("gpu") if self.format == V2 else None
+        return "CPU" if gpu == "cpu" else gpu
 
     @property
     def loss(self) -> float | None:
@@ -321,9 +380,8 @@ class ReconModel:
         add("Format", f"{self.format_label} (schema {self.schema})")
         add("PtyRAD version", self.ptyrad_version)
         add("Iteration", self.niter)
-        total = self.param("niter")
-        if total is not None:
-            add("Planned iterations", total)
+        add("Planned iterations", self.planned_iterations)
+        add("Started from", self.started_from)
         add("Loss", self.loss, "{:.6g}")
         add("Time per iteration", self.avg_iter_t, "{:.3g} s")
         s = self.object_shape
@@ -346,16 +404,24 @@ class ReconModel:
         add("Scan step", self.param("scan_step"), "{:g} Å")
         add("Batch size", self.param("batch_size"))
         add("Data", self.param("data_path"))
-        if self.extra_tensors:
-            add("Other tensors", ", ".join(sorted(self.extra_tensors)))
+        add("Device", self.device)
+        add("Also learned", ", ".join(self.learned_extras))
         for w in self.warnings:
             rows.append(("Note", w))
         return rows
 
 
 # ---------------------------------------------------------------------- reading
+def is_unreleased_v2(f: h5py.File) -> bool:
+    """Written by an early v2 development build, whose layout is not read any more."""
+    return "ptyrad_schema" in f and "components" in f and "provenance" not in f
+
+
 def detect_format(f: h5py.File) -> tuple[str, int] | None:
-    """``(format, schema)`` of an open file, or ``None`` if it is not a PtyRAD model."""
+    """``(format, schema)`` of an open file, or ``None`` if it is not a PtyRAD model that
+    can be read."""
+    if is_unreleased_v2(f):
+        return None
     if "components" in f and "ptyrad_schema" in f:
         try:
             schema = int(h5.read_dataset(f["ptyrad_schema"]))
@@ -380,6 +446,21 @@ def is_model_file(path: str | os.PathLike) -> bool:
         return False
 
 
+def why_not_a_model(path: str | os.PathLike) -> str:
+    """Why :func:`is_model_file` refuses ``path``, for a message."""
+    try:
+        with h5py.File(path, "r") as f:
+            if is_unreleased_v2(f):
+                return UNRELEASED_V2
+    except (OSError, ValueError):
+        pass
+    return "not a PtyRAD model file or output folder"
+
+
+UNRELEASED_V2 = (f"written by an early PtyRAD 2 development build, whose layout is no longer "
+                 f"read; ptydy reads PtyRAD 1.x and {V2_CHECKED}")
+
+
 def open_model(path: str | os.PathLike, arrays: bool = True,
                params: dict | None = None) -> ReconModel:
     """Read a PtyRAD model file of either layout. ``arrays=False`` leaves the object
@@ -392,26 +473,17 @@ def open_model(path: str | os.PathLike, arrays: bool = True,
         raise FileNotFoundError(path)
     with h5py.File(path, "r") as f:
         found = detect_format(f)
+        if found is None and is_unreleased_v2(f):
+            raise NotAPtyradModel(UNRELEASED_V2)
         if found is None:
             raise NotAPtyradModel(f"{path} is not a PtyRAD model file (neither the v1 "
                                   "'optimizable_tensors' nor the v2 'components' layout)")
         fmt, schema = found
         m = ReconModel(path=path, format=fmt, schema=schema)
-        m.ptyrad_version = h5.get(f, "ptyrad_version")
-        m.niter = _int(h5.get(f, "niter"))
-        if params is not None:
-            m.params = params
-        else:
-            m.params = h5.read_group(f["params"]) if "params" in f else {}
-        m.provenance = _provenance(f)
-        m.batch_losses = h5.get(f, "batch_losses", {}) or {}
-        m.avg_losses = h5.get(f, "avg_losses", {}) or {}
-        m.avg_iter_t = _float(h5.get(f, "avg_iter_t"))
-        m.indices = _array(f, "indices")
         if fmt == V1:
-            _read_v1(f, m, arrays)
+            _read_v1(f, m, arrays, params)
         else:
-            _read_v2(f, m, arrays)
+            _read_v2(f, m, arrays, params)
             if schema > KNOWN_V2_SCHEMA:
                 m.warnings.append(f"schema {schema} is newer than the {KNOWN_V2_SCHEMA} "
                                   "this inspector knows; some parts may be missing")
@@ -421,7 +493,18 @@ def open_model(path: str | os.PathLike, arrays: bool = True,
     return m
 
 
-def _read_v1(f: h5py.File, m: ReconModel, arrays: bool) -> None:
+def _read_v1(f: h5py.File, m: ReconModel, arrays: bool, params: dict | None) -> None:
+    m.ptyrad_version = h5.get(f, "ptyrad_version")
+    m.niter = _int(h5.get(f, "niter"))
+    if params is not None:
+        m.params = params
+    else:
+        m.params = h5.read_group(f["params"]) if "params" in f else {}
+    m.provenance = _provenance(f)
+    m.batch_losses = h5.get(f, "batch_losses", {}) or {}
+    m.avg_losses = h5.get(f, "avg_losses", {}) or {}
+    m.avg_iter_t = _float(h5.get(f, "avg_iter_t"))
+    m.indices = _array(f, "indices")
     opt, attrs = "optimizable_tensors", "model_attributes"
     m.obj_amp = _object_array(f, f"{opt}/obja", arrays)
     m.obj_phase = _object_array(f, f"{opt}/objp", arrays)
@@ -440,77 +523,115 @@ def _read_v1(f: h5py.File, m: ReconModel, arrays: bool) -> None:
     m.scan_affine = h5.get(f, f"{attrs}/scan_affine")
     m.probe_int_sum = _float(h5.get(f, f"{attrs}/probe_int_sum"))
     m.random_seed = h5.get(f, "random_seed")
-    m.history = _history(f, "")
+    m.history = _history(f)
     if attrs in f:
         m.components = {"model_attributes": h5.read_group(f[attrs])}
 
 
-def _read_v2(f: h5py.File, m: ReconModel, arrays: bool) -> None:
-    c = "components"
-    meta = {name: h5.read_group(f[f"{c}/{name}/meta"]) for name in f[c]
-            if f"{c}/{name}/meta" in f}
-    m.components = meta
-    t = f"{c}/object/tensors"
-    m.obj_amp = _object_array(f, f"{t}/amp", arrays)
-    m.obj_phase = _object_array(f, f"{t}/phase", arrays)
-    m.obj_tilts = _array(f, f"{t}/tilts", np.float32)
-    m.slice_thickness = _float(h5.get(f, f"{t}/thickness"))
-    p = f"{c}/probe/tensors"
-    m.probe = _probe(f, f"{p}/modes")
-    if m.probe is None:
-        m.probe = _probe(f, f"{p}/pixels")  # (pmode, Ny, Nx, 2) real view
-    q = f"{c}/positions/tensors"
-    m.crop_pos = _array(f, f"{q}/crop_pos")
-    m.pos_shifts = _array(f, f"{q}/shifts", np.float32)
-    m.init_pos_shifts = _array(f, f"{q}/init_shifts", np.float32)
+def _read_v2(f: h5py.File, m: ReconModel, arrays: bool, params: dict | None) -> None:
+    def get(path: str, default: Any = None) -> Any:
+        return h5.get(f, path, default, literals=False)
 
-    om, pm, posm = meta.get("object", {}), meta.get("probe", {}), meta.get("positions", {})
-    m.omode_occu = None if om.get("omode_occu") is None else np.asarray(om["omode_occu"], float)
+    def tensor(component: str, name: str) -> str:
+        """Path of a tensor, which is in ``optimized/`` if the run learned it, else in
+        ``fixed/``."""
+        path = f"components/{component}/optimized/{name}"
+        return path if path in f else f"components/{component}/fixed/{name}"
+
+    m.params_text = get("params/resolved")
+    m.active = get("params/active")
+    m.params = params if params is not None else _parse_params(m)
+    m.provenance = get("provenance") or None
+    if m.provenance is not None:
+        m.ptyrad_version = m.provenance.get("ptyrad_version")
+        m.provenance["lineage"] = _json(m.provenance.get("lineage"))
+    if "run" in f:
+        m.run = h5.read_group(f["run"], literals=False)
+    m.niter = _int(m.run.get("niter"))
+    m.random_seed = m.run.get("seed")
+    m.avg_iter_t = _float(m.run.get("iter_time"))
+    m.indices = _array(f, "run/indices")
+
+    obj, prb = "components/object/derived", "components/probe/derived"
+    m.obj_amp = _object_array(f, f"{obj}/amp", arrays)
+    m.obj_phase = _object_array(f, f"{obj}/phase", arrays)
+    m.obj_tilts = _array(f, tensor("object", "tilts"), np.float32)
+    m.slice_thickness = _float(get(tensor("object", "thickness")))
+    m.probe = _probe(f, f"{prb}/modes")
+    m.probe_int_sum = _float(get("components/probe/fixed/int_sum"))
+    waves = get(f"{prb}/aberrations", {})
+    m.aberrations = [_shift_last(waves[k]) for k in sorted(waves, key=_mode_key)]
+    m.crop_pos = _array(f, tensor("positions", "crop_pos"))
+    m.pos_shifts = _array(f, tensor("positions", "shifts"), np.float32)
+    m.init_pos_shifts = _array(f, tensor("positions", "init_shifts"), np.float32)
+
+    m.components = {name: h5.read_group(f[f"components/{name}"], literals=False)
+                    for name in f["components"]}
+    config = {name: c.get("config", {}) for name, c in m.components.items()}
+    om, pm, posm = (config.get(k, {}) for k in ("object", "probe", "positions"))
+    m.omode_occu = _array(f, "components/object/config/omode_occu", np.float64)
     m.object_type = _type_name(om.get("type"), "Object") or m.param("object_type")
     m.probe_type = _type_name(pm.get("type"), "Probe") or m.param("probe_type")
     m.n_scan_slow = _int(posm.get("n_scan_slow"))
     m.n_scan_fast = _int(posm.get("n_scan_fast"))
-    ab = pm.get("aberrations")
-    if isinstance(ab, dict):
-        m.aberrations = [{k: float(v) for k, v in ab[k_].items() if _is_number(v)}
-                         for k_ in sorted(ab, key=_mode_key)]
+    m.scan_affine = h5.nested(m.params, "positions.init.scan_affine")
 
-    mm = h5.get(f, "model_meta", {}) or {}
-    m.dx = _float(mm.get("dx", om.get("dx")))
-    m.dk = _float(mm.get("dk"))
-    m.lambd = _float(mm.get("lambd", om.get("lambd")))
-    m.conv_angle = _float(mm.get("conv_angle", pm.get("conv_angle")))
-    m.scan_affine = mm.get("scan_affine")
-    m.probe_int_sum = _float(mm.get("probe_int_sum"))
-    m.random_seed = mm.get("random_seed")
-    m.history = _history(f, "history/")
+    m.dx = _float(get("calibration/dx"))
+    m.dk = _float(get("calibration/dk"))
+    m.lambd = _float(get("calibration/wavelength"))
+    m.conv_angle = _float(get("calibration/conv_angle"))
 
-    used = {f"{t}/amp", f"{t}/phase", f"{t}/tilts", f"{t}/thickness", f"{p}/modes",
-            f"{q}/crop_pos", f"{q}/shifts", f"{q}/init_shifts"}
-    for name in f[c]:
-        group = f.get(f"{c}/{name}/tensors")
-        if group is None:
-            continue
-        for key, ds in group.items():
-            full = f"{c}/{name}/tensors/{key}"
-            if isinstance(ds, h5py.Dataset) and full not in used:
-                m.extra_tensors[f"{name}.{key}"] = h5.ArrayInfo(full, tuple(ds.shape),
-                                                                str(ds.dtype))
+    if "history" in f:
+        m.history, m.batch_losses, m.avg_losses = _history_v2(
+            h5.read_arrays(f["history"], literals=False))
+
+    for name in f["components"]:
+        for role in ("optimized", "fixed"):
+            for key, ds in f.get(f"components/{name}/{role}", {}).items():
+                if f"{name}.{key}" not in READ_TENSORS and isinstance(ds, h5py.Dataset):
+                    m.extra_tensors[f"{name}.{key}"] = h5.ArrayInfo(
+                        ds.name, tuple(ds.shape), str(ds.dtype))
+
+
+READ_TENSORS = {"object.amp", "object.phase", "object.tilts", "object.thickness",
+                "probe.pixels", "probe.int_sum",  # pixels: derived/modes as a real view
+                "positions.crop_pos", "positions.shifts", "positions.init_shifts"}
+"""The v2 tensors that have a field in :class:`ReconModel`."""
+
+
+def _parse_params(m: ReconModel) -> dict:
+    """The resolved params (YAML) of a v2 model."""
+    if not m.params_text:
+        return {}
+    import yaml
+
+    try:  # the C parser, where PyYAML has it, is several times faster
+        d = yaml.load(m.params_text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    except yaml.YAMLError as e:
+        m.warnings.append(f"the saved params could not be read: {str(e).splitlines()[0]}")
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _shift_last(wave: dict) -> dict[str, float]:
+    """The coefficients of a wave as floats, its image shift (C01a / C01b) at the end."""
+    c = {k: float(v) for k, v in wave.items() if _is_number(v)}
+    return dict(sorted(c.items(), key=lambda kv: kv[0].startswith("C01")))
 
 
 HISTORY_ARRAYS = ("loss_iters", "iter_times", "dz_iters")
-HISTORY_GROUPS = ("lr_iters", "avg_tilt_iters", "convergence_iters", "probe_aberr_iters",
-                  "warp_rms_iters")
+HISTORY_GROUPS = ("lr_iters", "avg_tilt_iters", "convergence_iters")
 
 
-def _history(f: h5py.File, prefix: str) -> dict:
+def _history(f: h5py.File) -> dict:
+    """v1: the histories at the top level of the file."""
     out: dict = {}
     for key in HISTORY_ARRAYS:
-        a = _array(f, prefix + key, np.float64)
+        a = _array(f, key, np.float64)
         if a is not None:
             out[key] = a
     for key in HISTORY_GROUPS:
-        g = f.get(prefix + key)
+        g = f.get(key)
         if isinstance(g, h5py.Group) and len(g):
             d = {}
             for k, ds in g.items():
@@ -521,11 +642,53 @@ def _history(f: h5py.File, prefix: str) -> dict:
     return out
 
 
+def _history_v2(groups: dict) -> tuple[dict, dict, dict]:
+    """``(history, batch_losses, avg_losses)`` of a v2 ``history/`` group under the names
+    v1 uses. Each v2 history is a group of series with their iterations (``iter``)."""
+    def pairs(g: dict, name: str) -> np.ndarray:
+        return np.stack([np.asarray(g["iter"], float), np.asarray(g[name], float)], 1)
+
+    def table(g: dict) -> dict:
+        return {"niter": np.asarray(g["iter"]),
+                **{k: np.asarray(v, float) for k, v in g.items() if k != "iter"}}
+
+    tables = {"lr": "lr_iters", "tilt": "avg_tilt_iters", "aberrations": "probe_aberr_iters",
+              "warp_rms": "warp_rms_iters"}
+    out: dict = {}
+    batch: dict = {}
+    average: dict = {}
+    for name, g in groups.items():
+        if not isinstance(g, dict) or not g:
+            continue
+        if name == "batch_loss":
+            batch = {f"loss_{k}": v for k, v in g.items()}
+        elif "iter" not in g:  # one group per quantity: convergence, constraint
+            series = {q if s == "value" else f"{q}.{s}": pairs(sub, s)
+                      for q, sub in g.items() if isinstance(sub, dict) and "iter" in sub
+                      for s in sub if s != "iter"}
+            out["convergence_iters" if name == "convergence" else name] = series
+        elif name == "loss":
+            out["loss_iters"] = pairs(g, "total")
+            terms = table({k: v for k, v in g.items() if k != "total"})
+            out["loss_terms"] = terms
+            average = {f"loss_{k}": float(v[-1]) for k, v in terms.items()
+                       if k != "niter" and len(v)}
+        elif name == "time":
+            out["iter_times"] = np.asarray(g["seconds"], float)
+        elif name == "dz":
+            out["dz_iters"] = pairs(g, "value")
+        else:
+            out[tables.get(name, name)] = table(g)
+    return out, batch, average
+
+
 # ---------------------------------------------------------------------- helpers
 def _provenance(f: h5py.File) -> dict | None:
-    raw = f.attrs.get("provenance_json")
-    if raw is None:
-        return None
+    return _json(f.attrs.get("provenance_json"))
+
+
+def _json(raw) -> Any:
+    """Parsed JSON text (``None`` if there is none or it cannot be parsed)."""
     if isinstance(raw, bytes):
         raw = raw.decode("utf-8", "replace")
     try:
@@ -573,7 +736,7 @@ def _probe(f: h5py.File, path: str) -> np.ndarray | None:
 
 
 def _type_name(t: Any, suffix: str) -> str | None:
-    """``"PixelObject"`` -> ``"pixel"``, ``"AberrationProbe"`` -> ``"aberration"``."""
+    """``"PixelObject"`` -> ``"pixel"``, ``"ParametricProbe"`` -> ``"parametric"``."""
     if not isinstance(t, str) or not t:
         return None
     name = t[: -len(suffix)] if t.endswith(suffix) and len(t) > len(suffix) else t

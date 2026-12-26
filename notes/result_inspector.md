@@ -31,16 +31,16 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
 
 ## The two layouts
 
-| | v1 (1.0.0) | v2 (schema 2) |
+| | v1 (1.0.0) | v2 (2.0.0.dev13, schema 2) |
 |---|---|---|
-| told apart by | `optimizable_tensors/` | `ptyrad_schema >= 2` and `components/` (the version string is still "1.0.0") |
-| object | `optimizable_tensors/obja`, `objp` (omode, Nz, Ny, Nx) | `components/object/tensors/amp`, `phase` (every object type renders them) |
-| probe | `optimizable_tensors/probe` complex | `components/probe/tensors/modes` complex (`pixels` = real view) |
-| positions | `model_attributes/crop_pos`, `optimizable_tensors/probe_pos_shifts` | `components/positions/tensors/{crop_pos, shifts, init_shifts}` |
-| calibration | `model_attributes/{dx, dk, lambd, ...}` | `model_meta/{dx, dk, lambd, conv_angle, ...}` |
-| histories | top level (`loss_iters`, `lr_iters/`, ...) | `history/` (+ `probe_aberr_iters`, `warp_rms_iters`) |
-| params | `params/{init_params, recon_params, model_params, ...}` | `params/{experiment, data, model, recon, optim, loss, ...}` |
-| extras | – | aberration coefficients per mode (`probe/meta/aberrations/<m>`), hash tables, planes, Gaussians, warp fields (listed, not read) |
+| told apart by | `optimizable_tensors/` | `ptyrad_schema >= 2`, `components/` and `provenance/` |
+| object | `optimizable_tensors/obja`, `objp` (omode, Nz, Ny, Nx) | `components/object/derived/amp`, `phase` (links to the tensors) |
+| probe | `optimizable_tensors/probe` complex | `components/probe/derived/modes` complex |
+| positions | `model_attributes/crop_pos`, `optimizable_tensors/probe_pos_shifts` | `components/positions/{optimized,fixed,derived}`: `crop_pos`, `shifts`, `init_shifts` |
+| calibration | `model_attributes/{dx, dk, lambd, ...}` | `calibration/{dx, dk, lambd, conv_angle, ...}` |
+| histories | top level (`loss_iters`, `lr_iters/`, ...) | `history/<group>/{iter, series}`, `history/convergence/<name>/{iter, value}` |
+| params | `params/{init_params, recon_params, model_params, ...}` | `params/{original, resolved, active}`: texts, `resolved` is YAML |
+| extras | – | parametric probe coefficients per mode, source size, warp fields (listed, not read); `run/`, `provenance/lineage` |
 
 ## Decisions (with the evidence)
 
@@ -158,6 +158,36 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    model is the reference) and v2 (`crop_pos + shifts`, `init_shifts`). A side-branch file
    opens, with positions that leave the affine out.
 
+17. **PtyRAD v1 and the latest v2 tag only** (the user, 2026-12-26). v2's development builds
+    were private, so their layouts are dropped, not translated: `V2_CHECKED` in
+    `recon/model.py` names the tag the v2 reader follows (2.0.0.dev13), and a file with
+    `components/<name>/tensors` and no `provenance/` is refused with that reason. For a new
+    v2 tag: read PtyRAD's `notes/contract_output.md`, update `_read_v2`, the v2 column of the
+    parameter table and `synthetic.py`, make new real runs (next section), set `V2_CHECKED`.
+
+## Checked on PtyRAD 2.0.0.dev13 (2026-12-26)
+
+Real runs on simulated data (32 × 32 scan, 64² patterns, 3 slices, CPU), 17 dev13 model
+files and 2 of PtyRAD 1.0.0: pixel probe with thickness and tilts learned; fixed object;
+`center` indices; parametric probe with source and warp; exact continuation; warm start;
+JAX; region mode; a hypertune study. Object, probe and positions equal the arrays in the
+file, the scanned area equals PtyRAD's `scan_bbox`. Reads take 18 – 44 ms (v1: 75 – 83 ms).
+In the GUI (offscreen, `tools/inspector_smoke.py`): every tab, playback, *Draw with PtyRAD*,
+and one job followed while it ran (`--watch`). The fit of the parametric probe returns the
+coefficients PtyRAD stored (C10 36.63 Å, C12a 3.543 Å, both equal).
+
+Not checked: a GPU run, a large (> 1 GB) file, a real display. The benchmarks and the
+real-run checks further down that name INR, k-planes, Gaussian or aberration-probe runs were
+made on v2 development builds before dev13, whose files are no longer read; dev13 has the
+pixel object and the pixel and parametric probes only.
+
+Real files for the data tests and benchmarks: v2 runs go in
+`~/scratch/ptydy_inspector/runs/v2/<run folder>/`.
+
+Open: the residual map of the aberration fit is autoscaled on the first draw after a fit,
+although *±π/4* is lit; picking a range sets it (`render(reset=True)` in `image_pane.py`
+overrides the fixed levels; also in v0.6.0).
+
 ## Compatibility matrix
 
 ✓ works (tested), ◐ partial, – not applicable, ✗ unsupported, ? untested.
@@ -167,13 +197,13 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
 | v1 1.x pixel (tBL 4 slices, PSO 21 slices) | ✓ | ✓ | ✓ | ✓ | ◐ ref = first saved model (v1 keeps no initial positions) | ✓ | ✓ | ◐ the log of a real v1 run reads the same; following tested on v2 |
 | v1 `INDICES_MODE` center | ✓ | ✓ crop of used positions | ✓ | ✓ | ✓ used positions only | ✓ | ✓ | ? |
 | v2 pixel object / pixel probe | ✓ | ✓ | ✓ | ✓ | ✓ vs initial | ✓ | ✓ | ✓ real job |
-| v2 aberration probe (multi_aberration) | ✓ coefficients per mode | ✓ | ✓ | ✓ + PtyRAD's column | ✓ | ✓ | ✓ + trajectories (v2 PtyRAD only) | ? |
-| v2 Gaussian probe | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
-| v2 INR / hashgrid, k-planes, Gaussian objects | ✓ rendered amp / phase; network tensors listed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
+| v2 parametric probe (`aberrations` / `krivanek`, `source` mixed state) | ✓ coefficients per mode | ✓ | ✓ | ✓ + PtyRAD's column | ✓ | ✓ | ✓ + trajectories (v2 PtyRAD only) | ? |
+| v2 exact continuation / warm start / JAX backend | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
 | v2 warp (fields, `warp_rms`) | ✓ listed | ◐ the unwarped object (warp fields not applied) | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
-| v2 region mode (stitched) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
+| v2 region mode (stitched) | ✓ (no params file in the folder: no save interval) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
 | hypertune study | ✓ as a folder of runs (trials + collated files) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
 | object modes > 1 | ✓ | ✓ weighted / per mode (synthetic only) | – | – | – | – | – | – |
+| v2 development builds before dev13 | ✗ refused with a message (decision 17) | | | | | | | |
 | schema > 2 | ◐ read with the v2 reader, flagged | ? | ? | ? | ? | ✓ | ? | ? |
 | legacy `.pt` (before 0.1.0b7) | ✗ (pickle; not opened for safety) | | | | | | | |
 | PtyRAD not installed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (list empty) | ✓ |
@@ -242,7 +272,7 @@ stack is not rebuilt), probe z slider step (81 planes) 10.5 ms, χ / residual to
   results server would need a remote `ReconFolder` (same interface, other transport).
 - **Warp:** show the object with the learned warp applied (needs the v2 warp model's
   interpolation; the fields are in the file), or keep the unwarped object?
-- **Aberration fit of weaker modes:** for v2 aberration probes the fit of mode 0 equals
+- **Aberration fit of weaker modes:** for v2 parametric probes the fit of mode 0 equals
   PtyRAD's coefficients, mode 1 does not (orthogonalised modes, see decision 6). Should
   the inspector warn when a weaker mode is fitted, or show PtyRAD's coefficients only?
 - **Aberration fit defaults:** order 3 and the aperture threshold 0.25 (as v2's

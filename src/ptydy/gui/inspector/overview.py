@@ -171,7 +171,8 @@ class OverviewView(View):
 
     def _facts(self, m: ReconModel, ctx: Context) -> None:
         rows = [("Format", f"{m.format_label} (schema {m.schema})"),
-                ("Iteration", f"{m.niter}" + (f" of {m.param('niter')}" if m.param("niter") else "")),
+                ("Iteration", f"{m.niter}" + (f" of {m.planned_iterations}" if m.planned_iterations else "")),
+                ("Started from", m.started_from),
                 ("Object", f"{m.object_type}, {m.n_omodes} × {m.n_slices} × "
                            f"{m.object_shape[2]} × {m.object_shape[3]}"),
                 ("Pixel", f"{m.dx:.4g} Å" if m.dx else None),
@@ -183,7 +184,7 @@ class OverviewView(View):
                 ("Scan", f"{m.n_scan_slow} × {m.n_scan_fast}, step "
                          f"{fmt_value(m.param('scan_step'))} Å" if m.n_scan_slow else None),
                 ("Batch", fmt_value(m.param("batch_size"))),
-                ("Device", ctx.folder.log.device if ctx.folder is not None else None),
+                ("Device", (ctx.folder.log.device if ctx.folder is not None else None) or m.device),
                 ("Time / iter", f"{m.avg_iter_t:.3g} s" if m.avg_iter_t else None)]
         st = views.position_stats(m, ctx.first)
         if st["rms"] is not None and m.dx:
@@ -192,9 +193,9 @@ class OverviewView(View):
         if m.aberrations:
             a = m.aberrations[0]
             rows.append(("Aberrations", ", ".join(f"{k} {v:.4g}" for k, v in list(a.items())[:4])
-                         + " Å (mode 0, PtyRAD)"))
-        if m.extra_tensors:
-            rows.append(("Other tensors", ", ".join(sorted(m.extra_tensors))))
+                         + " Å (first wave, PtyRAD)"))
+        if m.learned_extras:
+            rows.append(("Also learned", ", ".join(m.learned_extras)))
         rows += [("Note", w) for w in m.warnings]
         self.facts.clear()
         for k, v in rows:

@@ -11,11 +11,11 @@ pytest.importorskip("matplotlib")
 pytest.importorskip("ptyrad.plotting")
 
 
-@pytest.fixture(params=["v1", "v2", "v2-aberration"])
+@pytest.fixture(params=["v1", "v2", "v2-parametric"])
 def model(request, tmp_path):
     if request.param == "v1":
         return open_model(write_v1_model(tmp_path / "m.hdf5", iteration=30))
-    kw = {"probe_type": "aberration"} if request.param == "v2-aberration" else {}
+    kw = {"probe_type": "parametric"} if request.param == "v2-parametric" else {}
     return open_model(write_v2_model(tmp_path / "m.hdf5", iteration=30, **kw))
 
 
@@ -23,7 +23,7 @@ def test_every_available_figure_draws(model):
     keys = [k for k, _ in figures.available(model)]
     assert {"loss", "learning_rates", "slice_thickness", "probe_r_amp", "probe_k_amp",
             "probe_k_phase", "pos", "convergence"} <= set(keys)
-    if model.probe_type == "aberration" and figures.has_function("plot_aberration_trajectories"):
+    if model.probe_type == "parametric" and figures.has_function("plot_aberration_trajectories"):
         assert "aberrations" in keys
     for key in keys:
         img = figures.draw_image(key, model, dpi=40)

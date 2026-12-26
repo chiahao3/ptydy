@@ -30,10 +30,9 @@ os.environ.setdefault("PTYDY_NO_PRELOAD", "1")
 SCRATCH = Path(os.path.expanduser("~/scratch"))
 RUNS = {
     "PSO v1 pixel": "ptyrad_validate/PSO/runs/px_g1_c_b32/v1/*",
-    "PSO v2 pixel": "ptyrad_validate/PSO/runs/px_g1_c_b32/v2/*",
-    "PSO v2 aberration": "ptyrad_validate/PSO/runs/ab_kriv/v2/*",
+    "v2 pixel": "ptydy_inspector/runs/v2/*_pixel_*",
+    "v2 parametric": "ptydy_inspector/runs/v2/*_param_*",
     "tBL v1": "ptydy_inspector/runs/v1_tBL_small/*",
-    "tBL v2": "ptyrad_plotting/tBL_WSe2/final/2026*",
 }
 
 

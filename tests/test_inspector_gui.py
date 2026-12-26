@@ -504,9 +504,9 @@ def test_aberration_track_tab_signed_cartesian(ins, run, qtbot):
     assert "C41a" in panel.track_curves and "C45b" in panel.track_curves
 
 
-def test_v2_aberration_probe_shows_ptyrad_coefficients(ins, tmp_path, qtbot):
+def test_v2_parametric_probe_shows_ptyrad_coefficients(ins, tmp_path, qtbot):
     d = tmp_path / "ab"
-    write_recon_folder(d, version="v2", iterations=(5, 10), probe_type="aberration")
+    write_recon_folder(d, version="v2", iterations=(5, 10), probe_type="parametric")
     ins.open_path(d)
     settle(qtbot, ins)
     ins.fit_aberrations()

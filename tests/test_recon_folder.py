@@ -119,20 +119,18 @@ def test_classify_paths(tmp_path):
 
 @pytest.mark.data
 def test_real_v2_folder_with_figures():
-    paths = sorted((SCRATCH / "ptyrad_plotting/tBL_WSe2/final").glob("2026*"))
+    paths = sorted((SCRATCH / "ptydy_inspector/runs/v2").glob("*_pixel_*"))
     if not paths:
         pytest.skip("no v2 recon folder in ~/scratch")
     t0 = time.perf_counter()
     rf = fo.ReconFolder(paths[0])
     assert time.perf_counter() - t0 < 2.0
-    # the run saved every 10 of 200 iterations; old saves may have been pruned since
     saved = sorted(int(m.stem[-4:]) for m in paths[0].glob("model_iter*.hdf5"))
-    assert rf.iterations == saved and rf.iterations[-1] == 200
-    assert len(rf.figures["summary_loss"]) == 20  # figures of every save are kept
-    assert "summary_probe_propagation" in rf.figures
-    assert rf.planned_iterations() == 200
+    assert rf.iterations == saved
+    assert "summary_loss" in rf.figures and "summary_probe_propagation" in rf.figures
+    assert rf.planned_iterations() == saved[-1]
     st = rf.status()
-    assert st.state == fo.FINISHED and st.iteration == 200
+    assert st.state == fo.FINISHED and st.iteration == saved[-1]
 
 
 def test_wall_clock_time_per_iteration_from_log_stamps(tmp_path):
@@ -155,7 +153,7 @@ def test_params_from_the_yaml_before_the_first_model(tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     (run / "p.yaml").write_text("experiment: {kv: 300, conv_angle: 21.4}\n"
-                                "recon: {niter: 100, save_iters: 10}\n")
+                                "recon: {niter: 100}\noutput: {save_every: 10}\n")
     (run / "20261013_ptyrad_log.txt").write_text(log_line(1, 0.5) + "\n")
     rf = fo.ReconFolder(run, settle_s=0)
     assert rf.params()["experiment"]["kv"] == 300
@@ -266,3 +264,41 @@ def test_a_study_of_cases_and_versions_is_a_folder_of_runs(tmp_path):
     (tmp_path / "deep" / "a" / "b" / "c" / "d").mkdir(parents=True)
     write_recon_folder(tmp_path / "deep" / "a" / "b" / "c" / "d" / "run", iterations=(5,))
     assert fo.classify(tmp_path / "deep") is None  # deeper than find_runs looks
+
+
+def test_iterations_longer_than_a_minute(tmp_path):
+    """PtyRAD writes "in 1 min 2.500 sec" from one minute on (it was read as 2.5 s)."""
+    d = tmp_path / "slow"
+    d.mkdir()
+    took = [45.0, "1 min 2.500 sec", "1 hr 0 min 1.000 sec", "1 day 2 hr 0 min 0.000 sec"]
+    (d / "20261226_ptyrad_log.txt").write_text(
+        "\n".join(log_line(i, 0.5, t) for i, t in enumerate(took, 1)) + "\n")
+    log = fo.ReconFolder(d, settle_s=0).log
+    assert log.iterations == [1, 2, 3, 4]
+    assert log.seconds == [45.0, 62.5, 3601.0, 93600.0]
+    assert log.terms["loss_single"] == [0.499] * 4
+
+
+def test_exact_continuation_ends_after_niter_more_iterations(tmp_path):
+    """PtyRAD v2 ``resume.mode: exact`` goes on from the saved iteration, and its log's
+    first iteration says from which."""
+    d = tmp_path / "cont"
+    d.mkdir()
+    (d / "p.yaml").write_text("schema: 2\nrecon: {niter: 10}\noutput: {save_every: 5}\n"
+                              "resume: {from: a/model_iter0020.hdf5, mode: exact}\n")
+    rf = fo.ReconFolder(d, settle_s=0)
+    assert rf.planned_iterations() == 30  # before the first iteration: the file's name
+    (d / "20261226_ptyrad_log.txt").write_text(log_line(26, 0.4) + "\n")
+    rf.refresh()
+    assert rf.planned_iterations() == 35  # the log wins
+    assert rf.status().progress == pytest.approx(26 / 35)
+    assert rf.next_save(26) == 30
+
+
+@pytest.mark.parametrize("line,device", [
+    ("### Selected device: cpu:0 (cpu) ###", "CPU"),
+    ("### Selected device: cuda:0 (NVIDIA RTX 5000) ###", "NVIDIA RTX 5000 (cuda:0)"),
+    ("Selected GPU device: cuda:1 (NVIDIA RTX 5000)", "NVIDIA RTX 5000 (cuda:1)"),
+])
+def test_device_of_either_backend(line, device):
+    assert fo.device_from_log([f"2026-12-26 22:24:43,370 - {line}"]) == device

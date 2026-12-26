@@ -359,7 +359,9 @@ class ResultInspector(PipelineApp):
         p = Path(path).expanduser()
         kind = fo.classify(p)
         if kind is None:
-            self._message(f"{p} is not a PtyRAD model file or output folder")
+            from ...recon.model import why_not_a_model
+
+            self._message(f"{p}: {why_not_a_model(p)}")
             return False
         self._ensure_main()
         if kind == "runs":
@@ -659,7 +661,7 @@ class ResultInspector(PipelineApp):
         if self.folder is None:
             self.header.set_status(fo.RunStatus(fo.SAVED, iteration=model.niter,
                                                 saved_iteration=model.niter,
-                                                planned=model.param("niter"), loss=model.loss,
+                                                planned=model.planned_iterations, loss=model.loss,
                                                 seconds_per_iter=model.avg_iter_t),
                                    shown=model.niter)
         else:

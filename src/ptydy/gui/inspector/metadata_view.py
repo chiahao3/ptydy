@@ -1,8 +1,8 @@
 """The metadata tab: everything the model file says, as a filterable tree.
 
 Sections: the summary, the parameters PtyRAD ran with (v1: ``init_params`` /
-``recon_params`` / ...; v2: ``experiment`` / ``data`` / ``model`` / ``recon`` / ...),
-the components' metadata (v2) or model attributes (v1), the provenance record, and the
+``recon_params`` / ...; v2: ``experiment`` / ``data`` / ``probe`` / ``object`` / ...),
+the run and its components (v2) or model attributes (v1), the provenance record, and the
 raw HDF5 listing of the file (read when first expanded). Type in the filter to show only
 matching keys or values; right-click (or Ctrl+C) copies a value or its path.
 """
@@ -93,7 +93,9 @@ class MetadataView(View):
             self._leaf(summary, k, v, f"summary/{k}")
         params = self._section(f"Parameters ({model.format_label})", "params")
         self._fill(params, model.params, "params")
-        comp = "Components (meta)" if model.format == "ptyrad-v2" else "Model attributes"
+        if model.run:
+            self._fill(self._section("Run", "run"), model.run, "run")
+        comp = "Components" if model.format == "ptyrad-v2" else "Model attributes"
         self._fill(self._section(comp, "components"), model.components, "components")
         if model.history:
             hist = self._section("Histories", "history")

@@ -38,10 +38,12 @@ TIFF_SUFFIXES = (".tif", ".tiff")
 LOG_GLOB = "*ptyrad_log*.txt"
 
 LOG_STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:[,.](\d+))?")
-LOG_ITER = re.compile(r"Iter:\s*(\d+),\s*Total Loss:\s*([-+0-9.eEinfa]+)(.*?)in\s+([0-9.]+)\s*sec")
+LOG_ITER = re.compile(r"Iter:\s*(\d+),\s*Total Loss:\s*([-+0-9.eEinfa]+)(.*?),\s*in\s+"
+                      r"(?:(\d+)\s*day\s+)?(?:(\d+)\s*hr\s+)?(?:(\d+)\s*min\s+)?"
+                      r"([0-9.]+)\s*sec")
 LOG_TERM = re.compile(r"(\w+):\s*([-+0-9.eE]+)")
 LOG_GPUS = re.compile(r"Available CUDA GPUs:\s*(\[.*\])")
-LOG_SELECTED = re.compile(r"Selected GPU device:\s*(\S+)(?:\s*\((.*)\))?")
+LOG_SELECTED = re.compile(r"Selected (?:GPU )?device:\s*(\S+)(?:\s*\((.*)\))?")
 LOG_CPU = re.compile(r"Specified to use CPU|no GPU found\. Using CPU instead")
 LOG_REGIONS = re.compile(r"Launching (\d+) region workers on GPUs\s*(\[[^\]]*\])")
 LOG_REGION_SYNC = re.compile(r"Region sync backend:\s*(\w+)")
@@ -122,7 +124,8 @@ class LogState:
             if m:
                 self.iterations.append(int(m.group(1)))
                 self.losses.append(float(m.group(2)))
-                self.seconds.append(float(m.group(4)))
+                day, hr, mn = (int(g or 0) for g in m.group(4, 5, 6))
+                self.seconds.append(60 * (60 * (24 * day + hr) + mn) + float(m.group(7)))
                 self.stamps.append(_stamp(line))
                 for name, value in LOG_TERM.findall(m.group(3)):
                     self.terms.setdefault(name, []).append(float(value))
@@ -242,6 +245,8 @@ def _device_text(info: dict) -> str | None:
         return f"{len(ids)} × {name} ({', '.join(devs)}; region mode)"
     if "selected" in info:
         dev, name = info["selected"]
+        if dev.lower().startswith("cpu"):
+            return "CPU"
         if dev.upper() == "MPS":
             return f"MPS ({name})" if name else "MPS"
         name = name or _gpu_name(info, dev)
@@ -325,7 +330,7 @@ class ReconFolder:
         self.log = LogState()
         self._pending: dict[Path, tuple[int, float]] = {}
         self._planned: int | None = None
-        self._planned_from: Path | None = None
+        self._planned_from: tuple[Path, int | None] | None = None
         self._params: tuple[tuple, dict] | None = None
         self.refresh()
 
@@ -436,8 +441,7 @@ class ReconFolder:
 
     # ------------------------------------------------------------------ status
     def params(self) -> dict:
-        """The params YAML in the folder (needs PyYAML, PtyRAD's dependency); ``{}`` if
-        there is none or it cannot be read."""
+        """The params YAML in the folder; ``{}`` if there is none or it cannot be read."""
         p = self.params_path
         if p is None:
             return {}
@@ -452,21 +456,22 @@ class ReconFolder:
     def planned_iterations(self) -> int | None:
         """The run's total iterations: from the params file in the folder (or the newest
         model's params)."""
-        if self.params_path is not None and self._planned_from != self.params_path:
-            self._planned_from = self.params_path
-            self._planned = read_planned_iterations(self.params_path)
+        first = self.log.iterations[0] if self.log.iterations else None
+        if self.params_path is not None and self._planned_from != (self.params_path, first):
+            self._planned_from = (self.params_path, first)
+            self._planned = read_planned_iterations(self.params_path, first)
         if self._planned is None and self.models:
             try:
                 from .model import open_model
 
                 m = open_model(self.models[max(self.models)], arrays=False)
-                self._planned = m.param("niter")
+                self._planned = m.planned_iterations
             except Exception:
                 self._planned = None
         return self._planned
 
     def save_every(self) -> int | None:
-        """``SAVE_ITERS`` / ``save_iters`` from the params file."""
+        """``SAVE_ITERS`` (v1) / ``output.save_every`` (v2) from the params file."""
         from .model import param
 
         v = param(self.params(), "save_iters")
@@ -555,25 +560,12 @@ def read_params(params_path: Path) -> dict:
     return d if isinstance(d, dict) else {}
 
 
-def read_planned_iterations(params_path: Path) -> int | None:
-    """``NITER`` (v1) or ``recon.niter`` (v2) from a params YAML."""
-    try:
-        text = params_path.read_text(errors="replace")
-    except OSError:
-        return None
-    try:
-        import yaml  # PtyRAD's own dependency; not required by ptydy
+def read_planned_iterations(params_path: Path, first: int | None = None) -> int | None:
+    """The iteration a run ends at (``NITER`` in v1, ``recon.niter`` in v2), from its params
+    YAML; ``first``: see :func:`~.model.planned_iterations`."""
+    from .model import planned_iterations
 
-        from .model import param
-
-        value = param(yaml.safe_load(text), "niter")
-        return int(value) if value is not None else None
-    except ImportError:
-        pass
-    except Exception:
-        return None
-    m = re.search(r"^\s*(NITER|niter)\s*:\s*(\d+)", text, re.M)
-    return int(m.group(2)) if m else None
+    return planned_iterations(read_params(params_path), first)
 
 
 # ---------------------------------------------------------------------- discovery
