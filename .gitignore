@@ -12,3 +12,11 @@ dist/
 # Local data and outputs
 /data/
 /output/
+/scratch/
+/notes/reports/
+
+# Environments, editors, OS files
+.venv/
+.vscode/
+.idea/
+.DS_Store
