@@ -333,6 +333,10 @@ forward only: this log and the release history moved here, finished items went, 
 PtyRAD param builder app is the first next action. The git
 history is kept, so the old files stay readable in it.
 
+**Release 0.7.0 (2026-12-27).** The PtyRAD 2.0.0.dev13 reader (PR 1) and the repository
+cleanup (PR 2), both squash merged into `dev`; `main` fast-forwarded to `dev`, tag `v0.7.0`,
+GitHub release → PyPI.
+
 ## Release, branch and test history (up to v0.6.0)
 
 These were the *version*, *branches* and *tests* rows of PLAN §1.

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-27
 ### Changed
 - Result inspector: PtyRAD v2 is read in the layout of **2.0.0.dev13**, the latest v2 tag
   (`components/<name>/{optimized,fixed,derived,config}`, `calibration/`, `run/`,
@@ -26,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The device of a JAX run is read from its log
 - A run whose model cannot be read says why on the Overview, until another model is shown
   (it was in the status bar for 8 s, over blank panels)
+### Development
+- Tests on real data find it through `PTYDY_TEST_DATA` and `PTYDY_TEST_RUNS` (README,
+  *Development*) and skip without them
+- Design notes are in `notes/dev/`; `PLAN.md` looks forward only, with the history in
+  `notes/dev/session_log.md`
 
 ## [0.6.0] - 2026-11-18
 ### Added
