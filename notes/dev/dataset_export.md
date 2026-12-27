@@ -1,4 +1,12 @@
-# Dataset export
+# Dataset export (session 11, 2026-10-22)
+
+Branch `feat/dataset-export` (from `fix/display-negatives-depth-mean`, c074da2). The
+user's request: an **Export** button in the data viewer's *Dataset* group that, like
+*Open*, asks for the target file on click, with a chevron menu for the options (dataset
+key, compression level, 3D or 4D, ...). HDF5 by default, the data under `/dataset`;
+keep the calibration and fast-acbf's aberrations and orientation, so the file is
+PtyRAD-ready and reopens in ptydy with its calibration and metadata. A layout of ptydy's
+own that can grow, without over-engineering; 4D by default.
 
 ## What was built
 
@@ -56,8 +64,9 @@
 
 ## Decisions (and the evidence)
 
-1. **ptydy's own layout, not emdfile.** The aim is a PtyRAD-ready file with
-   the data under `/dataset`; an emdfile tree (which py4DSTEM could read) puts the array at
+1. **ptydy's own layout, not emdfile.** PLAN §II item 5 said "write the emdfile layout"
+   (py4DSTEM could read it). The user asked for the data under `/dataset` and a
+   PtyRAD-ready file; an emdfile tree puts the array at
    `<root>/datacube/data` with its calibration in a `metadatabundle`, which PtyRAD can
    read only with that long key and which carries no place for fast-acbf's results.
    The ptydy layout is flat (`/dataset` + `/ptydy/...`), every value is a plain HDF5
@@ -77,7 +86,7 @@
    and faster for float data below; standard HDF5, MATLAB reads it). Only gzip is offered:
    LZF / Blosc / bitshuffle need h5py-only or plugin filters that PtyRAD's environment
    and MATLAB may not have.
-5. **4D by default**; 3D (scan flattened row by row, PtyRAD's `N_scans` order)
+5. **4D by default**, as asked; 3D (scan flattened row by row, PtyRAD's `N_scans` order)
    is an option. The PtyRAD hints for a 4D file include `meas_reshape: [N, Npix, Npix]`
    (PtyRAD 1.x needs it; PtyRAD 2 reads 4D files lazily without it, and loads them into
    memory with it).
@@ -85,9 +94,9 @@
    converted), detector calibration as PtyRAD's `da` (mrad) or `dk` (Å⁻¹; nm⁻¹ converted)
    so no wavelength conversion is involved, kV, convergence angle (the calibration's,
    else fast-acbf's calibrated BF disk). Left out: `meas_Npix` of a non-square detector,
-   anything uncalibrated. **Not translated**: the orientation into
+   anything uncalibrated. **Not translated** (open question 1): the orientation into
    `meas_flipT` / `pos_scan_affine` and the aberrations into `probe_aberrations` (the
-   frame has been verified since: [acbf_ptyrad_parity.md](../acbf_ptyrad_parity.md)).
+   frame has been verified since: see open question 1).
 7. **Plugins provide their metadata; the viewer stays task-agnostic** (`add_export_metadata`),
    as with the other host API. fast-acbf's orientation is saved twice on purpose: as its
    flags (what fast-acbf showed) and in the calibration (`QR_rotation` / `QR_flip`, which
@@ -141,6 +150,10 @@ else on the open / browse paths changed.
 | BF disk fitted vs implied by the hints | 26.07 px vs 26.00 px | kMax 2.6754 Å⁻¹, both |
 | nested key `/data/dp` (`load_hdf5`) | yes (also `data/dp`, `data.dp`) | – |
 
+Script, params, files and logs: `~/scratch/ptydy_export/ptyrad_check/`
+(`ptyrad_check_export.py <raw> <out>` writes the exports and params; then `ptyrad
+export-meas` / `ptyrad run` in the `ptydy` (1.0.0) and `ptyrad` (2.0-dev) envs).
+
 ## Compatibility matrix
 
 | feature × setting | state | why / evidence |
@@ -171,3 +184,18 @@ else on the open / browse paths changed.
 | py4DSTEM reading the calibration | unsupported | not emdfile (decision 1); the array reads with h5py |
 | Windows | untested | `os.replace` over a closed file is fine; an open target is refused anyway |
 
+## Open questions
+
+1. **Orientation and aberrations → PtyRAD params** (PLAN item 3). **The frame is verified**
+   ([acbf_ptyrad_parity.md](../acbf_ptyrad_parity.md), 2026-10-22): with `meas_flipT` =
+   fast-acbf's flags [flipud, fliplr, transpose], its detector-frame coefficients (what
+   `/ptydy/fast_acbf/aberrations` holds) are PtyRAD's `probe_aberrations` as they are,
+   checked in code, on PtyRAD-simulated data and on FeReO4 against a PtyRAD 2 aberration
+   probe. Still to do: write `meas_flipT` and `probe_aberrations` into `/ptydy/ptyrad`
+   (after checking the sign of `rotation_deg` against `pos_scan_affine`), and note that
+   tcBF misreads odd-order magnitudes (refine them with acBF).
+2. **emdfile export** for py4DSTEM users (decision 1): a second writer if needed.
+3. **Data type option** (e.g. float32 → uint16 electron counts with a counts-per-electron
+   factor) would make gzip worthwhile (~4× smaller); not asked for, not built.
+4. **Re-pointing the tab** after export (the transformed tab becoming the file) was not
+   done: the export is a copy; opening the file gives a new tab.

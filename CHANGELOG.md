@@ -120,7 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image, full height, on a numbered axis of the values drawn (labelled log₁₀ / √ value
   when that scaling is drawn), as in py4DGUI; the controls stay together under the image,
   a row each. At 1500 × 800 with the result pane open the virtual image is 202 px tall
-  instead of 144.
+  instead of 144. Notes: [notes/dev/health_check.md](notes/dev/health_check.md)
 - Calibration: each space has an explicit `R_calibrated` / `Q_calibrated` flag, set with
   its pixel size or units, saved with exports, carried through binning and transforms. A
   pixel size of exactly 1 no longer means "uncalibrated" (a real 1 Å step counts); files
@@ -288,7 +288,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with line numbers and find, and the compute device (from the log) in the run facts
 - `ptydy.recon` (no Qt): `open_model`, `ReconFolder`, `find_runs`, probe propagation,
   `fit_aberrations`, PtyRAD figures; `MainWindow.inspect(path)` for a job monitor
-- `tools/inspector_smoke.py` (offscreen screenshots, playback, `--watch` a live job)
+- `tools/inspector_smoke.py` (offscreen screenshots, playback, `--watch` a live job) and
+  `tools/bench_inspector.py`
 - Inspector feedback round 2: a slice slider (with the slice's depth) in the object's
   Slice and Ortho views and a z-plane slider in the probe propagation (opens at the
   focus); the sample (shaded, entrance / exit dashed) and the focus labelled on the

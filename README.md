@@ -91,12 +91,8 @@ dc = open_datacube("data.mat", dataset="/dp", scan_shape=(64, 64))
 
 ## Development
 
-The code: `ptydy.core` (datacube, detectors, transforms), `ptydy.io` (readers and writers)
-and `ptydy.recon` (PtyRAD outputs) import no Qt; `ptydy.gui` is the shell and its apps;
-tasks such as fast-acbf are plugins found through the `ptydy.plugins` entry point.
-Design notes are in [notes/dev](notes/dev), the frame conventions shared with PtyRAD and
-fast-acbf in [notes/frame_conventions.md](notes/frame_conventions.md), and the release steps
-in [RELEASING.md](RELEASING.md).
+See [PLAN.md](PLAN.md) (state, next actions, architecture, decisions, gotchas),
+[notes/dev](notes/dev) (design notes) and [RELEASING.md](RELEASING.md).
 
 ```sh
 QT_QPA_PLATFORM=offscreen pytest -q
@@ -106,13 +102,6 @@ ruff check src tests tools
 Tests marked `data` need real files and skip without them: `PTYDY_TEST_DATA` is a folder of
 datasets (default: the folder holding the repository), `PTYDY_TEST_RUNS` a folder of PtyRAD
 output folders, sorted into `v1/` and `v2/`.
-
-## Roadmap
-
-- One project file (YAML) that carries the dataset, its calibration and the PtyRAD settings
-  from step to step, usable from scripts
-- PtyRAD plan helper: build and check the settings, submit jobs and follow them
-- Experiment planning and dataset simulation
 
 ## License
 
