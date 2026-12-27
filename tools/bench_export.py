@@ -1,6 +1,6 @@
 """Dataset export: size and speed of ptydy's HDF5 layouts, written and read back.
 
-    python tools/bench_export.py ~/scratch/data/PSO/<...>_x128_y128.raw [--out ~/scratch/ptydy_export]
+    python tools/bench_export.py path/to/scan_x128_y128.raw [--out bench_export]
 
 For each layout (uncompressed; gzip 1 / 4 / 9 with shuffle and one pattern per chunk;
 gzip 4 with one scan row per chunk; gzip 4 without shuffle), on the dataset as it is and
@@ -97,7 +97,7 @@ def sequential(path: Path, chunk: int = 64) -> float:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset")
-    ap.add_argument("--out", default=os.path.expanduser("~/scratch/ptydy_export"))
+    ap.add_argument("--out", default="bench_export")
     ap.add_argument("--counts", type=float, default=580.0, help="detector counts per electron")
     args = ap.parse_args()
     out = Path(args.out)

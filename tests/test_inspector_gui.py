@@ -17,7 +17,8 @@ from ptydy.gui.workers import wait_all  # noqa: E402
 from ptydy.recon import folder as fo  # noqa: E402
 from ptydy.recon.synthetic import log_line, write_recon_folder, write_v2_model  # noqa: E402
 
-SCRATCH = Path(os.path.expanduser("~/scratch"))
+RUNS = Path(os.environ.get("PTYDY_TEST_RUNS", "no-test-runs"))
+"""Real PtyRAD output folders for the ``data`` tests, which skip without them."""
 
 
 @pytest.fixture
@@ -828,12 +829,11 @@ def test_close_run(ins, run, qtbot):
 
 
 @pytest.mark.data
-@pytest.mark.parametrize("pattern", ["ptydy_inspector/runs/v1_tBL_small/*",
-                                     "ptyrad_plotting/tBL_WSe2/final/2026*"])
+@pytest.mark.parametrize("pattern", ["v1/*", "v2/*"])
 def test_real_runs(ins, qtbot, pattern):
-    hits = sorted(SCRATCH.glob(pattern))
+    hits = sorted(RUNS.glob(pattern))
     if not hits:
-        pytest.skip(f"no run at ~/scratch/{pattern}")
+        pytest.skip(f"no run at PTYDY_TEST_RUNS/{pattern}")
     ins.open_path(hits[0])
     settle(qtbot, ins, timeout=60)
     # every saved model is listed (a pruned run may keep only its last one)

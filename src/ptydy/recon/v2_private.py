@@ -22,7 +22,7 @@ To remove the support (planned for 2027):
    two in ``open_model``), the import and the paragraph of its docstring; such a file is
    then "not a PtyRAD model file";
 3. delete their row in the compatibility matrix and decision 18 in
-   ``notes/result_inspector.md``, and their sentence in ``notes/INSTRUCTION.md``.
+   ``notes/dev/result_inspector.md``, and their sentence in ``notes/INSTRUCTION.md``.
 """
 
 from __future__ import annotations

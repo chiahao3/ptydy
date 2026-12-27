@@ -1,8 +1,8 @@
 """Benchmark of several datasets open in the data viewer, with fast-acbf (offscreen GUI,
 real datasets on local disk, the GPU if there is one).
 
-    QT_QPA_PLATFORM=offscreen python tools/bench_viewer_tabs.py --part multi
-    QT_QPA_PLATFORM=offscreen python tools/bench_viewer_tabs.py --part single   # any branch
+    QT_QPA_PLATFORM=offscreen python tools/bench_viewer_tabs.py --data DIR --part multi
+    QT_QPA_PLATFORM=offscreen python tools/bench_viewer_tabs.py --data DIR --part single   # any branch
 
 ``--part single`` times the one-dataset paths with APIs that exist before the tabs too
 (run it from a worktree of ``dev`` to compare): start-up, opening each dataset until its
@@ -16,7 +16,7 @@ on each dataset, then a C10 step after each switch (the solver of a dataset show
 is reused) against one after a forced rebuild; host and GPU memory with every solver
 kept. Writes ``bench_<part>.json`` in ``--out``.
 
-Datasets: ``--data`` (default ``~/scratch/ptydy_viewer_tabs/data``), one EMPAD file per
+Datasets: ``--data``, one EMPAD file per
 sub-folder; a folder called ``*mmap*`` is opened memory-mapped.
 """
 
@@ -34,8 +34,6 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("PTYDY_NO_PRELOAD", "1")
 
-DATA = Path(os.path.expanduser("~/scratch/ptydy_viewer_tabs/data"))
-
 
 def rss_mb() -> float:
     with open("/proc/self/statm") as f:
@@ -45,8 +43,8 @@ def rss_mb() -> float:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--part", choices=("single", "multi"), default="multi")
-    ap.add_argument("--data", default=str(DATA))
-    ap.add_argument("--out", default=str(DATA.parent / "bench"))
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--out", default="bench_viewer_tabs")
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--no-acbf", action="store_true")
     args = ap.parse_args()

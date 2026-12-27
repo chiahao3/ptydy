@@ -33,7 +33,7 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
    fast-acbf's own refinement, for all 8 `meas_flipT`, identical results: C10 147.7, C12
    35.3 Å at −28.6° (truth 36.1 at −28.2°), C21 at −52.3° (−56.3°), C23 at 41.5° (41.2°).
    Every other flip of the truth is ≥ 30° off in total.
-3. **Real data (FeReO4, Noah scan 24).** PtyRAD 2 run `s3b_abprobe/…abkr3_src6_warp1`
+3. **Real data (FeReO4).** A PtyRAD 2 run
    (aberration probe, `meas_flipT [1, 0, 1]`, no scan rotation, iteration 500) vs fast-acbf
    on the same array with flags (1, 0, 1). fast-acbf's own orientation search from scratch
    finds flipud = 1, fliplr = 0, transpose = 1 and a residual rotation of 2.5°.
@@ -43,7 +43,7 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
    | PtyRAD final | 12.6 Å @ +64.9° | 1957 @ +90.2° | 857 @ −20.8° | 7.87e15 |
    | fast-acbf from C10 = 250 / 300 / PtyRAD's values | 22.4 @ +69.5° | 3524 @ +102.5° | 1337 @ −11.8° | **8.40e15** |
    | fast-acbf from C10 = 323 / 350 / 400 | 60.8 @ −68.3° | 3341 @ −51.5° | 1362 @ −51.4° | 7.96e15 |
-   | fast-acbf, earlier session (Noah_FeReO4.yaml) | 60.1 @ −66.5° | 3052 @ −46.8° | 1514 @ −53.7° | – |
+   | fast-acbf, earlier session | 60.1 @ −66.5° | 3052 @ −46.8° | 1514 @ −53.7° | – |
 
    Azimuth mismatch of fast-acbf's sharpest optimum against PtyRAD's coefficients as they
    are: C12 4.6°, C21 12.3°, C23 9.0° (sum 26°); against the 7 flips of them: 86–245°.

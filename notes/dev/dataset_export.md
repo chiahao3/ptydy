@@ -186,8 +186,8 @@ export-meas` / `ptyrad run` in the `ptydy` (1.0.0) and `ptyrad` (2.0-dev) envs).
 
 ## Open questions
 
-1. **Orientation and aberrations → PtyRAD params** (PLAN item 3). **The frame is verified**
-   ([acbf_ptyrad_parity.md](acbf_ptyrad_parity.md), 2026-10-22): with `meas_flipT` =
+1. **Orientation and aberrations → PtyRAD params** (PLAN §3, the param builder app). **The frame is verified**
+   ([acbf_ptyrad_parity.md](../acbf_ptyrad_parity.md), 2026-10-22): with `meas_flipT` =
    fast-acbf's flags [flipud, fliplr, transpose], its detector-frame coefficients (what
    `/ptydy/fast_acbf/aberrations` holds) are PtyRAD's `probe_aberrations` as they are,
    checked in code, on PtyRAD-simulated data and on FeReO4 against a PtyRAD 2 aberration

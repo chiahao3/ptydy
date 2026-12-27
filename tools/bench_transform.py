@@ -1,6 +1,6 @@
 """Dataset transforms: time and peak memory of ptydy.core.transform against two references.
 
-    python tools/bench_transform.py ~/scratch/ptydy_transform/scan_x128_y128.raw [--reps 3]
+    python tools/bench_transform.py path/to/scan_x128_y128.raw [--reps 3]
 
 For each case, on the dataset in memory and memory-mapped:
 

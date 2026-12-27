@@ -1,7 +1,7 @@
 # Result inspector (session 7, 2026-10-13)
 
 The fifth pipeline app: PtyRAD outputs of **v1** (1.x) and **v2** (the rewrite, schema 2),
-from one model file to a live job. User guide: [INSTRUCTION.md](INSTRUCTION.md#result-inspector-ptyrad-outputs).
+from one model file to a live job. User guide: [INSTRUCTION.md](../INSTRUCTION.md#result-inspector-ptyrad-outputs).
 Branch `feat/result-inspector` (from `dev` = v0.1.1).
 
 ## Code
@@ -208,8 +208,9 @@ params are parsed at each save (no sharing within a run): 28 ms of a 91 ms read,
 of 167 MB play in 2.7 s, so it stays that way. The "unlinked" files have no `int_sum`.
 880 more local runs (dev6 – dev13) read equal too.
 
-Real files for the data tests and benchmarks: v2 runs go in
-`~/scratch/ptydy_inspector/runs/v2/<run folder>/`.
+Real files for the data tests go in
+`$PTYDY_TEST_RUNS/v1` and `/v2`, one run folder each; the benchmark tools
+still look under `~/scratch`.
 
 Open: a folder whose log stops before its saved model shows the log's iteration in the
 header; a v1 folder with one saved model says *moved 0 Å* (the model is its own reference).

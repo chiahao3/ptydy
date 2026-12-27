@@ -3,7 +3,7 @@
 ## How to release
 
 1. Bump `__version__` in `src/ptydy/__init__.py` and add the version to `CHANGELOG.md`.
-2. Commit and push to `main`.
+2. Get that commit onto `dev` (branch, PR, squash merge), fast-forward `main` to `dev`, and push `main` (PLAN.md §1, *Release routine*).
 3. Publish a GitHub release with a matching tag:
 
    ```sh

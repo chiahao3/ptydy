@@ -91,13 +91,17 @@ dc = open_datacube("data.mat", dataset="/dp", scan_shape=(64, 64))
 
 ## Development
 
-See [PLAN.md](PLAN.md) (state, next actions, architecture, decisions) and
-[RELEASING.md](RELEASING.md).
+See [PLAN.md](PLAN.md) (state, next actions, architecture, decisions, gotchas),
+[notes/dev](notes/dev) (design notes) and [RELEASING.md](RELEASING.md).
 
 ```sh
 QT_QPA_PLATFORM=offscreen pytest -q
 ruff check src tests tools
 ```
+
+Tests marked `data` need real files and skip without them: `PTYDY_TEST_DATA` is a folder of
+datasets (default: the folder holding the repository), `PTYDY_TEST_RUNS` a folder of PtyRAD
+output folders, sorted into `v1/` and `v2/`.
 
 ## License
 

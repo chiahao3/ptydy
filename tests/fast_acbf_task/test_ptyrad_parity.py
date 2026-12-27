@@ -13,7 +13,7 @@ Three levels:
   to a "recorded" detector, give back those aberrations (signs and azimuths of C12, C21, C23)
   through fast-acbf's own refinement; this catches a parity error in fast-acbf's tcBF model
   (e.g. χ(-k), which negates only C21 / C23), which the first level cannot;
-- real data (``data``, ``gpu``): FeReO4 (Noah, scan 24) against the converged aberration probe
+- real data (``data``, ``gpu``): FeReO4 against the converged aberration probe
   of a PtyRAD 2 run with ``meas_flipT [1, 0, 1]``.
 
 PtyRAD's own functions are used when PtyRAD is installed; otherwise ptydy's copies of its
@@ -292,10 +292,9 @@ def test_remapped_is_chi_of_the_flipped_grid():
 
 
 # ---------------------------------------------------------------------- real data
-FERE04_DATA = "+data/20261021_Noah_FeReO4/data/20250402_nis29_FeReO4_ptycho/preproccing/24_full_shifted.mat"
-FERE04_RUN = ("ptyrad_work/output/Noah_FeReO4/s3b_abprobe/20261021_full_N65536_dp128_flipT101_random32_p6_"
-              "ab3krir_1obj_25slice_dz10_orblur0.4_ozblur1.0_ozrec_oposc_sng1.0_spr0.1_step0.44_T250_"
-              "abkr3_src6_warp1/model_iter0500.hdf5")
+FERE04_DATA = "FeReO4/data.mat"
+FERE04_RUN = "FeReO4/run/model_iter0500.hdf5"
+"""Under ``PTYDY_TEST_DATA``: links to the dataset and to the PtyRAD 2 run."""
 
 
 @pytest.mark.data
