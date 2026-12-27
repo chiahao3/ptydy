@@ -8,20 +8,19 @@ convention) before the task resolves it back into fast-acbf flags.
 
 import os
 import time
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-RAW = Path(__file__).resolve().parents[3] / "fast-acbf" / "data" / "Figure 4" / "scan_x128_y128.raw"
+RAW = "fast-acbf/data/Figure 4/scan_x128_y128.raw"
+"""Under ``PTYDY_TEST_DATA`` (see ``data_file`` in ``tests/conftest.py``)."""
 
 
 @pytest.mark.data
 @pytest.mark.gpu
-def test_task_matches_direct_fast_acbf(qtbot, tmp_path):
+def test_task_matches_direct_fast_acbf(qtbot, tmp_path, data_file):
     torch = pytest.importorskip("torch")
-    if not RAW.exists():
-        pytest.skip(f"test data not found: {RAW}")
+    raw = data_file(RAW)
     if not torch.cuda.is_available():
         pytest.skip("needs CUDA")
     ptyrad_image = pytest.importorskip("ptyrad.utils.image_proc")
@@ -38,7 +37,7 @@ def test_task_matches_direct_fast_acbf(qtbot, tmp_path):
     kv, max_alpha, step, c10 = 80, 25.0, 0.43, 80.0
     flags = {"flipud": True, "fliplr": False, "transpose": False, "rotation_deg": 0.0}
 
-    dc = open_datacube(RAW, in_memory=True)
+    dc = open_datacube(raw, in_memory=True)
     data = np.asarray(dc.data, dtype=np.float32)
     mean_dp = data.mean(axis=(0, 1))
     wl = get_wavelength_ang(kv=kv)
@@ -96,12 +95,11 @@ def test_task_matches_direct_fast_acbf(qtbot, tmp_path):
 
 @pytest.mark.data
 @pytest.mark.gpu
-def test_depth_stack_and_detector_frame_on_real_data(qtbot, tmp_path):
+def test_depth_stack_and_detector_frame_on_real_data(qtbot, tmp_path, data_file):
     """The stack's middle slice and probe equal the 2D result at the same C10, and a
     rotated detector-frame reconstruction has its fill left out of the display range."""
     torch = pytest.importorskip("torch")
-    if not RAW.exists():
-        pytest.skip(f"test data not found: {RAW}")
+    raw = data_file(RAW)
     if not torch.cuda.is_available():
         pytest.skip("needs CUDA")
     from PySide6 import QtCore
@@ -114,7 +112,7 @@ def test_depth_stack_and_detector_frame_on_real_data(qtbot, tmp_path):
     settings = QtCore.QSettings(str(tmp_path / "s.ini"), QtCore.QSettings.Format.IniFormat)
     win = MainWindow(settings=settings)
     qtbot.addWidget(win)
-    dc = open_datacube(RAW, in_memory=True)
+    dc = open_datacube(raw, in_memory=True)
     win.viewer.set_datacube(dc)
     cal = dc.calibration
     cal.set_R_pixel_size(0.43)
