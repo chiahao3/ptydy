@@ -330,7 +330,7 @@ tools/gui_smoke.py     offscreen run on real files, screenshots, --acbf
 | From-scratch rewrite: reference py4DGUI / the old plugins for behaviour, never copy code; no need to reproduce their layouts | user, session 2 |
 | Task images in the virtual-image pane are *placed* over the scan grid (2 × 3 affine from image pixels to scan pixels) | the scan selector and cursor live in scan pixels; an image with finer pixels (a stitched 0.1 Å image, an upscaled tcBF) drawn one pixel per unit broke them. Placement keeps the selector, diffraction sync and scale bar right without touching the selector code |
 | Result inspector reads PtyRAD files itself (h5py), detects v1 / v2 from the groups | v2 is still changing and cannot be installed next to v1; reads equal direct h5py reads and are as fast as `load_ptyrad` (2–4× faster once a run's params are shared). Details and the other session-7 decisions: notes/result_inspector.md |
-| ptydy reads PtyRAD v1 and the latest v2 tag only (now 2.0.0.dev13); earlier v2 layouts are refused with a message | user, 2026-12-26: the intermediate v2 versions were private. How to follow a new tag: notes/result_inspector.md, decision 17 |
+| ptydy reads PtyRAD v1 and the latest v2 tag (now 2.0.0.dev13); the private v2 builds before it are read by `recon/v2_private.py`, frozen, to be removed in 2027 | user, 2026-12-26: the intermediate v2 versions were private, so their support must stay apart and not grow. notes/result_inspector.md, decisions 17 (a new tag) and 18 (the private builds) |
 | The inspector is a built-in app, after the plugins' apps on the rail | it is a pipeline step other apps drive (`MainWindow.inspect`); its tabs are built on first use so start-up stays within a few ms |
 | PtyRAD outputs dropped on the window go to the inspector, datasets to the viewer | one drop target for the whole window; `classify()` decides (model file / run / folder of runs) |
 | Several datasets in the viewer: one set of panes, a saved view per dataset (selectors, images, display, zoom, task images); the layout (result pane, controls, files) is the window's | a switch is ~15–20 ms and recomputes nothing; plugins keep one `virtual_pane` / `detector`; a dataset comes back as it was left (datasets differ in shape and kind, unlike the inspector's runs) (session 9; notes/data_viewer_tabs.md) |
@@ -783,7 +783,8 @@ pattern centre from fast-acbf's BF-disk estimate; rings on the probe's Fourier v
 
 **PtyRAD 2.0.0.dev13 model files (2026-12-26, branch `claude/project-thread-qwsdd4`, from
 `dev` = v0.6.0; not merged).** The v2 reader follows dev13's output contract; v1 is read as
-before; files of earlier v2 builds are refused with the reason. New in the inspector for v2:
+before; files of the private v2 builds are read by a separate, frozen module
+(`recon/v2_private.py`). New in the inspector for v2:
 *Started from*, *Also learned*, the *Run* section, planned iterations of an exact
 continuation. Fixed for both versions: log lines of a minute or more. Checked on real runs of
 PtyRAD 1.0.0 and dev13 (CPU, simulated data), offscreen. Tests 557 (536 pass, 21 skipped,

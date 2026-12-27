@@ -158,12 +158,25 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    model is the reference) and v2 (`crop_pos + shifts`, `init_shifts`). A side-branch file
    opens, with positions that leave the affine out.
 
-17. **PtyRAD v1 and the latest v2 tag only** (the user, 2026-12-26). v2's development builds
-    were private, so their layouts are dropped, not translated: `V2_CHECKED` in
-    `recon/model.py` names the tag the v2 reader follows (2.0.0.dev13), and a file with
-    `components/<name>/tensors` and no `provenance/` is refused with that reason. For a new
-    v2 tag: read PtyRAD's `notes/contract_output.md`, update `_read_v2`, the v2 column of the
-    parameter table and `synthetic.py`, make new real runs (next section), set `V2_CHECKED`.
+17. **PtyRAD v1 and the latest v2 tag** (the user, 2026-12-26). `V2_CHECKED` in
+    `recon/model.py` names the tag the v2 reader follows (2.0.0.dev13). For a new v2 tag: read
+    PtyRAD's `notes/contract_output.md`, update `_read_v2`, the v2 column of the parameter
+    table and `synthetic.py`, make new real runs (next section), set `V2_CHECKED`.
+18. **The private v2 builds: read, but frozen and apart** (the user, 2026-12-26, amends 17's
+    first version, which refused them). `recon/v2_private.py` holds all of it: detection, the
+    reader, the old parameter names. It fills the same `ReconModel` under the current names,
+    so no other module (folder, GUI, figures) has a branch for these files; `model.py` calls it
+    in two places. It takes no new layouts or features and may be removed in 2027; its docstring
+    has the steps. The two layouts:
+
+    | layout | written | object arrays | how it is recognised | real files read |
+    |---|---|---|---|---|
+    | tensors | Oct 9 – mid Nov 2026 | `components/object/tensors/{amp,phase}` | `components/object/tensors` | 347 runs, Oct 21 – Nov 25 |
+    | unlinked | mid – late Nov 2026 (tag v2.0.0.dev0) | `components/object/{optimized,fixed}/` only | `provenance/`, no `derived/amp` | 14 runs, Nov 24 – 25 |
+
+    Read from synthetic files only: the parameter names of Oct 9 – 20 (`recon.save_iters`,
+    `data.params.path`, ...). No real file was found with the object types removed since (INR,
+    k-planes, Gaussians); by PtyRAD's history they stored `amp` / `phase` like the others.
 
 ## Checked on PtyRAD 2.0.0.dev13 (2026-12-26)
 
@@ -180,12 +193,20 @@ Then on the user's workstation, on real runs (PR 1): 34 model files of 16 cluste
 1.0.0, v2 dev10 and dev11) and 802 local ones (dev11, dev12, dev13) equal direct h5py reads;
 dev10 – dev12 have dev13's layout. Files up to 2.3 GB, 262 144 positions, 112 slices. Cached
 files open in under 1 s; over the network mount 400 MB takes 6 s and 1.5 GB 19 s. Every GUI
-tab, and a running cluster job followed over the mount. `2.0.0.dev0` runs are refused.
+tab, and a running cluster job followed over the mount.
 
 Not checked: a multi-GPU run, a large dev13 run on the cluster. The benchmarks and the
 real-run checks further down that name INR, k-planes, Gaussian or aberration-probe runs were
-made on v2 development builds before dev13, whose files are no longer read; dev13 has the
-pixel object and the pixel and parametric probes only.
+made on the private v2 builds; dev13 has the pixel object and the pixel and parametric
+probes only.
+
+The private builds (decision 18), against direct h5py reads: the newest model of 347 runs in
+the "tensors" layout (340 of them all the `2.0.0.dev0` runs on the cluster) and of 14 in the
+"unlinked" one, with no difference in object, probe, positions, pixel size or loss. In the GUI
+(offscreen): 9 of these runs (pixel and aberration probes, warp, playback), every tab. Their
+params are parsed at each save (no sharing within a run): 28 ms of a 91 ms read, and 20 saves
+of 167 MB play in 2.7 s, so it stays that way. The "unlinked" files have no `int_sum`.
+880 more local runs (dev6 – dev13) read equal too.
 
 Real files for the data tests and benchmarks: v2 runs go in
 `~/scratch/ptydy_inspector/runs/v2/<run folder>/`.
@@ -211,7 +232,7 @@ overrides the fixed levels; also in v0.6.0).
 | v2 region mode (stitched) | ✓ (no params file in the folder: no save interval) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
 | hypertune study | ✓ as a folder of runs (trials + collated files) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
 | object modes > 1 | ✓ | ✓ weighted / per mode (synthetic only) | – | – | – | – | – | – |
-| v2 development builds before dev13 | ✗ refused with a message (decision 17) | | | | | | | |
+| private v2 builds, Oct – Nov 2026 (decision 18; to be removed) | ✓ with a note | ✓ (INR, k-planes, Gaussian: ? no real file) | ✓ | ✓ + PtyRAD's column | ✓ | ✓ | ✓ | – (no such run is live) |
 | schema > 2 | ◐ read with the v2 reader, flagged | ? | ? | ? | ? | ✓ | ? | ? |
 | legacy `.pt` (before 0.1.0b7) | ✗ (pickle; not opened for safety) | | | | | | | |
 | PtyRAD not installed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (list empty) | ✓ |
