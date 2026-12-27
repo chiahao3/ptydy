@@ -112,6 +112,21 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
 
 ## 3. Next actions (prioritized; each has "done when")
 
+**First: PtyRAD param builder app** (Chia-Hao, 2026-12-27). An app on the rail that exports
+a PtyRAD params YAML from what fast-acbf found: flips, rotation, aberrations. It is the
+first piece of the PtyRAD plan helper (Part II, task 3).
+
+- *Verified* ([notes/acbf_ptyrad_parity.md](notes/acbf_ptyrad_parity.md),
+  [notes/frame_conventions.md](notes/frame_conventions.md)): fast-acbf's flags are
+  `meas_flipT`, its detector-frame coefficients go in as they are, and `rotation_deg` is the
+  rotation of `pos_scan_affine`, same sign. Pass coefficients, not a probe array (§7).
+- *Exists:* an exported dataset carries fast-acbf's coefficients, flags and rotation
+  (`/ptydy/fast_acbf`) and the unambiguous params (`/ptydy/ptyrad`, `io.writers.ptyrad_hints`).
+- *Watch:* tcBF misreads the magnitudes of odd orders; refine them with acBF.
+- *Open:* PtyRAD v1 params, v2 params or both; how it relates to the shared project file (#1).
+- *Done when* a PtyRAD run started from the exported YAML builds the same probe as
+  `make_stem_probe` from those coefficients.
+
 0. **P2 fast-acbf engine performance (upstream, `../fast-acbf`).** Measured in session 4
    (1 GB demo dataset, 681 of 16 384 detector pixels in the BF disk):
    - `torchvision` costs 0.72 s of the 1.6 s `import fast_acbf` (as much as torch; it
@@ -156,19 +171,7 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
    First GitHub run green on 2026-10-19: 174 passed, 23 skipped (optional dependencies and
    lab-only data), 2 min 15 s. **Done.** Next: Python 3.10 in a matrix, a torch job for the
    fast-acbf tests if the minutes allow.
-3. **P1 Probe / aberration export for PtyRAD.** Write fast-acbf's detector-frame
-   coefficients, flags (as `meas_flipT`), rotation and calibration into the project file
-   (see #1), not a probe array (§7). Decide whether the dashboard should always show the
-   detector-frame probe. *Done when* a PtyRAD run started from the exported settings
-   builds the same probe as `make_stem_probe` from those coefficients. Session 11: an
-   exported dataset already carries fast-acbf's coefficients, flags and rotation
-   (`/ptydy/fast_acbf`) and the unambiguous PtyRAD params (`/ptydy/ptyrad`); the
-   translation into `meas_flipT` / `pos_scan_affine` / `probe_aberrations` is this item.
-   **The frame is verified** (session 11, [notes/acbf_ptyrad_parity.md](notes/acbf_ptyrad_parity.md),
-   `tests/fast_acbf_task/test_ptyrad_parity.py`): with `meas_flipT` = the flags, the
-   detector-frame coefficients go in as they are. Left: write them as params, check the
-   sign of `rotation_deg` against `pos_scan_affine`, and refine odd orders with acBF (tcBF
-   misreads their magnitudes).
+3. **Probe / aberration export for PtyRAD.** Now the first action, as the param builder app.
 4. **P1 Viewer follow-ups from session 2.** Ribbon overflow on narrow windows (collapse
    group captions, then a » menu); remember per-pane colour map / scaling in QSettings;
    ~~a per-pane collapse of the footer~~ (session 12: the histogram moved beside the
