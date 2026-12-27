@@ -1,8 +1,7 @@
-# Result inspector (session 7, 2026-10-13)
+# Result inspector
 
 The fifth pipeline app: PtyRAD outputs of **v1** (1.x) and **v2** (the rewrite, schema 2),
-from one model file to a live job. User guide: [INSTRUCTION.md](INSTRUCTION.md#result-inspector-ptyrad-outputs).
-Branch `feat/result-inspector` (from `dev` = v0.1.1).
+from one model file to a live job. User guide: [INSTRUCTION.md](../INSTRUCTION.md#result-inspector-ptyrad-outputs).
 
 ## Code
 
@@ -23,7 +22,6 @@ src/ptydy/gui/inspector/    the app: app.py (pages, ribbon, polling, playback), 
                             positions_view.py, figures_view.py, metadata_view.py, log_view.py
 src/ptydy/gui/widgets/ortho.py   OrthoView, moved from the fast-acbf plugin (re-exported there)
 tools/inspector_smoke.py    offscreen run on real outputs: every tab, screenshots, --play, --watch
-tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, start-up
 ```
 
 `MainWindow.inspect(path, iteration=None, follow=None)` is the entry point for a job monitor
@@ -115,9 +113,8 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    an absolute 1e-3 until the health check) and says so in the
    scaling tooltip. A quantity that takes no Log / Sqrt is marked `linear_only` in its
    display state: the probe phase (both spaces, whatever colour map). Wrapped colour
-   maps and complex images stay linear. The object phase is *not* linear only (the user
-   named the probe phase; an unwrapped projected phase is mostly positive and Sqrt can
-   be a useful stretch). The sign check stays (tooltip only).
+   maps and complex images stay linear. The object phase is *not* linear only (an
+   unwrapped projected phase is mostly positive and Sqrt can be a useful stretch). The sign check stays (tooltip only).
 13. **Object depth projections follow the quantity (2026-10-21).** Phase: *Depth sum*.
    Amplitude: *Depth mean* / *Depth product*, PtyRAD's own `obja_zmean` / `obja_zprod`
    (`ptyrad/io/save.py`); a "sum" of amplitudes means nothing. Complex: *Depth product*
@@ -127,14 +124,13 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    its own display memory (its range is far below a slice's on a thick sample); the mean
    shares the slice's. Δ previous save: sum and mean of the difference are exact, the
    product projects both iterations, then subtracts. `views.PROJECTIONS`.
-14. **Phase depth mean; the amplitude opens at its mean (session 13, 2026-10-23;
-   amends 13).** The user's request: chips *Depth sum · Depth mean · Slice · Ortho* for the
-   phase, and the amplitude at *Depth mean* by default (PtyRAD's `obja_zmean`). Every
+14. **Phase depth mean; the amplitude opens at its mean.** Chips *Depth sum · Depth mean ·
+   Slice · Ortho* for the phase, and the amplitude at *Depth mean* by default (PtyRAD's `obja_zmean`). Every
    quantity now keeps its own projection (`ObjectView.projections`, replacing
    `amplitude_projection`): with the old rule, the amplitude's mean would carry the phase
    to its mean. The phase sum gets its own display memory (its range is the mean's ×
    the slice count), like the product.
-15. **The positions tab shows the scan's shape (session 13).** The old tab drew every
+15. **The positions tab shows the scan's shape.** The old tab drew every
    position and magnified displacement arrows (× 10): on a 128 × 128 scan one orange
    block. Now: the positions only, thinned to every k-th row and column of the raster so
    at most *Max* dots are drawn (as fast-acbf thins its shift arrows; `views.scan_grid`,
@@ -145,25 +141,23 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
    whole scan in view). *Range Scan* = the reference positions ± 10 px (PtyRAD's xlim /
    ylim), set when a run opens or on a click and never by an iteration step. Axes in px
    or Å through the axis scale (the data stay in px). Dots are probe centres, so ptydy's
-   axes read half a probe more than PtyRAD's figure (window top-left corners). The user
-   chose scan order over fast-scan colouring and asked for the arrow after a first round
-   with three colour modes and no arrow.
-16. **Only the shipped position formats (session 13).** A run from PtyRAD's
-   `codex/AD-affine` side branch (optimised `probe_pos_affine`, `pos_ref`,
+   axes read half a probe more than PtyRAD's figure (window top-left corners). Scan
+   order was chosen over fast-scan colouring.
+16. **Only the shipped position formats.** A run from PtyRAD's
+   experimental affine side branch (optimised `probe_pos_affine`, `pos_ref`,
    `probe_pos_offsets`) looked nearly unrefined in ptydy: its positions are
    `crop_pos + probe_pos_offsets`, not `+ probe_pos_shifts`. A reader for it was written
-   and then rolled back at the user's request: that design is not being adopted (v1 keeps
+   and then rolled back: that design is not being adopted (v1 keeps
    the iteration-wise affine constraint). ptydy follows PtyRAD v1 public `dev`
    (`crop_pos + probe_pos_shifts`; initial positions are not saved, so the first saved
    model is the reference) and v2 (`crop_pos + shifts`, `init_shifts`). A side-branch file
    opens, with positions that leave the affine out.
 
-17. **PtyRAD v1 and the latest v2 tag** (the user, 2026-12-26). `V2_CHECKED` in
+17. **PtyRAD v1 and the latest v2 tag**. `V2_CHECKED` in
     `recon/model.py` names the tag the v2 reader follows (2.0.0.dev13). For a new v2 tag: read
     PtyRAD's `notes/contract_output.md`, update `_read_v2`, the v2 column of the parameter
     table and `synthetic.py`, make new real runs (next section), set `V2_CHECKED`.
-18. **The private v2 builds: read, but frozen and apart** (the user, 2026-12-26, amends 17's
-    first version, which refused them). `recon/v2_private.py` holds all of it: detection, the
+18. **The private v2 builds: read, but frozen and apart**. `recon/v2_private.py` holds all of it: detection, the
     reader, the old parameter names. It fills the same `ReconModel` under the current names,
     so no other module (folder, GUI, figures) has a branch for these files; `model.py` calls it
     in two places. It takes no new layouts or features and may be removed in 2027; its docstring
@@ -189,7 +183,7 @@ In the GUI (offscreen, `tools/inspector_smoke.py`): every tab, playback, *Draw w
 and one job followed while it ran (`--watch`). The fit of the parametric probe returns the
 coefficients PtyRAD stored (C10 36.63 Å, C12a 3.543 Å, both equal).
 
-Then on the user's workstation, on real runs (PR 1): 34 model files of 16 cluster runs (v1
+Then on real runs: 34 model files of 16 runs (v1
 1.0.0, v2 dev10 and dev11) and 802 local ones (dev11, dev12, dev13) equal direct h5py reads;
 dev10 – dev12 have dev13's layout. Files up to 2.3 GB, 262 144 positions, 112 slices. Cached
 files open in under 1 s; over the network mount 400 MB takes 6 s and 1.5 GB 19 s. Every GUI
@@ -201,15 +195,14 @@ made on the private v2 builds; dev13 has the pixel object and the pixel and para
 probes only.
 
 The private builds (decision 18), against direct h5py reads: the newest model of 347 runs in
-the "tensors" layout (340 of them all the `2.0.0.dev0` runs on the cluster) and of 14 in the
+the "tensors" layout and of 14 in the
 "unlinked" one, with no difference in object, probe, positions, pixel size or loss. In the GUI
 (offscreen): 9 of these runs (pixel and aberration probes, warp, playback), every tab. Their
 params are parsed at each save (no sharing within a run): 28 ms of a 91 ms read, and 20 saves
 of 167 MB play in 2.7 s, so it stays that way. The "unlinked" files have no `int_sum`.
 880 more local runs (dev6 – dev13) read equal too.
 
-Real files for the data tests and benchmarks: v2 runs go in
-`~/scratch/ptydy_inspector/runs/v2/<run folder>/`.
+Real files for the data tests go in `$PTYDY_TEST_RUNS/v1` and `/v2`, one run folder each.
 
 Open: a folder whose log stops before its saved model shows the log's iteration in the
 header; a v1 folder with one saved model says *moved 0 Å* (the model is its own reference).
@@ -264,7 +257,7 @@ Inspector (offscreen, 1600 × 1000):
 | auto z range (focus search) | 177 ms | | 885 ms |
 | index + status / refresh poll | 7.6 / 2.6 ms | 10.1 / 4.8 ms | |
 
-`find_runs` over `~/scratch/ptyrad_validate`: 62 runs in 2.8 s. Start-up (median of 9,
+`find_runs` over a folder of studies: 62 runs in 2.8 s. Start-up (median of 9,
 both trees on local disk): imports 0.563 → 0.571 s, window 0.121 → 0.125 s without plugins;
 0.560 → 0.563 s and 0.213 → 0.219 s with fast-acbf. Tests: 395 → 497 (+102), 31 → 58 s.
 
@@ -287,47 +280,12 @@ object slice slider step 6.8 ms, ortho slider step 7.6 ms (only the slice change
 stack is not rebuilt), probe z slider step (81 planes) 10.5 ms, χ / residual toggle
 34 ms.
 
-## Open questions (for the user)
-
-- **Residual verdict:** are Rayleigh (±π/4) and Maréchal (0.45 rad) the right yardsticks
-  for a reconstructed probe, or should the verdict use a threshold from PtyRAD practice
-  (e.g. what a converged run on known aberrations gives)?
-- **Object overlay on the propagation:** the sample is shown as a shaded slab with its
-  entrance / exit; should the object's slice planes (every dz) or the object itself be
-  drawn into the xz / yz sections too?
-
-- **Mission control:** what does the job monitor pass? Today `inspect(folder)` is enough
-  (the folder has the log and the params); a job id, a remote path (ssh / cluster) or a
-  results server would need a remote `ReconFolder` (same interface, other transport).
-- **Warp:** show the object with the learned warp applied (needs the v2 warp model's
-  interpolation; the fields are in the file), or keep the unwarped object?
-- **Aberration fit of weaker modes:** for v2 parametric probes the fit of mode 0 equals
-  PtyRAD's coefficients, mode 1 does not (orthogonalised modes, see decision 6). Should
-  the inspector warn when a weaker mode is fitted, or show PtyRAD's coefficients only?
-- **Aberration fit defaults:** order 3 and the aperture threshold 0.25 (as v2's
-  `fit.threshold`). The fit takes the strongest mode; is a fit of the incoherent mode
-  sum (or each mode) more useful for mixed-state probes?
-- **v1 initial positions:** v1 saves none (public `dev` keeps them in `init_variables`
-  only); the first saved model is the reference, already refined for a few iterations.
-  Save `init_variables['probe_pos_shifts']` in PtyRAD v1's HDF5 (as v2's `init_shifts`),
-  or rebuild them from the params (scan step, rotation, random displacement seed)?
-- **Positions tab (session 13):** is *Max* 1024 / 6 px right for 128² – 256² scans? Should
-  the *Scan* range's ± 10 px margin be adjustable, or grow when the positions drift past
-  it?
-
-## Several runs open (session 8, 2026-10-19)
-
-Branch `feat/inspector-multirun` (from `dev`): the core, no switcher. Three switcher
-designs branch from it, one each, for the user to try and pick:
-`feat/inspector-multirun-dropdown` (the run header's title is a drop-down of the open
-runs), `feat/inspector-multirun-tabs` (a tab per run under the ribbon) and
-`feat/inspector-multirun-explorer` (a collapsible Files panel as in Velox, View ▸ Files).
+## Several runs open
 
 Code: `gui/inspector/session.py` (`OpenRun`, `OpenRuns`, `carry_iteration`); the app's
 `folder` / `first` / `wanted` / `status` are now the current run's (properties), with
 `open_runs`, `current`, `switch_to`, `cycle_run`, `close_run(run)`, `close_all` and the
-`runs_changed` signal for a switcher. `tools/bench_multirun.py` (switch timings),
-`tools/multirun_shots.py` (screenshots per branch).
+`runs_changed` signal for a switcher.
 
 Decisions:
 
@@ -342,7 +300,7 @@ Decisions:
    (comparing results), otherwise the same iteration if that run saved it, otherwise
    the nearest saved one (the lower on a tie). A run following a live job shows its
    latest. The alternative, each run remembering its own iteration, makes "compare
-   iteration 100 of both" two steps; it is one line to change if the user prefers it.
+   iteration 100 of both" two steps; it is one line to change.
 3. **Only the run on screen is polled.** A background run is refreshed when it comes
    back (its new saves, state, following). A switcher's state dots of background live
    runs are as of the last switch.
@@ -360,18 +318,18 @@ Decisions:
    tabs are views, not documents), Ctrl+W closes the run on screen. App-scoped like the
    other inspector keys.
 
-Benchmarks (`tools/bench_multirun.py --rounds 5`, five real runs: PSO v1 / v2 pixel, PSO v2
+Benchmarks (five real runs: PSO v1 / v2 pixel, PSO v2
 aberration, tBL v1, tBL v2; 25 switches per tab, median / max ms):
 
-| branch | Overview | Object | Probe | files read | peak RSS |
+| version | Overview | Object | Probe | files read | peak RSS |
 |---|---|---|---|---|---|
-| `dev` (re-open = old way) | 56 – 61 / 318 – 402 | 34 / 199 – 204 | 41 – 63 / 438 – 556 | 11 | 724 MB |
-| `feat/inspector-multirun` | 40 – 42 / 171 – 197 | 20 – 21 / 75 – 77 | 29 / 86 – 115 | 11 | 731 MB |
-| `…-dropdown` | 40 / 165 | 21 / 79 | 30 / 112 | 11 | 731 MB |
-| `…-tabs` | 42 / 167 | 22 / 80 | 31 / 111 | 11 | 730 MB |
-| `…-explorer` | 44 / 218 | 26 / 87 | 35 / 98 | 11 | 735 MB |
+| before (re-open) | 56 – 61 / 318 – 402 | 34 / 199 – 204 | 41 – 63 / 438 – 556 | 11 | 724 MB |
+| several runs open | 40 – 42 / 171 – 197 | 20 – 21 / 75 – 77 | 29 / 86 – 115 | 11 | 731 MB |
+| + drop-down switcher | 40 / 165 | 21 / 79 | 30 / 112 | 11 | 731 MB |
+| + tabs | 42 / 167 | 22 / 80 | 31 / 111 | 11 | 730 MB |
+| + files panel | 44 / 218 | 26 / 87 | 35 / 98 | 11 | 735 MB |
 
-`dev` already kept read models in the cache across re-opens, so it read no more files;
+ptydy already kept read models in the cache across re-opens, so it read no more files;
 switching is faster now because the views are not cleared and re-fitted. The explorer
 costs ~4 ms per switch (card restyling); its thumbnail (object phase, reduced to ~160
 px) takes 1.2 ms on a 21 × 639² object and is drawn 250 ms after a model is shown, not
@@ -392,17 +350,7 @@ Compatibility matrix (several runs open; ✓ tested, ◐ partial, ? untested):
 | playing | ◐ stops on a switch | – | – | |
 | many runs (> 10) | ? | | | memory bounded by the cache; switchers untested at that count |
 
-Open questions (for the user):
-
-- **Which switcher** (dropdown, tabs, explorer), or a mix (e.g. tabs + the explorer's
-  Folder section)?
-- Should each run **remember its own iteration** instead of carrying it over (decision 2)?
-- Should **background live runs** be polled (slowly) so their state dots stay current?
-- A **side-by-side** compare (two runs in one view, linked zoom) would be the next step
-  beyond switching; worth it?
-
-**Chosen (user, 2026-10-19): tabs + the explorer, explorer hidden by default.** Branch
-`feat/inspector-multirun-tabs-explorer` (from `-tabs`): the run tabs switch runs; the
+**The switcher: tabs and the files panel, the panel hidden by default.** The run tabs switch runs; the
 files panel (`gui/inspector/explorer.py`, View ▸ *Files*) is hidden until shown, and the
 choice is remembered (`inspector/files_panel`). Opening a folder of runs shows it, since
 that list is the reason to open a folder of runs (the Runs chip is gone). Hidden, it does
@@ -410,12 +358,11 @@ not follow the runs (it catches up when shown), so it costs nothing per switch. 
 and tabs highlight the same tokens (`label_segments` compares on the same folders as
 `short_labels`).
 
-## Positions tab and object depth (session 13, 2026-10-23)
+## Positions tab and object depth
 
-Branch `feat/inspector-positions-scatter` (from `dev` = v0.5.0), three rounds of the
-user's feedback; decisions 14 – 16 above. Released as v0.5.1.
+Decisions 14 – 16 above.
 
-Timed on a real 128 × 128 run (`smoke_gpu/02_positivity`, 6 slices; `_draw` + paint of
+Timed on a real 128 × 128 run (6 slices; `_draw` + paint of
 the whole tab, median of 5, offscreen):
 
 | positions tab | dots | time |
@@ -426,7 +373,7 @@ the whole tab, median of 5, offscreen):
 
 One brush per dot took 509 ms for every position: the scatter caches a sprite per
 brush, so the scan-order colours use 64 shared brushes. The fixed range was checked on
-`donut/runs/i_acx60_dz10` (v2, 18 saved iterations): one view range for all of them.
+a v2 run (18 saved iterations): one view range for all of them.
 
 | feature | setting | status |
 |---|---|---|
@@ -438,5 +385,5 @@ brush, so the scan-order colours use 64 shared brushes. The fixed range was chec
 | reference | v1 public `dev` | the first saved model (folder open); none for a single file |
 | range *Scan* | no reference | the current positions ± 10 px, set when the run opens |
 | axes in Å | no `dx` | the Å chip is disabled |
-| positions | PtyRAD `codex/AD-affine` side branch | unsupported: the affine is left out (decision 16) |
+| positions | PtyRAD affine side branch | unsupported: the affine is left out (decision 16) |
 | phase depth mean | modes, FFT, Δ previous save | works (the amplitude mean's path) |

@@ -1,10 +1,4 @@
-# Dataset transforms in the data viewer (session 10, 2026-10-21)
-
-Branch `feat/viewer-transform` (from `dev` = session 9's `feat/viewer-tabs` head). The
-user's request: a *Transform* button under *Dataset*, like the py4D-browser-transform
-plugin; a memory copy offered so that it can be undone; slice, crop, sub-sample, flip,
-transpose and permute, with interactive cropping (a draggable box, dots for sub-sampling)
-if possible.
+# Dataset transforms in the data viewer
 
 ## What was built
 
@@ -37,7 +31,7 @@ if possible.
    py4D-browser-transform applies flips and permutations as separate stateful dialogs
    whose order matters ("reversing them manually requires applying the opposite
    operations in the opposite order"); one transform with one order avoids that.
-2. **The memory copy is the original's tab.** With several datasets open (session 9),
+2. **The memory copy is the original's tab.** With several datasets open,
    "keep a copy to go back to" = keep the original open next to the result. The choice is
    in the dialog with the memory it costs, default *Keep*. Switching between the two is
    the usual 13–20 ms (nothing recomputed), and they can be compared side by side.
@@ -90,16 +84,15 @@ if possible.
      The 0.97 of the detector flips is fast-acbf's grid, not the calibration: flipping
      about (N − 1)/2 (what an array flip is) moves k = 0 by one pixel on fast-acbf's
      N/2-centred grid. Flipping then rolling by +1 (a mirror about N/2) gives 1.0000 / 1.0000
-     (roll −1: 0.88). See open question 1.
+     (roll −1: 0.88).
 
    The canonical form has only one reflection (the transpose), so a detector ↔ flip of a
    dataset with rotation 0 reads as "90°, transposed" in Info: correct, but not how a user
-   would say it (open question 2).
+   would say it.
 
 ## Benchmarks
 
-1.07 GB EMPAD dataset (`scan_x128_y128.raw`, 128⁴ float32), copied to local NVMe
-(`~/scratch/ptydy_transform`), best of 3; *temp.* = peak resident memory during the call
+1.07 GB EMPAD dataset (`scan_x128_y128.raw`, 128⁴ float32), copied to local NVMe, best of 3; *temp.* = peak resident memory during the call
 minus the result; *VI* = a circle virtual image on the result.
 
 | case | ptydy | numpy `ascontiguousarray` | py4D-plugin style | temp. (ptydy / plugin) | VI (ptydy / plugin) |
@@ -116,7 +109,7 @@ Memory-mapped source: the same within noise (swap 0.56 s: the page cache was war
 Results identical (binned float32: max rel. diff 1e-7, summation order). In the GUI,
 *Apply* of the "everything"-like crop on the same dataset: 0.06 s to the new tab.
 
-Existing paths (dev vs this branch, same script, median of 3, two rounds): open 0.36 –
+Existing paths (before vs after, same script, median of 3, two rounds): open 0.36 –
 0.43 s vs 0.35 – 0.36 s, circle virtual image 0.04 – 0.07 s vs 0.04 – 0.07 s, tab switch
 14 ms vs 13 ms: no regression.
 
@@ -138,21 +131,8 @@ Existing paths (dev vs this branch, same script, median of 3, two rounds): open 
 | uneven step / bin between rows and columns | works, calibration kept | one pixel size per space; a note says so |
 | permutation mixing scan and detector axes | works, calibration kept | no meaningful mapping; a note says so |
 | undo after *Replace* of an in-memory dataset with no file | unsupported | the dialog says "no way back but reopening the file" |
-| saving the transformed dataset to disk | unsupported | ptydy has no datacube export yet (open question 3) |
+| saving the transformed dataset to disk | works | *Dataset ▸ Export* ([dataset_export.md](dataset_export.md)) |
 | detector origin / centre calibration | n/a | ptydy's calibration has none (py4D's plugin shifted qx0/qy0) |
 | very large results (> free memory) | untested beyond the question | asks before starting when > 80 % of the free memory |
 | real interactive dragging feel | untested | offscreen only; human checklist |
 
-## Open questions
-
-1. **fast-acbf and detector flips**: a detector flip moves the beam centre by one pixel on
-   fast-acbf's N/2-centred grid (acBF corr 0.964 vs 1.000 with a +1 roll). That would be
-   the same for data recorded flipped. Offer "flip about N/2" (roll after flip) as an
-   option, fix it in fast-acbf (use the measured BF-disk centre), or leave it?
-2. **How Info shows the orientation**: after a ↔ flip, "90.0°, transposed" is the canonical
-   form and right, but reads oddly. Show the D4 decomposition (flips + residual angle) as
-   fast-acbf's dashboard does?
-3. **Datacube export** (py4D's *File ▸ Export Datacube*) is not in ptydy yet: a transformed
-   dataset lives only in memory. Add *Dataset ▸ Save…* (HDF5 / emdfile, NumPy)?
-4. Should the transform also be offered on load (the flexible loader already does
-   axis roles and a fixed index; "Bin detector on load" exists)?

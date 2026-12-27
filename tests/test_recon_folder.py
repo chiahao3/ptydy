@@ -9,7 +9,8 @@ import pytest
 from ptydy.recon import folder as fo
 from ptydy.recon.synthetic import log_line, write_png, write_recon_folder, write_v2_model
 
-SCRATCH = Path(os.path.expanduser("~/scratch"))
+RUNS = Path(os.environ.get("PTYDY_TEST_RUNS", "no-test-runs"))
+"""Real PtyRAD output folders for the ``data`` tests, which skip without them."""
 
 
 @pytest.fixture(params=["v1", "v2"])
@@ -119,9 +120,9 @@ def test_classify_paths(tmp_path):
 
 @pytest.mark.data
 def test_real_v2_folder_with_figures():
-    paths = sorted((SCRATCH / "ptydy_inspector/runs/v2").glob("*_pixel_*"))
+    paths = sorted((RUNS / "v2").glob("*_pixel_*"))
     if not paths:
-        pytest.skip("no v2 recon folder in ~/scratch")
+        pytest.skip("no v2 run in PTYDY_TEST_RUNS")
     t0 = time.perf_counter()
     rf = fo.ReconFolder(paths[0])
     assert time.perf_counter() - t0 < 2.0

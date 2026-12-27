@@ -1,11 +1,10 @@
 # fast-acbf ↔ PtyRAD aberration parity (2026-10-22)
 
-On `dev` since v0.4.0 (developed on the local branch `test/acbf-ptyrad-parity`, from
-c074da2). The question: can the aberrations fast-acbf
-reports go into PtyRAD unchanged? The hypothesis: fast-acbf reports them in the detector
-frame (flips and transpose act on its k grid only; the rotation on the scan), and PtyRAD
-takes `probe_aberrations` in the detector frame after `meas_flipT` (it flips the data and
-rotates the scan pattern). Test: `tests/fast_acbf_task/test_ptyrad_parity.py`.
+The question: can the aberrations fast-acbf reports go into PtyRAD unchanged? The
+hypothesis: fast-acbf reports them in the detector frame (flips and transpose act on its
+k grid only; the rotation on the scan), and PtyRAD takes `probe_aberrations` in the
+detector frame after `meas_flipT` (it flips the data and rotates the scan pattern).
+Test: `tests/fast_acbf_task/test_ptyrad_parity.py`.
 
 ## Answer
 
@@ -33,7 +32,7 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
    fast-acbf's own refinement, for all 8 `meas_flipT`, identical results: C10 147.7, C12
    35.3 Å at −28.6° (truth 36.1 at −28.2°), C21 at −52.3° (−56.3°), C23 at 41.5° (41.2°).
    Every other flip of the truth is ≥ 30° off in total.
-3. **Real data (FeReO4, Noah scan 24).** PtyRAD 2 run `s3b_abprobe/…abkr3_src6_warp1`
+3. **Real data (FeReO4).** a PtyRAD 2 run
    (aberration probe, `meas_flipT [1, 0, 1]`, no scan rotation, iteration 500) vs fast-acbf
    on the same array with flags (1, 0, 1). fast-acbf's own orientation search from scratch
    finds flipud = 1, fliplr = 0, transpose = 1 and a residual rotation of 2.5°.
@@ -43,7 +42,7 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
    | PtyRAD final | 12.6 Å @ +64.9° | 1957 @ +90.2° | 857 @ −20.8° | 7.87e15 |
    | fast-acbf from C10 = 250 / 300 / PtyRAD's values | 22.4 @ +69.5° | 3524 @ +102.5° | 1337 @ −11.8° | **8.40e15** |
    | fast-acbf from C10 = 323 / 350 / 400 | 60.8 @ −68.3° | 3341 @ −51.5° | 1362 @ −51.4° | 7.96e15 |
-   | fast-acbf, earlier session (Noah_FeReO4.yaml) | 60.1 @ −66.5° | 3052 @ −46.8° | 1514 @ −53.7° | – |
+   | fast-acbf, an earlier refinement | 60.1 @ −66.5° | 3052 @ −46.8° | 1514 @ −53.7° | – |
 
    Azimuth mismatch of fast-acbf's sharpest optimum against PtyRAD's coefficients as they
    are: C12 4.6°, C21 12.3°, C23 9.0° (sum 26°); against the 7 flips of them: 86–245°.
@@ -52,7 +51,7 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
 
 - **The earlier fast-acbf values were another optimum, not another frame.** fast-acbf's
   refinement on this dataset has two optima; started at C10 ≥ 323 Å it lands in one 5 % less
-  sharp, with C12 at −68° (what the earlier session reported, and why the probe "absorbed
+  sharp, with C12 at −68° (what an earlier refinement gave, and why the probe "absorbed
   the lattice" when PtyRAD started from it). Started at 250–300 Å, or from PtyRAD's values,
   it lands in the sharpest one, which agrees with PtyRAD. Sharpness separates them only by
   5 %: refine from a few C10 starts and keep the sharpest.
@@ -69,8 +68,7 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
   disk: each vBF image then has its own contrast transfer (amplitude, zeros, and a phase
   where only one sideband is in the aperture), plus a common cubic phase no shift removes.
   Shift-and-sum is then a misspecified model, and the coefficients that maximise its
-  contrast are not the true ones. Measured (synthetic, flipT 101,
-  `~/scratch/ptydy_parity/odd_bias.py`; recovered / truth):
+  contrast are not the true ones. Measured (synthetic, flipT 101; recovered / truth):
 
   | refinement | object | C10 | \|C12\| | \|C21\| | \|C23\| |
   |---|---|---|---|---|---|

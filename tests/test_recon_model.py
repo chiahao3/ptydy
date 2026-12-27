@@ -21,7 +21,8 @@ from ptydy.recon.model import (
 )
 from ptydy.recon.synthetic import V1_PARAMS, V2_PARAMS, write_v1_model, write_v2_model
 
-SCRATCH = Path(os.path.expanduser("~/scratch"))
+RUNS = Path(os.environ.get("PTYDY_TEST_RUNS", "no-test-runs"))
+"""Real PtyRAD output folders for the ``data`` tests, which skip without them."""
 
 
 @pytest.fixture(params=["v1", "v2"])
@@ -214,17 +215,16 @@ def test_param_vocabulary_on_both_versions():
 
 # ---------------------------------------------------------------------- real files
 def _first(pattern):
-    hits = sorted(glob.glob(str(SCRATCH / pattern)))
+    hits = sorted(glob.glob(str(RUNS / pattern)))
     if not hits:
-        pytest.skip(f"no file matches ~/scratch/{pattern}")
+        pytest.skip(f"no file matches PTYDY_TEST_RUNS/{pattern}")
     return hits[-1]
 
 
 @pytest.mark.data
 @pytest.mark.parametrize("pattern,version", [
-    ("ptyrad_validate/PSO/runs/px_g1_c_b32/v1/*/model_iter0200.hdf5", V1),
-    ("ptydy_inspector/runs/v1_tBL_small/*/model_iter*.hdf5", V1),
-    ("ptydy_inspector/runs/v2/*/model_iter*.hdf5", V2),
+    ("v1/*/model_iter*.hdf5", V1),
+    ("v2/*/model_iter*.hdf5", V2),
 ])
 def test_real_files_match_direct_reads(pattern, version):
     path = _first(pattern)

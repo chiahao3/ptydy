@@ -237,7 +237,7 @@ def test_real_empad_mos2(data_file):
 
 @pytest.mark.data
 def test_real_emdfile_calibration(data_file):
-    p = data_file("+data/20260825_120kV_C60_zone1/05_3p6Mx_5pA_rt0_cl300_100us_df10.hdf5")
+    p = data_file("emdfile/C60_120kV.hdf5")
     dc = open_datacube(p, in_memory=False)
     assert dc.shape == (256, 256, 128, 128)
     assert dc.calibration.get_Q_pixel_units() == "mrad"

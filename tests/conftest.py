@@ -7,8 +7,8 @@ from ptydy.testing import disk_datacube
 
 os.environ.setdefault("PTYDY_NO_PRELOAD", "1")  # no background torch / CUDA warm-up in tests
 
-WORKSPACE = Path(__file__).resolve().parents[2]
-"""The folder holding ptydy and its sibling projects (real test data lives there)."""
+WORKSPACE = Path(os.environ.get("PTYDY_TEST_DATA") or Path(__file__).resolve().parents[2])
+"""Real test data: ``PTYDY_TEST_DATA``, else the folder holding ptydy and its sibling projects."""
 
 
 @pytest.fixture(scope="session")
@@ -19,7 +19,7 @@ def disk():
 
 @pytest.fixture
 def data_file():
-    """``data_file(relative)``: a real dataset next to the repository, or skip the test."""
+    """``data_file(relative)``: a real dataset under ``WORKSPACE``, or skip the test."""
 
     def find(relative: str) -> Path:
         path = WORKSPACE / relative

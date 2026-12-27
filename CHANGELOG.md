@@ -112,7 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Axes in px or Å. *Range* fixes the view to the reference positions ± 10 px (PtyRAD's
   scan-position figure) or the object canvas, the same for every iteration, so a drift
   or an affine distortion shows against a fixed frame. Draws in ~14 ms instead of ~53 ms.
-  Notes: [notes/result_inspector.md](notes/result_inspector.md)
+  Notes: [notes/dev/result_inspector.md](notes/dev/result_inspector.md)
 
 ## [0.5.0] - 2026-10-23
 ### Changed
@@ -120,7 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image, full height, on a numbered axis of the values drawn (labelled log₁₀ / √ value
   when that scaling is drawn), as in py4DGUI; the controls stay together under the image,
   a row each. At 1500 × 800 with the result pane open the virtual image is 202 px tall
-  instead of 144. Notes: [notes/health_check.md](notes/health_check.md)
+  instead of 144.
 - Calibration: each space has an explicit `R_calibrated` / `Q_calibrated` flag, set with
   its pixel size or units, saved with exports, carried through binning and transforms. A
   pixel size of exactly 1 no longer means "uncalibrated" (a real 1 Å step counts); files
@@ -194,7 +194,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on screen in the viewer
 - Plugin host API: `datasets_changed`, `dataset_closed(datacube)`; `set_virtual_image`
   / `set_result_image` take `datacube=`; `signal_datacube_changed` also fires on a switch
-- `tools/bench_viewer_tabs.py`; notes in `notes/data_viewer_tabs.md`
+- `tools/bench_viewer_tabs.py`; notes in `notes/dev/data_viewer_tabs.md`
 - Data viewer: **Dataset ▸ Transform…** (Ctrl+T): crop, slice, sub-sample, bin, flip,
   transpose and reorder the axes of a dataset. Dashed boxes on the virtual-image (scan)
   and diffraction (detector) panes crop by dragging; dots mark the positions kept with a
@@ -203,7 +203,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The calibration follows: pixel sizes with step × bin, and the detector orientation
   (`QR_rotation` / `QR_flip`) through flips and transposes (checked with CoM, iCoM and
   fast-acbf on real data). `ptydy.core.transform`; `tools/bench_transform.py`; notes in
-  `notes/data_viewer_transform.md`
+  `notes/dev/data_viewer_transform.md`
 - Data viewer: **Dataset ▸ Export** (Ctrl+E) saves the dataset on screen (e.g. after a
   transform) as HDF5: the data under `/dataset`, the calibration, reader notes and
   transforms under `/ptydy`, and the PtyRAD params the dataset determines
@@ -213,7 +213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the dataset key, kept in the settings. ptydy reopens the file with its calibration
   (memory-mapped when uncompressed); PtyRAD 1.x and 2 build the same measurements from it
   as from the original EMPAD `.raw`. `ptydy.io.save_datacube`, `PtydyReader`;
-  `tools/bench_export.py`; notes in `notes/dataset_export.md`
+  `tools/bench_export.py`; notes in `notes/dev/dataset_export.md`
 - fast-acbf: its aberrations, orientation, maximum order and BF disk are saved with an
   exported dataset (`/ptydy/fast_acbf`; a switch in the Export menu), and a dataset
   opened from such a file starts from them
@@ -288,8 +288,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with line numbers and find, and the compute device (from the log) in the run facts
 - `ptydy.recon` (no Qt): `open_model`, `ReconFolder`, `find_runs`, probe propagation,
   `fit_aberrations`, PtyRAD figures; `MainWindow.inspect(path)` for a job monitor
-- `tools/inspector_smoke.py` (offscreen screenshots, playback, `--watch` a live job) and
-  `tools/bench_inspector.py`
+- `tools/inspector_smoke.py` (offscreen screenshots, playback, `--watch` a live job)
 - Inspector feedback round 2: a slice slider (with the slice's depth) in the object's
   Slice and Ortho views and a z-plane slider in the probe propagation (opens at the
   focus); the sample (shaded, entrance / exit dashed) and the focus labelled on the

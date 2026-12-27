@@ -1,13 +1,4 @@
-# Several datasets open in the data viewer (session 9, 2026-10-21)
-
-Branch `feat/viewer-tabs` (from `dev` = v0.3.0). The user's request:
-
-1. one *Dataset* ribbon group instead of *Data* + *Dataset*, *Close* instead of *Close
-   dataset*;
-2. a *Files* chip and files panel as in the result inspector, a file explorer for datasets;
-3. tabs as in the inspector, benchmarked so that switching tabs and datasets stays smooth;
-4. each dataset keeps its own fast-acbf settings and results, so toggling does not
-   rebuild; the toggle lives in the data viewer only.
+# Several datasets open in the data viewer
 
 ## What was built
 
@@ -73,16 +64,16 @@ Branch `feat/viewer-tabs` (from `dev` = v0.3.0). The user's request:
    most 4, the one used longest ago freed first (`PTYDY_ACBF_SOLVER_CACHE_GB` overrides; 0
    keeps none). Settings and results always stay; a freed solver is rebuilt on the next
    run (0.4–0.8 s here). Session 4's "one solver in memory at a time" is replaced by this
-   budget, at the user's request.
+   budget.
 9. **Hosts without `dataset_closed`** (the fast-acbf tests' fake host, older hosts): the
    plugin keeps the old behaviour, every change is a new dataset.
 
 ## Benchmarks
 
-Linux box, RTX 5000 Ada, datasets copied to local NVMe (`~/scratch/ptydy_viewer_tabs/data`):
+Linux box, RTX 5000 Ada, datasets copied to local NVMe:
 the fast-acbf demo (1.07 GB, 128 × 128 scan, in RAM), the same file memory-mapped, MoS2
 (60 × 60, 0.24 GB), PrScO3 (64 × 64, 0.27 GB). `tools/bench_viewer_tabs.py`, code imported
-from `git worktree`s on local disk (the workspace is on sshfs), offscreen.
+from `git worktree`s on local disk, offscreen.
 
 **Switching** (`switch_to` until the event queue is empty, i.e. drawn; 4 datasets × 5
 rounds; no virtual image computed in any row):
@@ -108,10 +99,10 @@ MB); 1.43 GB after *Close all* (torch and CUDA stay loaded), 0 datasets still re
 Before the leak fixes the 6.5 GB stayed after *Close all* (and on `dev`, one dataset and
 *Close*: still alive).
 
-**Existing one-dataset paths, `dev` vs this branch** (`--part single`, 2–3 runs each,
+**One-dataset paths, before and after the tabs** (`--part single`, 2–3 runs each,
 ms):
 
-| | dev | feat/viewer-tabs |
+| | before | with tabs |
 |---|---|---|
 | window (start-up) | 215–275 | 236–258 |
 | open demo / mmap / MoS2 / PSO | 355–426 / 162 / 216–219 / 228 | 341–360 / 71–76 / 89–93 / 100–104 |
@@ -149,16 +140,3 @@ plugin reset the detector after the viewer had asked for one).
 | other plugins (e.g. external) | ◐ | ◐ | – | they see the dataset on screen and `signal_datacube_changed` on every switch; keeping state per dataset is up to them (`dataset_closed` tells them when to forget) |
 | many datasets (> 10) | ? | | | memory: each holds its data; tabs scroll |
 
-## Open questions
-
-- Should the display (colour map, scaling) carry over between datasets as in the
-  inspector instead of staying per dataset? Kept per dataset (decision 1).
-- Should switching be blocked while a fast-acbf run is going? Allowed now; the run's
-  result goes to its dataset.
-- The solver budget (25 % of RAM, at most 4) on the old Windows machine with little
-  memory: is it too generous? `PTYDY_ACBF_SOLVER_CACHE_GB=0` keeps none.
-- The files panel's folder browser lists `.raw` files of any kind (EMPAD or not) and
-  folders without datasets; filter folders too?
-- External plugins (ptydy's plugin API): document `dataset_closed` / `datasets_changed`
-  for plugin authors, and whether `signal_datacube_changed` on a switch should carry a
-  "switched, not new" flag.

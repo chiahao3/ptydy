@@ -22,67 +22,19 @@ To check a release locally before tagging: `python tools/check_release.py --tag 
 
 ## Tests on GitHub
 
-`.github/workflows/tests.yml` runs on every push to `main` or `dev`, on pull requests, by hand (`gh workflow run tests.yml --ref dev`), and before every upload. It installs `.[test,zarr]` plus PyYAML and matplotlib on Ubuntu 24.04 with Python 3.12. That gives 183 passed and 11 skipped in a clean local environment (2026-10-19). The skipped tests need torch / fast-acbf or PtyRAD, which CI does not install; the real-data tests skip because their files are only on the lab machine. A run takes about 2–3 minutes, which counts against the free plan's 2,000 Actions minutes a month for private repositories.
+`.github/workflows/tests.yml` runs on every push to `main` or `dev`, on pull requests, by hand (`gh workflow run tests.yml --ref dev`), and before every upload. It installs `.[test,zarr]` plus PyYAML and matplotlib on Ubuntu 24.04 with Python 3.12. The skipped tests need torch / fast-acbf, PtyRAD or real data files, which CI does not have. A run takes about 2–3 minutes.
 
 - The runner is pinned to `ubuntu-24.04` so the apt packages for Qt's offscreen platform (`libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`) keep their names. Move it when 24.04 runners are retired.
 - Only Python 3.12 is tested, although `requires-python` says `>=3.10`.
 
-## Current setup and why it differs from PtyRAD
+## Publishing setup
 
-The workflow is a copy of PtyRAD's, with two changes. Both exist only because the repository is **private** and on a **free GitHub plan**.
+- PyPI uses Trusted Publishing: the publisher configured on PyPI (*ptydy → Settings → Publishing*) names this repository and `publish_pypi.yml`, with **no environment name**. It must match the workflow, or the upload fails.
+- Keep `contents: read` next to `id-token: write`. A job that lists any permission sets the others to `none`, and `actions/checkout` needs to read the repository while it is private.
+- Once the repository is public, a protected `pypi` environment can require approval before an upload. Add it to the publish job and set the same name on PyPI in the same change:
 
-| Setting | PtyRAD (public) | ptydy (private, free plan) | Reason |
-|---|---|---|---|
-| `environment: pypi` in the job | yes | **removed** | GitHub environments in private repositories require a paid plan |
-| PyPI Trusted Publisher environment name | `pypi` | **empty** | Must match the workflow; an environment name that the workflow doesn't use makes the upload fail |
-| `permissions: contents: read` | not set | **added** | See the fix below |
-
-## Fix: checkout failed with "Repository not found" (2026-09-29)
-
-**Symptom.** The first v0.0.1 release run failed at `actions/checkout`:
-
-```
-remote: Repository not found.
-fatal: repository 'https://github.com/chiahao3/ptydy/' not found
-```
-
-**Cause.** The job sets `permissions: id-token: write`, which Trusted Publishing needs. When a job lists any permission explicitly, every permission it doesn't list is set to `none`, including `contents`. Without `contents: read`, the job's token can't read the repository. A public repository can still be cloned without that permission, which is why PtyRAD's identical workflow works. In a private repository, GitHub answers "Repository not found".
-
-**Fix.** Added `contents: read` next to `id-token: write` (commit "Grant contents read permission to the PyPI publish workflow").
-
-**How v0.0.1 was published.** The `v0.0.1` tag points at the commit *before* the fix. Re-running the release run would use that broken workflow again, so the workflow was started manually on `main` instead (`gh workflow run publish_pypi.yml --ref main`). The only difference between the two commits is the workflow file, so the package on PyPI matches the tagged source exactly. The tag was left in place rather than moved.
-
-**Keep this permission.** `contents: read` is harmless in a public repository, so leave it in even after going public. PtyRAD's workflow has the same gap and would fail in the same way if PtyRAD were made private.
-
-## Returning to the normal setup
-
-### If the repository becomes public, or the plan becomes paid
-
-Restore the protected `pypi` environment. It lets you require approval before uploads and limit which branches or tags can publish.
-
-1. Add the environment back to the job in `publish_pypi.yml`:
-
-   ```yaml
-   environment:
-     name: pypi
-     url: https://pypi.org/p/ptydy
-   ```
-
-2. On PyPI, go to *ptydy → Settings → Publishing* and change the Trusted Publisher's environment to `pypi`. Do this in the same change as step 1, because the workflow and PyPI must agree or the upload fails.
-3. Optional: in *GitHub → Settings → Environments → pypi*, add required reviewers or restrict deployments to `v*` tags.
-
-### Before making the repository public
-
-- `PLAN.md` becomes public too, including notes on licensing and on replacing py4DGUI. Remove or edit it first if that isn't wanted.
-- The PyPI project links (Homepage, Repository, Issues, Changelog) start working. They point to a private repository until then.
-
-### Housekeeping for the workflow
-
-Done on 2026-10-19, after the v0.2.0 run warned about Node 20:
-
-- **Actions updated** to `actions/checkout@v7` and `actions/setup-python@v7`, which run on Node 24, so the Node 20 deprecation warning is gone. Neither release changes anything these workflows use: checkout v7 blocks fork checkouts under `pull_request_target`, and setup-python v7 removes the `pip-install` input. `pypa/gh-action-pypi-publish@release/v1` updates itself.
-- **Tag and version check** (`tools/check_release.py`, tested in `tests/test_release_tools.py`) runs before every upload.
-- **Tests before publishing**: the publish job `needs: [check, tests]`.
-- **Runner image**: the build and publish jobs stay on `ubuntu-latest` (now Ubuntu 26), which is fine for a pure-Python build; the test job is pinned to `ubuntu-24.04` (see above).
-
-The first `tests.yml` run on GitHub (push to `dev`, 2026-10-19, run 39334759008) passed in 2 min 15 s: ruff clean, 174 passed, 23 skipped. Every skip is expected: torch / fast-acbf or PtyRAD not installed, or real data that is only on the lab machine.
+  ```yaml
+  environment:
+    name: pypi
+    url: https://pypi.org/p/ptydy
+  ```

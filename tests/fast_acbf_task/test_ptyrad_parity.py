@@ -3,7 +3,7 @@ the coefficients fast-acbf reports in its detector frame go into PtyRAD's probe 
 unchanged (no rotation, mirror or sign change). The scan rotation is not part of them (it is
 applied to the scan positions).
 
-Three levels:
+Two levels:
 
 - the same χ: fast-acbf's basis is PtyRAD's (Krivanek Cartesian, ``exp(-i chi)``, k on
   ``fftshift(fftfreq)``, rows = y), and its detector-frame χ of the recorded detector, after
@@ -12,9 +12,7 @@ Three levels:
 - the same physics: data simulated with PtyRAD's forward model and known aberrations, un-flipped
   to a "recorded" detector, give back those aberrations (signs and azimuths of C12, C21, C23)
   through fast-acbf's own refinement; this catches a parity error in fast-acbf's tcBF model
-  (e.g. χ(-k), which negates only C21 / C23), which the first level cannot;
-- real data (``data``, ``gpu``): FeReO4 (Noah, scan 24) against the converged aberration probe
-  of a PtyRAD 2 run with ``meas_flipT [1, 0, 1]``.
+  (e.g. χ(-k), which negates only C21 / C23), which the first level cannot.
 
 PtyRAD's own functions are used when PtyRAD is installed; otherwise ptydy's copies of its
 conventions (``ptydy.recon``, checked against PtyRAD in ``test_recon_aberrations.py``).
@@ -289,41 +287,3 @@ def test_remapped_is_chi_of_the_flipped_grid():
         expected = meas_flipT(chi_surface(base, kx, ky, LAM), flip)
         np.testing.assert_allclose(chi_surface(remapped(base, flip), kx, ky, LAM), expected,
                                    atol=1e-9 * np.abs(expected).max())
-
-
-# ---------------------------------------------------------------------- real data
-FERE04_DATA = "+data/20261021_Noah_FeReO4/data/20250402_nis29_FeReO4_ptycho/preproccing/24_full_shifted.mat"
-FERE04_RUN = ("ptyrad_work/output/Noah_FeReO4/s3b_abprobe/20261021_full_N65536_dp128_flipT101_random32_p6_"
-              "ab3krir_1obj_25slice_dz10_orblur0.4_ozblur1.0_ozrec_oposc_sng1.0_spr0.1_step0.44_T250_"
-              "abkr3_src6_warp1/model_iter0500.hdf5")
-
-
-@pytest.mark.data
-@pytest.mark.gpu
-def test_fereo4_fast_acbf_matches_the_ptyrad2_aberration_probe(data_file):
-    """PtyRAD 2 (aberration probe, ``meas_flipT [1, 0, 1]``, no scan rotation, 500 iterations)
-    vs fast-acbf with flags (1, 0, 1) on the same array, refined from C10 = 250 Å. On the
-    sharpest fast-acbf optimum the azimuths agree within ~5-12° with PtyRAD's coefficients as
-    they are, and every other flip of them is far off. (From C10 >= 323 Å fast-acbf falls into
-    another optimum, 5 % less sharp: start near the right defocus.)"""
-    import h5py
-    from fast_acbf.optimization.refinement import refine_aberrations
-
-    if DEVICE != "cuda":
-        pytest.skip("needs CUDA")
-    run = data_file(FERE04_RUN)
-    with h5py.File(run, "r") as f:
-        g = f["components/probe/meta/aberrations/0"]
-        ptyrad = {k: float(g[k][()]) for k in g if int(k[1]) <= 2}
-        dx = float(f["components/probe/meta/dx"][()])
-    with h5py.File(data_file(FERE04_DATA), "r") as f:
-        data = f["cbed"][...]  # (256, 256, 128, 128) as PtyRAD reads it, before meas_flipT
-    solver = solver_for(data, (1, 0, 1), 1 / (data.shape[-1] * dx), 0.44, {"C10": 250.0})
-    del data
-    refine_aberrations(solver, lr=1, iters=200)
-    got = {k: float(v) for k, v in solver.get_aberrations_dict(layout="flat").items()}
-    mismatch = azimuth_mismatch(got, ptyrad)
-    assert mismatch["C12"] < 10 and mismatch["C21"] < 20 and mismatch["C23"] < 15, mismatch
-    for other in FLIPS[1:]:
-        assert sum(azimuth_mismatch(got, remapped(ptyrad, other)).values()) > \
-            2 * sum(mismatch.values()), other

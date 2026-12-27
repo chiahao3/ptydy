@@ -1,11 +1,9 @@
 # Frames of fast-acbf, PtyRAD and ptydy: flips, transpose, scan rotation (2026-10-24)
 
-Branch `test/frame-conventions-report` (from `dev` = 0.5.2). The question: do the two
-pipelines, fast-acbf (raw data, flips on the k grid, rotation on the shifts) and PtyRAD
-(data array flipped by `meas_flipT`, scan positions rotated by `scan_affine`), give the
-same probe; and is ptydy's displayed probe, with no scan rotation, the same in both
-frames and for any flips, as PtyRAD's is? Scripts and outputs: `~/scratch/ptydy_frames`
-(`e1_display.py`, `e2_rotation.py`, `e3_real.py`, `make_figs.py`).
+The question: do the two pipelines, fast-acbf (raw data, flips on the k grid, rotation
+on the shifts) and PtyRAD (data array flipped by `meas_flipT`, scan positions rotated by
+`scan_affine`), give the same probe; and is ptydy's displayed probe, with no scan
+rotation, the same in both frames and for any flips, as PtyRAD's is?
 
 ## Answers
 
@@ -16,7 +14,7 @@ frames and for any flips, as PtyRAD's is? Scripts and outputs: `~/scratch/ptydy_
    is which coefficients fit the data. 000, 101, 110 and 011 are proper rotations (0, 90,
    180, 270°), so a flag set can be traded for a scan rotation (101 ≡ 000 + 90°): the
    scan-frame probe stays, and the detector-frame coefficients and probe rotate.
-2. **The pipelines agree on FeReO4 scan 24** (s5_ptydy, iteration 60). With PtyRAD's
+2. **The pipelines agree on FeReO4** (iteration 60). With PtyRAD's
    final coefficients the dashboard probe is `make_stem_probe` to 1.1e-5 in both frames
    (|ψ|² correlation 0.958 with PtyRAD's 6-mode reconstruction; the pre-0.5.2 raw-grid
    array: 0.535). Refinement from the snapshot gives identical coefficients and tcBF
@@ -56,5 +54,5 @@ passes at 9d7124d).
 - ptydy: `v_scan = R(θ_QR) T v_det` with the same R; the plugin's D4 table maps 101 to
   +90°, 110 to 180°, 011 to 270°.
 - C10 reference plane: fast-acbf's tcBF C10 is the mid-slab defocus, PtyRAD's the entrance
-  surface (s5 used 186.45 − 125 = 61.5 Å for T = 250 Å). Not a frame matter, but probes
+  surface (that run used 186.45 − 125 = 61.5 Å for T = 250 Å). Not a frame matter, but probes
   only look alike at matched C10.
