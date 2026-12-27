@@ -22,7 +22,7 @@ an orthogonal view, and the fitted aberrations.
   per radial order up to *Show order*, fitted at max(*Order*, *Show order*). The
   residual is drawn on a fixed symmetric range (±π/4, Rayleigh's quarter wave, by
   default) so that its colours mean the same on every probe, and its intensity-weighted
-  RMS σ is compared with the Maréchal limit (σ ≤ 0.45 rad). For a v2 aberration probe
+  RMS σ is compared with the Maréchal limit (σ ≤ 0.45 rad). For a v2 parametric probe
   the coefficients PtyRAD optimised are shown next to the fit.
 """
 

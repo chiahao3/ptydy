@@ -1,9 +1,9 @@
 """Small PtyRAD model files and recon folders in the v1 and v2 layouts, for tests and demos.
 
-The layouts copy real files (PtyRAD 1.0.0 and the v2 rewrite at schema 2, October 2026):
-same group and dataset names, dtypes and encodings (``"__NONE__"`` for ``None``, bytes
-strings, lists with ``None`` stored as their ``repr``). The content is synthetic: a
-smooth phase object and a probe made from known aberrations (:func:`stem_probe`, the same
+The layouts copy real files (PtyRAD 1.0.0 and :data:`~.model.V2_CHECKED`): same group and
+dataset names, dtypes and encodings (v1: ``"__NONE__"`` for ``None``, lists with ``None``
+stored as their ``repr``; v2: strings as they are, nothing for ``None``, soft links and
+units). The content is synthetic: a smooth phase object and a probe made from known aberrations (:func:`stem_probe`, the same
 construction as PtyRAD's ``make_stem_probe``).
 """
 
@@ -17,6 +17,7 @@ import h5py
 import numpy as np
 
 from .h5 import NONE
+from .model import V2_CHECKED
 
 V1_PARAMS = {
     "init_params": {
@@ -38,19 +39,26 @@ V1_PARAMS = {
 }
 
 V2_PARAMS = {
-    "experiment": {"kv": 80.0, "conv_angle": 24.9, "illum_type": "electron", "meas_Npix": 32,
-                   "scan": {"N_slow": 6, "N_fast": 6, "step_size": 0.43, "N_scans": 36}},
-    "data": {"flipT": [1, 0, 0], "params": {"path": "/data/scan_x128_y128.raw", "key": None},
-             "crop": None},
-    "model": {"object": {"type": "pixel", "n_slices": 3, "slice_thickness": 2.0, "omode": 1,
-                         "warp": None},
-              "probe": {"type": "pixel", "n_modes": 2, "max_order": 3,
-                        "init": {"aberrations": {"C10": 50.0}}}},
-    "recon": {"niter": 20, "save_iters": 5, "batch": {"size": 16, "grad_accumulation": 1},
-              "grouping": "random", "indices": {"mode": "full"}, "output_dir": "output/",
-              "selected_figs": ["all"]},
-    "optim": {"optimizer": {"name": "Adam", "load_state": None}, "scheduler": None},
-    "params_path": "params/demo.yaml",
+    "schema": 2,
+    "experiment": {"kv": 80.0, "conv_angle": 24.9,
+                   "scan": {"n_scans": 36, "n_slow": 6, "n_fast": 6, "step_size": 0.43},
+                   "calibration": {"mode": "fitRBF", "value": None}},
+    "data": {"source": "file", "file": {"path": "/data/scan_x128_y128.raw", "key": None},
+             "flipT": [1, 0, 0], "crop": None},
+    "probe": {"type": "pixel", "n_modes": 2, "init": {"aberrations": {"C10": 50.0}},
+              "optimize": {"pixels": {"lr": 1e-4}}, "constraints": {}},
+    "object": {"type": "pixel", "n_modes": 1, "n_slices": 3, "slice_thickness": 2.0,
+               "warp": None, "optimize": {"amp": {"lr": 5e-4}, "phase": {"lr": 5e-4}}},
+    "positions": {"init": {"scan_affine": None, "rand_std": 0.15},
+                  "optimize": {"shifts": {"lr": 5e-4}}},
+    "detector": {"blur_std": None},
+    "loss": {"single": {"weight": 1.0, "dp_pow": 0.5},
+             "sparse_phase": {"weight": 0.1, "ln_order": 1}},
+    "recon": {"niter": 20, "batch_size": 16, "grouping": "random", "seed": 42,
+              "indices": {"mode": "full"}, "optimizer": {"name": "Adam", "configs": {}}},
+    "output": {"dir": "output/", "save_every": 5, "save": ["model"], "figures": ["all"]},
+    "compute": {"backend": "torch"},
+    "resume": None,
 }
 
 
@@ -182,71 +190,147 @@ def write_v1_model(path: str | os.PathLike, iteration: int = 10, indices=None, *
     return path
 
 
-def write_v2_model(path: str | os.PathLike, iteration: int = 10,
-                   probe_type: str = "pixel", indices=None, **kw) -> Path:
-    """A PtyRAD v2 (schema 2) ``model_iter*.hdf5``; ``probe_type="aberration"`` adds
-    the per-mode aberration coefficients and their history."""
-    ab = {"C10": 50.0, "C12a": 8.0, "C12b": -5.0}
-    d = _demo_arrays(iteration, aberrations=ab, **kw)
+def _write_v2(f: h5py.File, path: str, value, units: str | None = None,
+              axes: str | None = None, **attrs) -> None:
+    """One dataset the way PtyRAD v2 writes it: nothing for ``None``, attributes for what
+    the array is (``units``, ``axes``) and how it was learned (``lr``, ...)."""
+    if value is None:
+        return
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        value = np.array(value, dtype=h5py.string_dtype())
+    f[path] = value
+    for key, v in {"units": units, "axes": axes, **attrs}.items():
+        if v is not None:
+            f[path].attrs[key] = v
+
+
+def write_v2_model(path: str | os.PathLike, iteration: int = 10, probe_type: str = "pixel",
+                   indices=None, params: dict | None = None, **kw) -> Path:
+    """A PtyRAD v2 (:data:`~.model.V2_CHECKED`) ``model_iter*.hdf5``.
+    ``probe_type="parametric"`` adds the aberration coefficients of each base wave and
+    their history. ``params``: top-level sections to replace in :data:`V2_PARAMS` (e.g.
+    ``resume``)."""
+    import yaml
+
+    ab = {"C01a": 0.0, "C01b": 0.0, "C10": 50.0, "C12a": 8.0, "C12b": -5.0}
+    d = _demo_arrays(iteration, aberrations={k: v for k, v in ab.items() if k > "C01b"}, **kw)
+    parametric = probe_type == "parametric"
+    settings = {**V2_PARAMS, **(params or {})}
+    if parametric:
+        settings["probe"] = {**V2_PARAMS["probe"], "type": "parametric"}
+    resume = settings["resume"] or {}
+    start = "fresh"
+    if resume:
+        start = (f"exact continuation of {resume['from']} (iterations N+1..N+niter)"
+                 if resume["mode"] == "exact" else
+                 f"warm start of probe, object from {resume['from']} (iterations 1..niter, "
+                 "fresh schedules)")
     n = len(d["loss"])
+    its = np.arange(1, n + 1)
+    n_modes = len(d["probe"])
+    learned = {"start_iter": 1}
     path = Path(path)
-    probe_meta = {"dx": d["dx"], "lambd": d["lam"], "n_modes": len(d["probe"]),
-                  "shape": np.array(d["probe"].shape[-2:]),
-                  "type": "AberrationProbe" if probe_type == "aberration" else "PixelProbe"}
-    probe_tensors = {"modes": d["probe"]}
-    history = {"loss_iters": np.stack([np.arange(1, n + 1), d["loss"]], 1),
-               "iter_times": np.full(n, 0.8),
-               "dz_iters": np.stack([np.arange(1, n + 1), np.full(n, 2.0)], 1),
-               "lr_iters": {"niter": np.arange(1, n + 1), "object.amp": np.full(n, 5e-4),
-                            "object.phase": np.full(n, 5e-4), "probe.pixels": np.full(n, 1e-4),
-                            "positions.shifts": np.full(n, 5e-4)},
-               "avg_tilt_iters": {"niter": np.arange(1, n + 1), "tilt_x": np.zeros(n),
-                                  "tilt_y": np.zeros(n)},
-               "convergence_iters": {"probe": np.array([[iteration, 0.5]])},
-               "probe_aberr_iters": {}, "warp_rms_iters": {}}
-    if probe_type == "aberration":
-        probe_meta["aberrations"] = {str(i): dict(ab) for i in range(len(d["probe"]))}
-        probe_meta["strategy"] = "multi_aberration"
-        probe_tensors["aberr_o1"] = np.zeros((len(d["probe"]), 3), np.float32)
-        history["probe_aberr_iters"] = {"niter": np.arange(1, n + 1),
-                                        **{k: np.full(n, v) for k, v in ab.items()}}
-        history["lr_iters"]["probe.aberr_o1"] = np.full(n, 1e-2)
     with h5py.File(path, "w") as f:
-        f.attrs["provenance_json"] = json.dumps({"probe": [{"action": "Simulated"}]})
-        _write(f, "ptyrad_schema", 2)
-        _write(f, "ptyrad_version", "1.0.0")
-        _write(f, "niter", iteration)
-        _write(f, "avg_iter_t", 0.8)
-        _write(f, "optim_state_dict", None)
-        _write(f, "scheduler_state_dict", None)
-        _write(f, "output_path", str(path.parent))
-        f.create_dataset("indices", data=np.arange(len(d["crop_pos"])) if indices is None
-                         else np.asarray(indices, np.int64))
-        _write(f, "avg_losses", {"loss_single": float(d["loss"][-1]), "loss_sparse": 0.001})
-        _write(f, "batch_losses", {"loss_single": np.full(4, d["loss"][-1])})
-        _write(f, "history", history)
-        _write(f, "model_meta", {"conv_angle": 24.9, "dk": 1 / (d["dx"] * 32), "dx": d["dx"],
-                                 "lambd": d["lam"], "length_unit": "Ang",
-                                 "probe_int_sum": np.float32(1.0), "random_seed": None,
-                                 "scan_affine": None})
-        _write(f, "components", {
-            "object": {"meta": {"dx": d["dx"], "lambd": d["lam"], "n_slices": d["phase"].shape[1],
-                                "omode_occu": np.ones(1), "shape": np.array(d["phase"].shape),
-                                "type": "PixelObject", "window": np.array([32, 32])},
-                       "tensors": {"amp": d["amp"], "phase": d["phase"],
-                                   "thickness": np.float32(2.0),
-                                   "tilts": np.zeros((1, 2), np.float32)},
-                       "param_specs": {"phase": {"lr": 5e-4, "start_iter": 1, "end_iter": None}}},
-            "probe": {"meta": probe_meta, "tensors": probe_tensors, "param_specs": {}},
-            "positions": {"meta": {"n_scan_fast": 6, "n_scan_slow": 6, "type": "PositionModel"},
-                          "tensors": {"crop_pos": d["crop_pos"], "init_shifts": d["init"],
-                                      "shifts": d["shifts"]},
-                          "param_specs": {}},
-            "detector": {"meta": {"meas_npix": 32, "simu_npix": 32, "blur_std": None,
-                                  "type": "DetectorModel"},
-                         "tensors": {"blur_std": np.float32(0.0)}, "param_specs": {}},
-        })
-        _write(f, "params", V2_PARAMS)
+        def put(*args, **attrs):
+            _write_v2(f, *args, **attrs)
+
+        put("ptyrad_schema", 2)
+        for key, v in {"ptyrad_version": V2_CHECKED, "python": "3.12.3", "torch": "2.13.0",
+                       "cuda": "13.0", "host": "demo", "gpu": "cpu", "command": "ptyrad run",
+                       "started": "2026-12-26T11:00:00+00:00",
+                       "finished": "2026-12-26T11:01:00+00:00",
+                       "lineage": json.dumps({"probe": [{"action": "Simulated"}]}),
+                       "git/commit": "0" * 40, "git/dirty": False,
+                       "data/file/path": "/data/scan_x128_y128.raw"}.items():
+            put(f"provenance/{key}", v)
+        text = yaml.safe_dump(settings, sort_keys=False)
+        put("params/original", "# demo params\n" + text)
+        put("params/resolved", text)
+        put("params/active", "Loss         single (weight 1.0, dp_pow 0.5)")
+        put("calibration/dx", d["dx"], "Ang")
+        put("calibration/dk", 1 / (d["dx"] * 32), "1/Ang")
+        put("calibration/wavelength", d["lam"], "Ang")
+        put("calibration/conv_angle", 24.9, "mrad")
+        put("calibration/length_unit", "Ang")
+        put("run/niter", iteration)
+        put("run/seed", 42)
+        put("run/indices", np.arange(len(d["crop_pos"])) if indices is None
+            else np.asarray(indices, np.int64), "index")
+        put("run/iter_time", 0.8, "s")
+        for key, v in {"compiled": False, "multi_gpu_mode": "single", "n_ranks": 1,
+                       "micro_batch": 16, "parts_per_update": 1, "resumable": False,
+                       "start": start, "iteration_frame":
+                       "continued" if resume.get("mode") == "exact" else "from 1"}.items():
+            put(f"run/{key}", v)
+
+        c = "components/object"
+        for name in ("amp", "phase"):
+            put(f"{c}/optimized/{name}", d[name], "rad" if name == "phase" else "dimensionless",
+                "mode,z,y,x", lr=5e-4, **learned)
+            f.require_group(f"{c}/derived")[name] = h5py.SoftLink(f"/{c}/optimized/{name}")
+        put(f"{c}/fixed/thickness", np.float32(2.0), "Ang")
+        put(f"{c}/fixed/tilts", np.zeros((1, 2), np.float32), "mrad", "position,yx")
+        for key, v in {"type": "PixelObject", "n_slices": d["phase"].shape[1],
+                       "omode_occu": np.ones(1), "shape": np.array(d["phase"].shape),
+                       "window": np.array([32, 32])}.items():
+            put(f"{c}/config/{key}", v)
+
+        c = "components/probe"
+        put(f"{c}/derived/modes", d["probe"], "sqrt_intensity", "mode,y,x")
+        put(f"{c}/fixed/int_sum", 1.0, "intensity")
+        put(f"{c}/config/type", "ParametricProbe" if parametric else "PixelProbe")
+        put(f"{c}/config/n_modes", n_modes)
+        put(f"{c}/config/shape", np.array(d["probe"].shape[-2:]))
+        if parametric:
+            put(f"{c}/config/strategy", "multi")
+            put(f"{c}/config/terms/1", ["10a", "12a", "12b"])
+            put(f"{c}/optimized/aberr_o1", np.zeros((n_modes, 3), np.float32), "internal",
+                "dim0,dim1", lr=1e-2, **learned)
+            put(f"{c}/optimized/aperture_radius", np.array([24.9], np.float32), "mrad",
+                lr=2e-3, **learned)
+            for i in range(n_modes):
+                for k, v in ab.items():
+                    put(f"{c}/derived/aberrations/{i}/{k}", v, "Ang")
+        else:
+            put(f"{c}/optimized/pixels",
+                d["probe"].view(np.float32).reshape(*d["probe"].shape, 2), "internal",
+                "mode,y,x,complex", lr=1e-4, derived=f"/{c}/derived/modes", **learned)
+
+        c = "components/positions"
+        put(f"{c}/fixed/crop_pos", d["crop_pos"], "pixel", "position,yx")
+        put(f"{c}/fixed/init_shifts", d["init"], "pixel", "position,yx")
+        put(f"{c}/optimized/shifts", d["shifts"], "pixel", "position,yx", lr=5e-4, **learned)
+        put(f"{c}/derived/positions", d["crop_pos"].astype(np.float32) + d["shifts"], "pixel",
+            "position,yx")
+        for key, v in {"type": "PositionModel", "n_scan_slow": 6, "n_scan_fast": 6}.items():
+            put(f"{c}/config/{key}", v)
+
+        c = "components/detector"
+        put(f"{c}/fixed/blur_std", np.float32(0.0), "pixel")
+        for key, v in {"type": "DetectorModel", "meas_npix": 32, "simu_npix": 32}.items():
+            put(f"{c}/config/{key}", v)
+
+        history = {
+            "loss": {"total": d["loss"], "single": d["loss"] - 0.001,
+                     "sparse_phase": np.full(n, 0.001)},
+            "time": {"seconds": np.full(n, 0.8)},
+            "dz": {"value": np.full(n, 2.0)},
+            "tilt": {"tilt_y": np.zeros(n), "tilt_x": np.zeros(n)},
+            "lr": {"object.amp": np.full(n, 5e-4), "object.phase": np.full(n, 5e-4),
+                   "positions.shifts": np.full(n, 5e-4),
+                   "probe.aberr_o1" if parametric else "probe.pixels": np.full(n, 1e-4)},
+        }
+        if parametric:
+            history["aberrations"] = {k: np.full(n, v) for k, v in ab.items()}
+        for group, series in history.items():
+            put(f"history/{group}/iter", its)
+            for key, v in series.items():
+                put(f"history/{group}/{key}", v)
+        for key, v in {"probe": 0.5, "objp_fg": 0.3}.items():
+            put(f"history/convergence/{key}/iter", np.array([iteration]))
+            put(f"history/convergence/{key}/value", np.array([v]))
+        put("history/batch_loss/single", np.full(4, d["loss"][-1]))
+        put("history/batch_loss/sparse_phase", np.full(4, 0.001))
     return path
 
 
@@ -267,7 +351,7 @@ def write_recon_folder(folder: str | os.PathLike, version: str = "v2",
         write_png(folder / "summary_pos_grouping.png", value=1)
     (folder / "demo.yaml").write_text(
         "# demo params\nrecon_params:\n  NITER: 20\n  SAVE_ITERS: 5\n" if version == "v1"
-        else "# demo params\nrecon:\n  niter: 20\n  save_iters: 5\n")
+        else "# demo params\nschema: 2\nrecon:\n  niter: 20\noutput:\n  save_every: 5\n")
     if log:
         lines = [log_line(i, 0.5 * np.exp(-i / 6) + 0.3) for i in range(1, max(iterations) + 1)]
         if finished:
@@ -277,12 +361,14 @@ def write_recon_folder(folder: str | os.PathLike, version: str = "v2",
     return folder
 
 
-def log_line(iteration: int, loss: float, seconds: float = 1.25,
+def log_line(iteration: int, loss: float, seconds: float | str = 1.25,
              stamp: str = "2026-10-13 01:18:35,105") -> str:
-    """One iteration line of a PtyRAD log."""
+    """One iteration line of a PtyRAD log (``seconds``: a number, or the text PtyRAD
+    writes from one minute on, e.g. ``"1 min 2.500 sec"``)."""
+    took = seconds if isinstance(seconds, str) else f"{seconds:.3f} sec"
     return (f"{stamp} - Iter: {iteration}, Total Loss: {loss:.4f}, loss_single: "
             f"{loss - 0.001:.4f}, loss_poissn: 0.0000, loss_pacbed: 0.0000, loss_sparse: "
-            f"0.0010, loss_simlar: 0.0000, in {seconds:.3f} sec")
+            f"0.0010, loss_simlar: 0.0000, in {took}")
 
 
 def write_png(path: str | os.PathLike, value: int = 0, size: tuple[int, int] = (24, 32)) -> Path:

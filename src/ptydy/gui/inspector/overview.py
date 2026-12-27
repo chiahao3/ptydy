@@ -93,17 +93,30 @@ class OverviewView(View):
         self.facts_tile = Tile("Run", self.facts, link="Metadata ›")
         self.facts_tile.open_requested.connect(lambda: self.open_tab.emit("metadata"))
 
-        grid.addWidget(self.object_tile, 0, 0)
-        grid.addWidget(self.probe_tile, 0, 1)
-        grid.addWidget(self.loss_tile, 1, 0)
-        grid.addWidget(self.facts_tile, 1, 1)
-        grid.setRowStretch(0, 3)
-        grid.setRowStretch(1, 2)
+        self.problem = label("", "paneTitle")  # why the run's model could not be read
+        self.problem.setWordWrap(True)
+        self.problem.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.problem.hide()
+
+        grid.addWidget(self.problem, 0, 0, 1, 2)
+        grid.addWidget(self.object_tile, 1, 0)
+        grid.addWidget(self.probe_tile, 1, 1)
+        grid.addWidget(self.loss_tile, 2, 0)
+        grid.addWidget(self.facts_tile, 2, 1)
+        grid.setRowStretch(1, 3)
+        grid.setRowStretch(2, 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self._shape = None
 
+    def show_problem(self, text: str) -> None:
+        """Why there is no model on screen, above the tiles (``""`` hides it)."""
+        self.problem.setText(text)
+        self.problem.setVisible(bool(text))
+
     def show_model(self, model: ReconModel, ctx: Context) -> None:
+        self.show_problem("")
         model.load()
         img = views.object_image(model, "phase", None, "sum", "scan")
         first = self._shape != img.shape
@@ -171,7 +184,8 @@ class OverviewView(View):
 
     def _facts(self, m: ReconModel, ctx: Context) -> None:
         rows = [("Format", f"{m.format_label} (schema {m.schema})"),
-                ("Iteration", f"{m.niter}" + (f" of {m.param('niter')}" if m.param("niter") else "")),
+                ("Iteration", f"{m.niter}" + (f" of {m.planned_iterations}" if m.planned_iterations else "")),
+                ("Started from", m.started_from),
                 ("Object", f"{m.object_type}, {m.n_omodes} × {m.n_slices} × "
                            f"{m.object_shape[2]} × {m.object_shape[3]}"),
                 ("Pixel", f"{m.dx:.4g} Å" if m.dx else None),
@@ -183,7 +197,7 @@ class OverviewView(View):
                 ("Scan", f"{m.n_scan_slow} × {m.n_scan_fast}, step "
                          f"{fmt_value(m.param('scan_step'))} Å" if m.n_scan_slow else None),
                 ("Batch", fmt_value(m.param("batch_size"))),
-                ("Device", ctx.folder.log.device if ctx.folder is not None else None),
+                ("Device", (ctx.folder.log.device if ctx.folder is not None else None) or m.device),
                 ("Time / iter", f"{m.avg_iter_t:.3g} s" if m.avg_iter_t else None)]
         st = views.position_stats(m, ctx.first)
         if st["rms"] is not None and m.dx:
@@ -192,9 +206,9 @@ class OverviewView(View):
         if m.aberrations:
             a = m.aberrations[0]
             rows.append(("Aberrations", ", ".join(f"{k} {v:.4g}" for k, v in list(a.items())[:4])
-                         + " Å (mode 0, PtyRAD)"))
-        if m.extra_tensors:
-            rows.append(("Other tensors", ", ".join(sorted(m.extra_tensors))))
+                         + " Å (first wave, PtyRAD)"))
+        if m.learned_extras:
+            rows.append(("Also learned", ", ".join(m.learned_extras)))
         rows += [("Note", w) for w in m.warnings]
         self.facts.clear()
         for k, v in rows:
@@ -206,6 +220,9 @@ class OverviewView(View):
         self.facts.resizeColumnToContents(0)
 
     def clear(self) -> None:
+        self.show_problem("")
+        self.object_tile.info.setText("")
+        self.probe_tile.info.setText("")
         self.object_pane.clear()
         self.probe_pane.clear()
         self.modes.set_modes(np.zeros((0, 2, 2), np.complex64))

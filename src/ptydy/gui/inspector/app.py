@@ -359,7 +359,7 @@ class ResultInspector(PipelineApp):
         p = Path(path).expanduser()
         kind = fo.classify(p)
         if kind is None:
-            self._message(f"{p} is not a PtyRAD model file or output folder")
+            self._message(f"{p.name}: not a PtyRAD model file or output folder")
             return False
         self._ensure_main()
         if kind == "runs":
@@ -639,6 +639,9 @@ class ResultInspector(PipelineApp):
     def _load_failed(self, path: str, message: str) -> None:
         self.statusBar().showMessage(f"Could not read {message}", 8000)
         self.ribbon.status.setText(self.header.path.text())
+        if self.model is None and self.wanted in self.iterations \
+                and Path(path) == self.path_of(self.wanted):  # not a prefetch
+            self.views["overview"].show_problem(f"Could not read {message}")
 
     def context(self) -> Context:
         prev_it = prev = None
@@ -659,7 +662,7 @@ class ResultInspector(PipelineApp):
         if self.folder is None:
             self.header.set_status(fo.RunStatus(fo.SAVED, iteration=model.niter,
                                                 saved_iteration=model.niter,
-                                                planned=model.param("niter"), loss=model.loss,
+                                                planned=model.planned_iterations, loss=model.loss,
                                                 seconds_per_iter=model.avg_iter_t),
                                    shown=model.niter)
         else:

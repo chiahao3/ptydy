@@ -109,7 +109,7 @@ SPECS: dict[str, FigureSpec] = {s.key: s for s in [
     FigureSpec("tilt_avg", "Average object tilt", "plot_obj_tilts_avg", _has("avg_tilt_iters"),
                lambda m, f: dict(avg_tilt_iters=_lists(m.history["avg_tilt_iters"]),
                                  last_n_iters=10)),
-    FigureSpec("aberrations", "Probe aberrations (v2 aberration probe)",
+    FigureSpec("aberrations", "Probe aberrations (v2)",
                "plot_aberration_trajectories", _has("probe_aberr_iters"),
                lambda m, f: dict(probe_aberr_iters=_lists(m.history["probe_aberr_iters"]))),
 ]}

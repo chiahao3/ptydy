@@ -164,10 +164,10 @@ class AberrationFit:
 
     def as_ptyrad_yaml(self, decimals: int = 2) -> str:
         """The coefficients as PtyRAD params (v1: ``init_params.probe_aberrations``; v2:
-        ``model.probe.init.aberrations``)."""
+        ``probe.init.aberrations``)."""
         body = ", ".join(f"{k}: {round(v, decimals):g}" for k, v in self.coefficients.items())
         return (f"probe_aberrations: {{{body}}}\n"
-                "# v1: init_params.probe_aberrations;  v2: model.probe.init.aberrations\n"
+                "# v1: init_params.probe_aberrations;  v2: probe.init.aberrations\n"
                 f"# fitted to probe mode {self.mode} ({100 * self.mode_power:.1f} % of the "
                 f"intensity); phase RMS {self.phase_rms:.3f} rad, fidelity {self.fidelity:.4f}")
 

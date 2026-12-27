@@ -504,9 +504,9 @@ def test_aberration_track_tab_signed_cartesian(ins, run, qtbot):
     assert "C41a" in panel.track_curves and "C45b" in panel.track_curves
 
 
-def test_v2_aberration_probe_shows_ptyrad_coefficients(ins, tmp_path, qtbot):
+def test_v2_parametric_probe_shows_ptyrad_coefficients(ins, tmp_path, qtbot):
     d = tmp_path / "ab"
-    write_recon_folder(d, version="v2", iterations=(5, 10), probe_type="aberration")
+    write_recon_folder(d, version="v2", iterations=(5, 10), probe_type="parametric")
     ins.open_path(d)
     settle(qtbot, ins)
     ins.fit_aberrations()
@@ -690,6 +690,26 @@ def test_live_run_follows_new_models_and_log(ins, tmp_path, qtbot):
         f.write("2026 - ### The PtyRADSolver is finished in 9 sec ###\n")
     ins.refresh()
     assert ins.status.state == fo.FINISHED and not ins.timeline.follow_button.isVisible()
+
+
+def test_run_whose_model_cannot_be_read_says_why(ins, tmp_path, qtbot):
+    import h5py
+
+    old = write_recon_folder(tmp_path / "old", version="v2", iterations=(5, 10))
+    for p in old.glob("model_iter*.hdf5"):
+        with h5py.File(p, "w") as f:
+            f["dp"] = np.zeros(4)
+    ins.open_path(old)
+    settle(qtbot, ins)
+    ov = ins.views["overview"]
+    assert ins.model is None
+    assert ov.problem.isVisible() and "is not a PtyRAD model file" in ov.problem.text()
+    assert "NotAPtyradModel" not in ov.problem.text()
+    ins.refresh()
+    assert ov.problem.isVisible()  # stays while the folder is polled
+    ins.open_path(write_recon_folder(tmp_path / "new", version="v2", iterations=(5,)))
+    settle(qtbot, ins)
+    assert ins.model is not None and not ov.problem.isVisible()
 
 
 def test_folder_of_runs(ins, tmp_path, qtbot):

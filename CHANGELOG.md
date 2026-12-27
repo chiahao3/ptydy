@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Result inspector: PtyRAD v2 is read in the layout of **2.0.0.dev13**, the latest v2 tag
+  (`components/<name>/{optimized,fixed,derived,config}`, `calibration/`, `run/`,
+  `provenance/`, params as YAML text). PtyRAD v1 (1.x) is read as before. Files of the
+  private v2 development builds before that layout still open, with a note, through a separate
+  reader that is frozen and will be removed (`recon/v2_private.py`)
+- Planned iterations of an exact continuation (`resume.mode: exact`) count from the
+  iteration it continues (25 of 25, not 25 of 5)
+- *Params ▸ Saved in the model* shows a v2 file's own YAML text
+- `PyYAML` is a dependency (v2 files store their params as YAML)
+### Added
+- Inspector, v2: *Started from* (warm start / exact continuation and its source), *Also
+  learned* (learned tensors without a view of their own), the *Run* section in Metadata, and
+  the device from the model file when there is no log
+### Fixed
+- Time per iteration from a log line of a minute or more (*1 min 2.5 sec* was read as 2.5 s),
+  v1 and v2
+- The device of a JAX run is read from its log
+- A run whose model cannot be read says why on the Overview, until another model is shown
+  (it was in the status bar for 8 s, over blank panels)
 
 ## [0.6.0] - 2026-11-18
 ### Added

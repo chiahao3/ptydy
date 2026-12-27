@@ -2,7 +2,7 @@
 
 Two sources: the YAML that PtyRAD copied into the output folder (``copy_params``; the
 file as written, comments included), and the params saved in the model file (the
-validated params, defaults filled in), shown as YAML. The first is the default when the
+validated params, defaults filled in), shown as YAML (v2 saves the YAML itself). The first is the default when the
 folder has one.
 """
 
@@ -113,7 +113,8 @@ class ParamsView(View):
         elif source == "model":
             key = ("model", self.model.path)
             if key != self._shown:
-                self.text.set_text(as_yaml(self.model.params), keep_position=False)
+                self.text.set_text(self.model.params_text or as_yaml(self.model.params),
+                                   keep_position=False)
                 self._shown = key
             self.path.setText(f"params saved in {self.model.name} ({self.model.format_label})")
         else:

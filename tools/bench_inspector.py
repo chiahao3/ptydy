@@ -28,14 +28,13 @@ SCRATCH = Path(os.path.expanduser("~/scratch"))
 FILES = {
     "v1 tBL 4×583² obj, 4×128² probe": "ptydy_inspector/runs/v1_tBL_small/*/model_iter0024.hdf5",
     "v1 PSO 21×639² obj, 4×256² probe": "ptyrad_validate/PSO/runs/px_g1_c_b32/v1/*/model_iter0200.hdf5",
-    "v2 tBL 6×583² obj, 6×128² probe": "ptyrad_plotting/tBL_WSe2/final/2026*/model_iter0200.hdf5",
-    "v2 PSO aberration probe": "ptyrad_validate/PSO/runs/ab_kriv/v2/*/model_iter0200.hdf5",
-    "v2 PSO INR (hash tables)": "ptyrad_validate/PSO/runs/inr_default/v2/*/model_iter0200.hdf5",
-    "v2 tBL k-planes + warp fields": "ptyrad_reps/tBL_WSe2/runs/kplanes_s2_native8/*/model_iter0030.hdf5",
+    # v2: runs of the latest PtyRAD v2 tag (recon.model.V2_CHECKED)
+    "v2 pixel probe": "ptydy_inspector/runs/v2/*_pixel_*/model_iter*.hdf5",
+    "v2 parametric probe": "ptydy_inspector/runs/v2/*_param_*/model_iter*.hdf5",
 }
 FOLDERS = {
     "v1 tBL (12 saved, 205 files)": "ptydy_inspector/runs/v1_tBL_small/*",
-    "v2 tBL (20 saved, 403 files)": "ptyrad_plotting/tBL_WSe2/final/2026*",
+    "v2 pixel probe": "ptydy_inspector/runs/v2/*_pixel_*",
 }
 RUNS_ROOT = "ptyrad_validate"
 

@@ -25,9 +25,7 @@ os.environ.setdefault("PTYDY_NO_PRELOAD", "1")
 
 SCRATCH = Path(os.path.expanduser("~/scratch"))
 DEFAULT = ["ptyrad_validate/PSO/runs/px_g1_c_b32/v1/*",
-           "ptyrad_validate/PSO/runs/px_g1_c_b32/v2/*",
-           "ptyrad_validate/PSO/runs/ab_kriv/v2/*",
-           "ptyrad_plotting/tBL_WSe2/final/2026*"]
+           "ptydy_inspector/runs/v2/*"]
 
 
 def main() -> int:
