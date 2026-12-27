@@ -32,7 +32,7 @@ detector-frame coefficients are PtyRAD's `probe_aberrations` (1.x) /
    fast-acbf's own refinement, for all 8 `meas_flipT`, identical results: C10 147.7, C12
    35.3 Å at −28.6° (truth 36.1 at −28.2°), C21 at −52.3° (−56.3°), C23 at 41.5° (41.2°).
    Every other flip of the truth is ≥ 30° off in total.
-3. **Real data (FeReO4).** a PtyRAD 2 run
+3. **Real data (FeReO4).** A PtyRAD 2 run
    (aberration probe, `meas_flipT [1, 0, 1]`, no scan rotation, iteration 500) vs fast-acbf
    on the same array with flags (1, 0, 1). fast-acbf's own orientation search from scratch
    finds flipud = 1, fliplr = 0, transpose = 1 and a residual rotation of 2.5°.

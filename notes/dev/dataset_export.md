@@ -85,7 +85,7 @@
    converted), detector calibration as PtyRAD's `da` (mrad) or `dk` (Å⁻¹; nm⁻¹ converted)
    so no wavelength conversion is involved, kV, convergence angle (the calibration's,
    else fast-acbf's calibrated BF disk). Left out: `meas_Npix` of a non-square detector,
-   anything uncalibrated. **Not translated** : the orientation into
+   anything uncalibrated. **Not translated**: the orientation into
    `meas_flipT` / `pos_scan_affine` and the aberrations into `probe_aberrations` (the
    frame has been verified since: [acbf_ptyrad_parity.md](../acbf_ptyrad_parity.md)).
 7. **Plugins provide their metadata; the viewer stays task-agnostic** (`add_export_metadata`),
