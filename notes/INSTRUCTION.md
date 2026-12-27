@@ -295,7 +295,8 @@ no tabs of its own: it shows the dataset on screen in the data viewer.
 
 Reads the model files of **PtyRAD v1** (1.x) and **PtyRAD v2** (the rewrite; the
 latest tag, 2.0.0.dev13) without needing PtyRAD installed; the header says which format a
-file is. Files of earlier v2 development builds are not read.
+file is. Files of the private v2 development builds (October and November 2026)
+still open, with a note on the Overview; that support will be removed.
 
 - **Open:** drop a `model_iter*.hdf5`, a run's output folder, or a folder of runs (an
   `output/` folder, a hypertune study) on the window; or **Open ▸ Model file…** (Ctrl+O)

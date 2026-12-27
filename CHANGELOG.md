@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Result inspector: PtyRAD v2 is read in the layout of **2.0.0.dev13**, the latest v2 tag
   (`components/<name>/{optimized,fixed,derived,config}`, `calibration/`, `run/`,
-  `provenance/`, params as YAML text). PtyRAD v1 (1.x) is read as before. Files of earlier
-  v2 development builds are no longer read; opening one says so
+  `provenance/`, params as YAML text). PtyRAD v1 (1.x) is read as before. Files of the
+  private v2 development builds before that layout still open, with a note, through a separate
+  reader that is frozen and will be removed (`recon/v2_private.py`)
 - Planned iterations of an exact continuation (`resume.mode: exact`) count from the
   iteration it continues (25 of 25, not 25 of 5)
 - *Params ▸ Saved in the model* shows a v2 file's own YAML text

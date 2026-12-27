@@ -18,9 +18,8 @@ Two layouts are read, told apart by what the file holds, not by its version stri
   :attr:`ReconModel.extra_tensors` without being read. A newer schema is read with the
   v2 reader and flagged in :attr:`ReconModel.warnings`.
 
-  Earlier v2 development builds wrote another layout under the same schema number
-  (``components/<name>/tensors``, no ``provenance/``). They were never released and are
-  refused with a message that says so.
+  The private v2 development builds of October and November 2026 wrote other layouts under
+  the same schema number: :mod:`.v2_private` (frozen, to be removed) reads those.
 
 Conventions kept from PtyRAD (``ptyrad.analysis.extract``): arrays are ``[y, x]`` with
 rows down; the object is ``(omode, Nz, Ny, Nx)`` and the complex object is
@@ -44,7 +43,7 @@ from typing import Any
 import h5py
 import numpy as np
 
-from . import h5
+from . import h5, v2_private
 
 V1 = "ptyrad-v1"
 V2 = "ptyrad-v2"
@@ -215,7 +214,11 @@ class ReconModel:
     @property
     def learned_extras(self) -> list[str]:
         """The names in :attr:`extra_tensors` that the run optimised."""
-        return sorted(k for k, v in self.extra_tensors.items() if "/optimized/" in v.path)
+        def learned(name: str) -> bool:
+            component, tensor = name.split(".", 1)
+            return tensor in self.components.get(component, {}).get("optimized", {})
+
+        return sorted(filter(learned, self.extra_tensors))
 
     # ------------------------------------------------------------------ basics
     @property
@@ -412,17 +415,12 @@ class ReconModel:
 
 
 # ---------------------------------------------------------------------- reading
-def is_unreleased_v2(f: h5py.File) -> bool:
-    """Written by an early v2 development build, whose layout is not read any more."""
-    return "ptyrad_schema" in f and "components" in f and "provenance" not in f
-
-
 def detect_format(f: h5py.File) -> tuple[str, int] | None:
     """``(format, schema)`` of an open file, or ``None`` if it is not a PtyRAD model that
     can be read."""
-    if is_unreleased_v2(f):
-        return None
-    if "components" in f and "ptyrad_schema" in f:
+    if v2_private.applies(f):  # v2_private
+        return V2, KNOWN_V2_SCHEMA  # v2_private
+    if "ptyrad_schema" in f and "components/object/derived/amp" in f:
         try:
             schema = int(h5.read_dataset(f["ptyrad_schema"]))
         except (TypeError, ValueError):
@@ -446,21 +444,6 @@ def is_model_file(path: str | os.PathLike) -> bool:
         return False
 
 
-def why_not_a_model(path: str | os.PathLike) -> str:
-    """Why :func:`is_model_file` refuses ``path``, for a message."""
-    try:
-        with h5py.File(path, "r") as f:
-            if is_unreleased_v2(f):
-                return UNRELEASED_V2
-    except (OSError, ValueError):
-        pass
-    return "not a PtyRAD model file or output folder"
-
-
-UNRELEASED_V2 = (f"written by an early PtyRAD 2 development build, whose layout is no longer "
-                 f"read; ptydy reads PtyRAD 1.x and {V2_CHECKED}")
-
-
 def open_model(path: str | os.PathLike, arrays: bool = True,
                params: dict | None = None) -> ReconModel:
     """Read a PtyRAD model file of either layout. ``arrays=False`` leaves the object
@@ -473,8 +456,6 @@ def open_model(path: str | os.PathLike, arrays: bool = True,
         raise FileNotFoundError(path)
     with h5py.File(path, "r") as f:
         found = detect_format(f)
-        if found is None and is_unreleased_v2(f):
-            raise NotAPtyradModel(UNRELEASED_V2)
         if found is None:
             raise NotAPtyradModel(f"{path} is not a PtyRAD model file (neither the v1 "
                                   "'optimizable_tensors' nor the v2 'components' layout)")
@@ -482,6 +463,8 @@ def open_model(path: str | os.PathLike, arrays: bool = True,
         m = ReconModel(path=path, format=fmt, schema=schema)
         if fmt == V1:
             _read_v1(f, m, arrays, params)
+        elif v2_private.applies(f):  # v2_private
+            v2_private.read(f, m, arrays)  # v2_private
         else:
             _read_v2(f, m, arrays, params)
             if schema > KNOWN_V2_SCHEMA:

@@ -359,9 +359,7 @@ class ResultInspector(PipelineApp):
         p = Path(path).expanduser()
         kind = fo.classify(p)
         if kind is None:
-            from ...recon.model import why_not_a_model
-
-            self._message(f"{p}: {why_not_a_model(p)}")
+            self._message(f"{p.name}: not a PtyRAD model file or output folder")
             return False
         self._ensure_main()
         if kind == "runs":

@@ -18,7 +18,6 @@ from ptydy.recon.model import (
     open_model,
     param,
     planned_iterations,
-    why_not_a_model,
 )
 from ptydy.recon.synthetic import V1_PARAMS, V2_PARAMS, write_v1_model, write_v2_model
 
@@ -152,21 +151,15 @@ def test_v2_resumed_runs(tmp_path):
     assert planned_iterations(renamed, first=21) == 25  # the log does
 
 
-def test_early_v2_development_files_are_refused_by_name(tmp_path):
-    """They used the same schema number with another layout and were never released."""
-    p = tmp_path / "model_iter0010.hdf5"
-    with h5py.File(p, "w") as f:
-        f["ptyrad_schema"] = 2
-        f["components/object/tensors/amp"] = np.ones((1, 1, 4, 4))
-        f["model_meta/dx"] = 0.1
-    assert not is_model_file(p)
-    assert "development build" in why_not_a_model(p)
-    with pytest.raises(NotAPtyradModel, match="development build"):
-        open_model(p)
-    other = tmp_path / "data.hdf5"
-    with h5py.File(other, "w") as f:
-        f["dp"] = np.zeros(2)
-    assert why_not_a_model(other).startswith("not a PtyRAD model")
+def test_other_hdf5_files_are_refused(tmp_path):
+    for name in ("dp", "components/object/config/type"):
+        p = tmp_path / "data.hdf5"
+        with h5py.File(p, "w") as f:
+            f["ptyrad_schema"] = 2
+            f[name] = 1
+        assert not is_model_file(p)
+        with pytest.raises(NotAPtyradModel):
+            open_model(p)
 
 
 def test_walk_lists_soft_links(tmp_path):

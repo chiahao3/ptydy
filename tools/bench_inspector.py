@@ -28,7 +28,7 @@ SCRATCH = Path(os.path.expanduser("~/scratch"))
 FILES = {
     "v1 tBL 4×583² obj, 4×128² probe": "ptydy_inspector/runs/v1_tBL_small/*/model_iter0024.hdf5",
     "v1 PSO 21×639² obj, 4×256² probe": "ptyrad_validate/PSO/runs/px_g1_c_b32/v1/*/model_iter0200.hdf5",
-    # v2: runs of the latest PtyRAD v2 tag (recon.model.V2_CHECKED); earlier builds are not read
+    # v2: runs of the latest PtyRAD v2 tag (recon.model.V2_CHECKED)
     "v2 pixel probe": "ptydy_inspector/runs/v2/*_pixel_*/model_iter*.hdf5",
     "v2 parametric probe": "ptydy_inspector/runs/v2/*_param_*/model_iter*.hdf5",
 }
