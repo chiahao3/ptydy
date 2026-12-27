@@ -83,11 +83,6 @@ per app under a ptydy-only main menu). Three apps so far:
 Things Claude could not verify (no display; offscreen screenshots only) or that need a
 scientist's judgement. Note findings in §8; anything that fails becomes P0 in §3.
 
-- [ ] **Interactive feel.** Drag the circle/annulus detector and the scan point on a large
-      dataset (C60, 4.3 GB): updates on release, live while dragging under 512 MB
-      (`LIVE_LIMIT_BYTES`). Is that the right threshold?
-- [ ] **Keyboard.** W A S D / I J K L (+Shift) with focus in the image panes (the main
-      window handles the keys; check that a focused widget does not swallow them).
 - [ ] **Windows / macOS.** Start, open a file by drag and drop, themes (View ▸ Theme).
 - [ ] **fast-acbf Simple Menu on the demo dataset** (`fast-acbf/data/Figure 4`, flipud,
       80 kV, 0.43 Å): the Simple Menu tcBF settles at C10 ≈ −30 Å while the notebook starts
@@ -95,22 +90,6 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
 - [ ] **iCoM rotation sign.** `core.detectors.rotate_com` uses the standard rotation matrix
       in (x = col, y = row) with rows pointing down (positive = clockwise on screen). Check
       against py4DSTEM's `QR_rotation` sign on a dataset with a known rotation.
-- [ ] **Session 2 layout (needs a display).** Start page, ribbon, per-pane footers and
-      the mini histograms at 1080p and on a laptop screen. The ribbon has no overflow
-      handling yet: with the fast-acbf group it sets a minimum window width of ~1165 px
-      (measured offscreen; the dataset summary on the right is cut, never widens it). Is
-      the Auto / range split button discoverable? Colour-map and scaling defaults.
-- [ ] **Shortcuts.** Ctrl+O / Ctrl+W / Ctrl+K / Ctrl+R and W A S D work only while the data
-      viewer is on screen (app-scoped); Ctrl+1 / Ctrl+2 switch apps.
-- [ ] **fast-acbf dashboard (session 3).** Button rows, side views, depth stack speed on a
-      large dataset (each slice is a full reconstruction), ortho view readability (depth
-      scaled to fit is usually a strong compression).
-- [ ] **Dashboard feedback round (session 3).** Ortho handles (15 px circles) easy to
-      grab? Arrow defaults (2.5 px shafts, heads 35 % of the arrow, ≤ 400 arrows); χ
-      defaults to Gray 2π (user), Cyclic 2π is CET-C2. Stack B/C range = pooled
-      0.5–99.5 % of all slices: does it look right on a long defocus series? Is the
-      *Axes* toggle's wording clear, and is "Output frame" the right default? Footers now
-      share one height (the tallest view's), which leaves some empty space in 2D.
 - [ ] **3D stack export (session 6).** In fast-acbf 3D, *Export → TIFF stack* of the
       reconstruction, a probe view and χ: does the file open as a z-stack in Fiji (ψ as
       `(Z, 2, Y, X)`), and are the default names (`tcbf_stack`, `probe_cplx_stack`, …) right?
@@ -121,48 +100,15 @@ scientist's judgement. Note findings in §8; anything that fails becomes P0 in �
       CPU / memory use at start-up bother anyone browsing only (`PTYDY_NO_PRELOAD=1`)?
 - [ ] **Calibration dialog.** "Set pixel from circle" with the BF disk and the known
       convergence angle gives the expected mrad/px.
-- [ ] **Result inspector (session 7), with a display.** Open a few of your v1 and v2 runs
-      (and a live one): is the dashboard the right first view, are the tiles the right
-      four, is anything crowded at 1080p / on a laptop? Playback speed and the Follow
-      latest behaviour on a real job; the runs panel on a big `output/` folder.
 - [ ] **Aberration fit (session 7).** On a probe whose aberrations you know (a simulated
       dataset, or a corrector readout): C10 / C12 / C21 / C23 / C30 values and signs.
       Checked against `make_stem_probe` only; fit and propagation agree on real runs
       (C10 ≈ −z_focus). Is order 3 / threshold 0.25 / the strongest mode the right default?
-- [ ] **Inspector feedback round 2 (2026-10-19).** Slice sliders (object Slice / Ortho,
-      probe Plane): the right place and width? Propagation marks: are the labels
-      readable on your runs, is the shaded slab enough or should the object slices be
-      drawn (open question in the notes)? Switch amplitude (Sqrt) → phase → amplitude on
-      the probe: does each come back as you left it? Aberration drawer: is ±π/4 the
-      right default residual range, and does the Maréchal verdict agree with your
-      judgement of a good fit?
 - [x] **Several runs open (session 8, 2026-10-19): pick a switcher.** Chosen: tabs + the
       files panel, hidden by default (released in 0.3.0).
-- [ ] **Several runs open, in use.** With a display: tab widths with long names, the
-      files panel's thumbnails, Ctrl+Tab. Does the carried-over iteration / zoom /
-      contrast help or surprise? Open questions in
-      [notes/dev/result_inspector.md](notes/dev/result_inspector.md).
-- [ ] **Several datasets open in the viewer (session 9), with a display.** Tabs with
-      EMPAD datasets from a real session (names, widths), Ctrl+Tab, the files panel's
-      folder browser on a network drive (it lists in the background), a fast-acbf run
-      finishing after a switch. Is keeping the colour map / levels per dataset right, or
-      should they carry over as in the inspector? Is the solver budget (25 % of RAM, ≤ 4)
-      right on the old Windows machine? Open questions in
-      [notes/dev/data_viewer_tabs.md](notes/dev/data_viewer_tabs.md).
-- [ ] **Dataset ▸ Transform (session 10), with a display.** Drag the crop boxes and their
-      handles on a 1 GB dataset (snapping, staying inside, the dots with ::2 and bin 2);
-      the dialog's size next to the panes; *Keep* / *Replace* and reopening after a
-      replace. On a dataset whose orientation you know: flip the detector and check that
-      iCoM and fast-acbf still look right (fast-acbf: acBF corr 0.964 after a detector
-      flip, see open question 1 in
-      [notes/dev/data_viewer_transform.md](notes/dev/data_viewer_transform.md)).
 - [ ] **Inspector conventions.** Fourier phase as −arg ψ(k); object depth sum = summed
       phase (or its mean), amplitude depth mean (default) or product (obja_zmean / obja_zprod); "scanned area" = PtyRAD's `*_crop` box; v1 position
       refinement measured against the first saved model.
-- [ ] **Positions tab (session 13), with a display.** On a 128² and a 256² scan: is
-      *Max* 1024 at 6 px readable, is the 16 px arrow head right, does *Range Scan* keep
-      the drifting positions in view while you play through the iterations? Open
-      questions in [notes/dev/result_inspector.md](notes/dev/result_inspector.md).
 
 ## 3. Next actions (prioritized; each has "done when")
 
