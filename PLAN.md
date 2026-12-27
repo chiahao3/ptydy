@@ -430,6 +430,8 @@ tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screens
   `PTYDY_TEST_RUNS`: PtyRAD run folders sorted into `v1/` and `v2/`. Without them the tests
   skip, so check the skip count. The FeReO4 parity test needs `FeReO4/data.mat` and
   `FeReO4/run/` (links) under `PTYDY_TEST_DATA`, the C60 test `emdfile/C60_120kV.hdf5`.
+  `test_real_v2_folder_with_figures` takes the first `v2/` folder with `_pixel_` in its name:
+  a finished run that saved both the loss and the probe-propagation figure.
 - **PtyRAD's log "in N sec" is compute time,** not the time between iterations; ETAs use
   the line time stamps.
 
