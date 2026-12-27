@@ -5,6 +5,7 @@ here so that nothing else depends on it."""
 from __future__ import annotations
 
 import json
+import os
 
 import h5py
 import numpy as np
@@ -173,7 +174,9 @@ def test_a_run_of_such_files_in_the_inspector(tmp_path, qtbot):
     run = tmp_path / "run"
     run.mkdir()
     for it in (5, 10):
-        write_tensors_model(run / f"model_iter{it:04d}.hdf5", iteration=it, parametric=True)
+        p = run / f"model_iter{it:04d}.hdf5"
+        write_tensors_model(p, iteration=it, parametric=True)
+        os.utime(p, (p.stat().st_mtime - 60,) * 2)  # not a file still being written
     assert classify(run) == "run" and ReconFolder(run, settle_s=0).planned_iterations() == 20
     win = MainWindow(settings=QtCore.QSettings(str(tmp_path / "s.ini"),
                                                QtCore.QSettings.Format.IniFormat),
