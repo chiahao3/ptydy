@@ -23,6 +23,7 @@ src/ptydy/gui/inspector/    the app: app.py (pages, ribbon, polling, playback), 
                             positions_view.py, figures_view.py, metadata_view.py, log_view.py
 src/ptydy/gui/widgets/ortho.py   OrthoView, moved from the fast-acbf plugin (re-exported there)
 tools/inspector_smoke.py    offscreen run on real outputs: every tab, screenshots, --play, --watch
+tools/bench_responsiveness.py  each open, step and chip, in ms (real or synthetic runs)
 tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, start-up
 ```
 
@@ -441,3 +442,48 @@ brush, so the scan-order colours use 64 shared brushes. The fixed range was chec
 | axes in Å | no `dx` | the Å chip is disabled |
 | positions | PtyRAD `codex/AD-affine` side branch | unsupported: the affine is left out (decision 16) |
 | phase depth mean | modes, FFT, Δ previous save | works (the amplitude mean's path) |
+
+## Response speed (2026-12-29)
+
+Asked by the user: slow on opening files, stepping and switching chips. Decisions:
+
+1. **Read what is on screen.** `ModelLoader.request(path, arrays)`: the phase alone for the
+   overview, positions and the object's phase; the amplitude (the other half of the file)
+   when the object tab shows it, or once the user stays 0.3 s on a model there
+   (`COMPLETE_MS`), so the chip is usually instant. The first saved model, needed only as
+   the positions' reference, is read without its object.
+2. **The newest request wins.** A request for a model not being read stops all other reads
+   (`h5.Cancelled`, checked every 4 MB). If it was already being read ahead, the others go on
+   (playback).
+3. **`h5.read_array` bypasses h5py for contiguous arrays** (offset from h5py, then plain
+   reads in 4 threads). h5py's lock made every read wait for the one before. Chunked,
+   compressed, external or user-block files still go through h5py.
+4. **Projections belong to the model** (`ReconModel.keep`, `views.object_image`): computed in
+   the read's own job for the tab on screen, counted in the cache's bytes, read-only.
+   *Δ* sums and means are still taken of the voxels' differences: the difference of two
+   float32 means is 4e-5 off for a small change.
+5. **Same images.** 144 views of a v1 and a v2 run (every quantity, depth, field and *Δ*, the
+   probe views, the propagation) rendered by v0.7.0 and by this branch: values equal within
+   1.4e-6 relative, levels equal, pixels within 3 of 255.
+
+Timings, v0.7.0 → this branch (synthetic v2 runs, 4 cores, offscreen, median, ms until
+painted):
+
+| | 40 × 799² object, 374 MB files, local disk |
+|---|---|
+| first open | 1084 → 353 |
+| second run | 549 → 239 |
+| step, cached: overview / object / positions | 60 / 49 / 58 → 33 / 20 / 32 |
+| slider dragged over 5 saves | 778 → 268 |
+| Amplitude / Complex / Ortho | 46 / 1600 / 614 → 19 / 84 / 172 |
+| probe: Fourier / Real space | 62 / 53 → 19 / 10 |
+
+| | 12 × 511² object, 66 MB files, sshfs with 2 ms latency and at most 110 MB/s |
+|---|---|
+| first open | 3739 → 1248 |
+| second run | 3128 → 1016 |
+| slider dragged over 8 saves | 10798 → 1965 |
+
+Not measured: the user's own runs and cluster mount. Still on the GUI thread: indexing a
+folder and its log when a run is opened, and the levels of an ortho stack (most of its
+172 ms).

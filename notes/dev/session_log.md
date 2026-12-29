@@ -337,6 +337,11 @@ history is kept, so the old files stay readable in it.
 cleanup (PR 2), both squash merged into `dev`; `main` fast-forwarded to `dev`, tag `v0.7.0`,
 GitHub release → PyPI.
 
+**Inspector response speed (2026-12-29, PR 4, from `dev` = v0.7.0).** Reads: the phase first,
+the newest request wins, no h5py lock for large arrays. Projections kept with the model, the
+complex product from its parts, faster percentiles, tabs built when shown. Images checked
+against v0.7.0. Notes and timings: result_inspector.md, *Response speed*.
+
 ## Release, branch and test history (up to v0.6.0)
 
 These were the *version*, *branches* and *tests* rows of PLAN §1.

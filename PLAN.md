@@ -57,6 +57,7 @@ QT_QPA_PLATFORM=offscreen python tools/gui_smoke.py ../phaser/sample_data/experi
     --out /tmp/ptydy_smoke                    # screenshots + error report (add --acbf for fast-acbf)
 QT_QPA_PLATFORM=offscreen python tools/inspector_smoke.py ~/scratch/ptyrad_plotting/tBL_WSe2/final/2026* \
     --out ~/scratch/ptydy_inspector/smoke --play   # result inspector: every tab; --watch 1800 follows a live job
+python tools/bench_responsiveness.py [RUN ...]  # inspector: each open, step and chip, in ms
 python tools/bench_inspector.py               # reads vs load_ptyrad, folders, fit, propagation, start-up
 ptydy ../fast-acbf/data/Figure\ 4/scan_x128_y128.raw   # interactive (needs a display)
 ```
@@ -403,6 +404,13 @@ tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screens
   that as a regression). Compare two `git worktree`s under `~/scratch`.
 - **`deleteLater` leaves a widget drawn** until the event loop deletes it: hide it first
   when replacing widgets in place (the inspector's mode thumbnails were drawn twice).
+- h5py reads one dataset at a time in the whole process (a global lock, held for the whole
+  read): on a mount, the model on screen waited for the ones read ahead. Read large arrays
+  with `recon.h5.read_array`.
+- A widget added to a visible layout is only visible after the next event: call `show()`
+  if code asks `isVisible()` right away (the inspector's lazily built tabs).
+- pyqtgraph's gradient bar makes a graphics item per colour stop: never give it a 256-colour
+  map (`ImagePane._set_gradient`).
 - **Qt setters reject numpy booleans** (`setVisible(np.bool_)`, pyqtgraph `setLogMode`):
   wrap comparisons of numpy values in `bool()`.
 - **A word-wrapped `QLabel` in a layout** gets one line's height; give it a minimum

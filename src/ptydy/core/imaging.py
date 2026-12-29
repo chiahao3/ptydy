@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -43,7 +44,7 @@ def scale(image: np.ndarray, mode: Scaling, floor: float | None = None) -> np.nd
 def percentile_levels(image: np.ndarray, low: float = 0.1,
                       high: float = 99.9) -> tuple[float, float]:
     """Display levels at the given percentiles of the finite values (never equal)."""
-    finite = np.asarray(image)[np.isfinite(image)]
+    finite = _finite(np.asarray(image))
     if finite.size == 0:
         return 0.0, 1.0
     lo, hi = (float(v) for v in _percentiles(finite, (low, high)))
@@ -64,6 +65,15 @@ def _percentiles(a: np.ndarray, q: tuple[float, float]) -> list[float]:
     if a.size < LARGE:
         return list(np.percentile(a, q))
     sample = np.sort(a[:: a.size // 100_000])
+    parts = np.array_split(a, 4)
+
+    def bracket(lo, hi) -> tuple[np.ndarray, int]:
+        """The values from ``lo`` to ``hi``, sorted, and how many are below ``lo``."""
+        found = pool.map(lambda x: (x[(x >= lo) & (x <= hi)], np.count_nonzero(x < lo)), parts)
+        near, below = zip(*found, strict=True)
+        return np.sort(np.concatenate(near)), int(sum(below))
+
+    pool = ThreadPoolExecutor(len(parts))  # numpy lets them run side by side
     out = []
     for p in q:
         at = p / 100 * (a.size - 1)
@@ -72,14 +82,21 @@ def _percentiles(a: np.ndarray, q: tuple[float, float]) -> list[float]:
         lo = sample[int(i - 0.005 * sample.size)] if i > 0.005 * sample.size else -np.inf
         up = int(i + 0.005 * sample.size) + 1
         hi = sample[up] if up < sample.size else np.inf
-        near = np.sort(a[(a >= lo) & (a <= hi)])
-        k -= int(np.count_nonzero(a < lo))
+        near, below = bracket(lo, hi)
+        k -= below
         if not (0 <= k and k + 1 < near.size or k == near.size - 1 and hi == np.inf):
             out.append(float(np.percentile(a, p)))  # an unlucky sample
             continue
         x, y = float(near[k]), float(near[min(k + 1, near.size - 1)])
         out.append(x + (y - x) * (at - int(at)))
+    pool.shutdown()
     return out
+
+
+def _finite(a: np.ndarray) -> np.ndarray:
+    """The finite values of ``a`` (``a`` itself when all are: no copy)."""
+    ok = np.isfinite(a)
+    return a if ok.all() else a[ok]
 
 
 def hann2d(shape: tuple[int, int]) -> np.ndarray:
@@ -170,7 +187,7 @@ def image_stats(image: np.ndarray) -> dict[str, float]:
     """Min, max, mean, sum and standard deviation of the finite values."""
     a = np.asarray(image)
     a = np.abs(a) if np.iscomplexobj(a) else a
-    finite = a[np.isfinite(a)]
+    finite = _finite(a)
     if finite.size == 0:
         return {k: float("nan") for k in ("min", "max", "mean", "sum", "std")}
     return {"min": float(finite.min()), "max": float(finite.max()),

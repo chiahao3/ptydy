@@ -380,9 +380,10 @@ class ObjectView(View):
         else:
             at = min(self.slice, nz - 1)
             where = f"slice {at} of {nz}"
-        img = views.object_image(m, q, self.mode, at, self.fov)
-        if before is not None:  # both projected, then subtracted
-            img = img - views.object_image(before, q, self.mode, at, self.fov)
+        if before is not None:
+            img = views.object_change(m, before, q, self.mode, at, self.fov)
+        else:
+            img = views.object_image(m, q, self.mode, at, self.fov)
         title = f"Object {what}"
         self.pane.kspace = None
         if self.fft:

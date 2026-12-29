@@ -141,3 +141,15 @@ def test_large_stacks_in_threads_give_the_same(monkeypatch, model):
     model.derived.clear()
     for (q, d), want in zip(kinds, one, strict=True):
         np.testing.assert_array_equal(views.object_image(model, q, depth=d), want)
+
+
+def test_change_between_two_saves(tmp_path):
+    a, b = (open_model(write_v2_model(tmp_path / f"model_iter{i:04d}.hdf5", iteration=i))
+            for i in (5, 6))
+    for quantity, name in (("phase", "obj_phase"), ("amplitude", "obj_amp")):
+        now, before = getattr(b, name)[0], getattr(a, name)[0]
+        np.testing.assert_array_equal(
+            views.object_change(b, a, quantity, depth="mean", fov="full"),
+            (now - before).mean(0))  # the voxels' differences, not of two rounded means
+    np.testing.assert_allclose(views.object_change(b, a, "amplitude", depth="prod", fov="full"),
+                               b.obj_amp[0].prod(0) - a.obj_amp[0].prod(0))

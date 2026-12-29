@@ -490,7 +490,11 @@ class ReconFolder:
         return min(nxt, planned) if planned else nxt
 
     def newest_mtime(self) -> float | None:
-        paths = [*self.models.values(), *([self.log.path] if self.log.path else [])]
+        """Of the log and the model of the highest iteration (the last ones written; asking
+        for every model's would be a request each, per poll, on a network mount)."""
+        models = self.models
+        paths = [*([models[max(models)]] if models else []),
+                 *([self.log.path] if self.log.path else [])]
         times = [t for t in map(_mtime, paths) if t is not None]
         return max(times) if times else None
 

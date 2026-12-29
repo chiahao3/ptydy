@@ -119,6 +119,19 @@ def object_image(m: ReconModel, quantity: str = "phase", mode: int | None = None
                   lambda: _projection(m, quantity, mode, depth, fov))
 
 
+def object_change(m: ReconModel, before: ReconModel, quantity: str = "phase",
+                  mode: int | None = None, depth: str | int = "sum",
+                  fov: str = "scan") -> np.ndarray:
+    """:func:`object_image` of ``m`` minus that of ``before``. A sum or mean is taken of
+    the voxels' differences (a small change would drown in the rounding of two sums); a
+    product does not split that way: both are projected, then subtracted."""
+    if depth not in ("sum", "mean"):
+        return (object_image(m, quantity, mode, depth, fov)
+                - object_image(before, quantity, mode, depth, fov))
+    return _parallel(lambda a, b: project(a - b, depth), object_stack(m, quantity, mode, fov),
+                     object_stack(before, quantity, mode, fov))
+
+
 def _projection(m: ReconModel, quantity: str, mode: int | None, depth: str,
                 fov: str) -> np.ndarray:
     if quantity == "complex" and depth == "prod" and (mode is not None or m.n_omodes <= 1):

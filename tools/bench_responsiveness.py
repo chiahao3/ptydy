@@ -6,7 +6,9 @@ its iterations and switching chips, from the call until the window is painted (o
 Without folders it writes synthetic v2 runs of a realistic size to a temporary folder
 (``--slices``, ``--scan``, ``--probe``, ``--saves``). Every number is the median over
 ``--rounds``; ``gui`` is the longest the event loop was blocked in one go, i.e. how long
-the window did not react, ``total`` the time until everything asked for is on screen.
+the window did not react, ``shown`` the time until the iteration asked for is painted (a
+chip that computes in the background, e.g. *Propagate*, is done at ``idle``), ``idle`` the
+time until the reads ahead are done too.
 """
 
 from __future__ import annotations
@@ -78,12 +80,18 @@ def main() -> int:
     def settled() -> bool:
         return not ins.loader.busy() and pool.activeThreadCount() == 0
 
-    def measure(fn) -> tuple[float, float]:
-        """(longest block of the event loop, time until idle) of ``fn`` in ms."""
+    def on_screen() -> bool:
+        return ins.model is not None and ins.wanted is not None \
+            and Path(ins.model.path) == ins.path_of(ins.wanted)
+
+    def measure(fn) -> tuple[float, float, float]:
+        """(longest block of the event loop, time until the iteration asked for is painted,
+        time until idle) of ``fn`` in ms."""
         t0 = time.perf_counter()
         fn()
         app.processEvents()
         blocked = last = time.perf_counter() - t0
+        shown = last if on_screen() else None
         quiet = 0
         while quiet < 3:
             t = time.perf_counter()
@@ -93,14 +101,18 @@ def main() -> int:
                 last, quiet = time.perf_counter() - t0, 0
             else:
                 quiet += 1
+            if shown is None and on_screen():
+                app.processEvents()
+                shown = time.perf_counter() - t0
             blocked = max(blocked, dt)
             time.sleep(2e-4)
-        return 1e3 * blocked, 1e3 * last
+        return 1e3 * blocked, 1e3 * (last if shown is None else shown), 1e3 * last
 
-    def record(name: str, samples: list[tuple[float, float]]) -> None:
-        gui, total = (statistics.median(s[i] for s in samples) for i in (0, 1))
-        results[name] = {"gui_ms": gui, "total_ms": total, "n": len(samples)}
-        print(f"  {name:42s} gui {gui:8.1f} ms   total {total:8.1f} ms", flush=True)
+    def record(name: str, samples: list[tuple[float, float, float]]) -> None:
+        gui, shown, idle = (statistics.median(s[i] for s in samples) for i in range(3))
+        results[name] = {"gui_ms": gui, "shown_ms": shown, "idle_ms": idle, "n": len(samples)}
+        print(f"  {name:42s} gui {gui:8.1f} ms   shown {shown:8.1f} ms   idle {idle:8.1f} ms",
+              flush=True)
 
     for r in runs:
         evict(r)
@@ -146,7 +158,7 @@ def main() -> int:
         measure(scrub)
         ins.model_shown.disconnect(slot)
         first = next(t for n, t in shown if n == ins.iterations[0])
-        results["scrub to the first iteration"] = {"total_ms": 1e3 * first}
+        results["scrub to the first iteration"] = {"shown_ms": 1e3 * first}
         print(f"  {'drag the slider to the first iteration':42s} shown after {1e3 * first:8.1f} ms")
 
     def chips(tab: str, sequence) -> None:
@@ -193,6 +205,8 @@ def main() -> int:
     if len(runs) > 1 and "switch" in args.only:
         for tab in ("overview", "object"):
             ins.show_tab(tab)
+            for i in (1, 0):  # both runs in the cache
+                measure(lambda i=i: ins.open_path(runs[i]))
             record(f"switch run, {tab}", [measure(lambda i=i: ins.open_path(runs[i % 2]))
                                           for i in range(1, 2 * args.rounds + 1)])
     if args.out:
