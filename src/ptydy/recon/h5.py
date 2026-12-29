@@ -135,7 +135,9 @@ def read_array(path: str, name: str, cancel: threading.Event | None = None) -> n
 
 def _in_one_piece(f: h5py.File, ds: h5py.Dataset) -> bool:
     return (ds.size > 0 and ds.chunks is None and not ds.external and not ds.is_virtual
-            and ds.dtype.kind in "iuf" and f.userblock_size == 0)
+            and ds.dtype.kind in "iuf" and f.userblock_size == 0
+            # not reached through a link to another file, where its offset belongs to
+            and h5py.h5o.get_info(ds.id).fileno == h5py.h5o.get_info(f.id).fileno)
 
 
 def _read_slices(ds: h5py.Dataset, cancel: threading.Event | None) -> np.ndarray:
