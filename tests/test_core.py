@@ -265,3 +265,24 @@ def test_a_stack_takes_one_log_floor():
     lo, hi = imaging.stack_levels(stack, 0, 100, scaling=imaging.Scaling.LOG,
                                   max_zero_fraction=1.0)
     assert (lo, hi) == pytest.approx((-3.0, 3.0))
+
+
+@pytest.mark.parametrize("kind", ["normal", "ties", "constant", "outliers", "striped"])
+def test_percentiles_of_a_large_array(monkeypatch, kind):
+    """Bracketed percentiles equal numpy's, also where the sample misleads."""
+    from ptydy.core import imaging
+
+    monkeypatch.setattr(imaging, "LARGE", 1000)
+    rng = np.random.default_rng(1)
+    a = rng.normal(size=300_000).astype(np.float32)
+    if kind == "ties":
+        a = np.round(a)
+    elif kind == "constant":
+        a[:] = 3
+    elif kind == "outliers":
+        a[:50] = 1e6
+    elif kind == "striped":  # the sample (every 3rd value) sees only one of the stripes
+        a[::3] += 100
+    for q in ((0.0, 100.0), (0.5, 99.5), (2.0, 98.0), (50.0, 50.0)):
+        np.testing.assert_allclose(imaging._percentiles(a, q),
+                                   np.percentile(a.astype(np.float64), q), rtol=1e-6)

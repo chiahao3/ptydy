@@ -31,6 +31,7 @@ Start-up cost: only the start page and the ribbon are built with the window; the
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -50,11 +51,35 @@ if TYPE_CHECKING:
 
 REFRESH_LIVE_MS = 2000
 REFRESH_IDLE_MS = 15000
+COMPLETE_MS = 300
+"""On the object tab, the amplitude is read once the user stays this long on a model."""
 RECENT_KEY = "inspector/recent"
 FILES_PANEL_KEY = "inspector/files_panel"
 """Whether the files panel is shown (hidden until the user shows it)."""
 MAX_RECENT = 8
 TABS = ("overview", "object", "probe", "positions", "figures", "metadata", "params", "log")
+
+
+class LazyViews(Mapping):
+    """The tabs by key. A tab is built when it is first asked for: all of them take about
+    half a second, which the first open would wait for."""
+
+    def __init__(self, classes: dict, on_built):
+        self.classes = classes
+        self.built: dict = {}
+        self._on_built = on_built
+
+    def __getitem__(self, key: str):
+        if key not in self.built:
+            view = self.built[key] = self.classes[key]()
+            self._on_built(key, view)
+        return self.built[key]
+
+    def __iter__(self):
+        return iter(self.classes)
+
+    def __len__(self) -> int:
+        return len(self.classes)
 
 
 class InspectorEmpty(QtWidgets.QWidget):
@@ -143,6 +168,7 @@ class ResultInspector(PipelineApp):
         self.loader = ModelLoader(parent=self)
         self.loader.loaded.connect(self._loaded)
         self.loader.failed.connect(self._load_failed)
+        self.loader.images = self._images_ahead
         self.session = OpenRuns()
         self.current: OpenRun | None = None
         """The run on screen."""
@@ -162,10 +188,14 @@ class ResultInspector(PipelineApp):
         self.pages.addWidget(self.empty)
 
         self.main: QtWidgets.QWidget | None = None
-        self.views: dict = {}
-        """The tabs by key (built with the main page, on the first open)."""
+        self.views = LazyViews({}, self._view_built)
+        """The tabs by key, each built when it is first shown or asked for."""
         self.refresh_timer = QtCore.QTimer(self)
         self.refresh_timer.timeout.connect(self.refresh)
+        self.complete_timer = QtCore.QTimer(self)
+        self.complete_timer.setSingleShot(True)
+        self.complete_timer.setInterval(COMPLETE_MS)
+        self.complete_timer.timeout.connect(self._complete_model)
         self.play_timer = QtCore.QTimer(self)
         self.play_timer.timeout.connect(self._tick)
         self._build_ribbon()
@@ -236,12 +266,14 @@ class ResultInspector(PipelineApp):
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setObjectName("analysisTabs")
         self.tabs.setDocumentMode(True)
-        self.views = {"overview": OverviewView(), "object": ObjectView(),
-                      "probe": ProbeView(), "positions": PositionsView(),
-                      "figures": FiguresView(), "metadata": MetadataView(), "params": ParamsView(),
-                      "log": LogView()}
+        self.views = LazyViews({"overview": OverviewView, "object": ObjectView,
+                                "probe": ProbeView, "positions": PositionsView,
+                                "figures": FiguresView, "metadata": MetadataView,
+                                "params": ParamsView, "log": LogView}, self._view_built)
         for key in TABS:
-            self.tabs.addTab(self.views[key], self.views[key].title)
+            page = QtWidgets.QWidget()
+            QtWidgets.QVBoxLayout(page).setContentsMargins(0, 0, 0, 0)
+            self.tabs.addTab(page, self.views.classes[key].title)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.views["overview"].open_tab.connect(self.show_tab)
         self.views["overview"].iteration_clicked.connect(self.show_iteration)
@@ -256,7 +288,11 @@ class ResultInspector(PipelineApp):
         ml.addWidget(self.timeline)
         self.pages.addWidget(self.main)
         self.files_action.toggled.connect(self.explorer.setVisible)
-        self._controls_toggled(self.controls_action.isChecked())
+
+    def _view_built(self, key: str, view: QtWidgets.QWidget) -> None:
+        self.tabs.widget(TABS.index(key)).layout().addWidget(view)
+        view.show()  # now, not with the next event: views look at what is visible
+        view.set_controls_visible(self.controls_action.isChecked())
 
     # ================================================================== ribbon
     def _build_ribbon(self) -> None:
@@ -493,9 +529,8 @@ class ResultInspector(PipelineApp):
         if its:
             first = run.model_path(its[0])
             run.first = self.loader.cached(first) if run.folder is not None else None
-            if run.first is None and run.folder is not None:
-                self.loader.prefetch([first])
-        if target is None or self.loader.cached(run.model_path(target)) is None:
+        if target is None or self.loader.cached(run.model_path(target),
+                                                self._arrays()) is None:
             self._clear_views()
         live = run.status is not None and run.status.state == fo.RUNNING
         self.header.set_run(run.path.name, str(run.path), run.format_label)
@@ -515,7 +550,8 @@ class ResultInspector(PipelineApp):
         else:
             self.wanted = None
             self.views["overview"].show_pending(self.context(), run.status.iteration)
-            self.views["params"].show_model(None, self.context())
+            if "params" in self.views.built:
+                self.views["params"].show_model(None, self.context())
             self.statusBar().showMessage("No model saved yet; waiting for the first one…", 5000)
         if self.runs_root is not None:
             self.runs.set_runs(self.runs_root, self.runs.runs, current=run.path)
@@ -532,7 +568,7 @@ class ResultInspector(PipelineApp):
         self.play_timer.stop()
         self.timeline.set_playing(False)
         self.model = None
-        for v in self.views.values():
+        for v in self.views.built.values():
             v.clear()
 
     def close_run(self, run: OpenRun | None = None) -> None:
@@ -605,11 +641,25 @@ class ResultInspector(PipelineApp):
             return
         self.wanted = iteration
         self.timeline.set_index(self.iterations.index(iteration))
-        m = self.loader.request(self.path_of(iteration))
+        m = self.loader.request(self.path_of(iteration), self._arrays())
         if m is not None:
             self._display(m, iteration)
         else:
             self.ribbon.status.setText(f"Reading iteration {iteration}…")
+
+    def _arrays(self) -> tuple[str, ...]:
+        """The object arrays the views need: the phase (overview, positions), and the
+        amplitude once the object tab shows it."""
+        ov = self.views.built.get("object")
+        return ("phase",) if ov is None else tuple({"phase", *ov.arrays()})
+
+    def _images_ahead(self) -> list[tuple]:
+        """The object images the tab on screen will draw (:attr:`.ModelLoader.images`)."""
+        key = TABS[self.tabs.currentIndex()]
+        if key == "object":
+            return self.views["object"].images()
+        return {"overview": [("phase", None, "sum", "scan")],
+                "positions": [("phase", None, "sum", "full")]}.get(key, [])
 
     def _index_requested(self, index: int) -> None:
         its = self.iterations
@@ -628,11 +678,14 @@ class ResultInspector(PipelineApp):
                 self._update_current()
         if self.wanted is not None and self.wanted in self.iterations \
                 and Path(path) == self.path_of(self.wanted):
-            self._display(model, self.wanted)
-            return
+            ov = self.views.built.get("object")
+            if model is not self.model or ov is not None and ov.waiting:
+                self._display(model, self.wanted)
+            return  # else: on screen already, its other array came in
         ctx = self.context()
         if ctx.previous_iteration is not None and Path(path) == self.path_of(ctx.previous_iteration) \
-                and self.model is not None and self.views["object"].change:
+                and self.model is not None and "object" in self.views.built \
+                and self.views["object"].change:
             self._dirty.add("object")  # the change since the previous save can be drawn now
             self._update_current()
 
@@ -648,11 +701,13 @@ class ResultInspector(PipelineApp):
         its = self.iterations
         if self.wanted in its and its.index(self.wanted) > 0:
             prev_it = its[its.index(self.wanted) - 1]
-            prev = self.loader.cached(self.path_of(prev_it))
+            prev = self.loader.cached(self.path_of(prev_it), self._arrays())
         return Context(folder=self.folder, first=self.first, iteration=self.wanted,
                        previous=prev, previous_iteration=prev_it,
                        request_previous=lambda it=prev_it: it is not None
-                       and self.loader.request(self.path_of(it)))
+                       and self.loader.request_too(self.path_of(it), self._arrays()),
+                       request_arrays=lambda it=self.wanted: it in self.iterations
+                       and self.loader.request(self.path_of(it), self._arrays()))
 
     def _display(self, model: ReconModel, iteration: int) -> None:
         self.model = model
@@ -677,10 +732,26 @@ class ResultInspector(PipelineApp):
         its = self.iterations
         i = its.index(iteration)
         order = [i + 1, i + 2] if self.timeline.playing else [i + 1, i - 1]
-        self.loader.prefetch([self.path_of(its[j]) for j in order if 0 <= j < len(its)])
+        if self.folder is not None and self.first is None and i > 0:
+            # the reference of the positions: nothing of its object is needed
+            self.loader.prefetch([self.path_of(its[0])], ())
+        self.loader.prefetch([self.path_of(its[j]) for j in order if 0 <= j < len(its)],
+                             self._arrays())
+
+    def _complete_model(self) -> None:
+        """Have the other object array at hand for the *Amplitude* and *Complex* chips."""
+        if self.model is None or self.timeline.playing \
+                or TABS[self.tabs.currentIndex()] != "object":
+            return
+        if self.loader.busy():  # the neighbouring iterations first
+            self.complete_timer.start()
+        elif self.wanted in self.iterations:
+            self.loader.complete(self.path_of(self.wanted))
 
     def _update_current(self) -> None:
         key = TABS[self.tabs.currentIndex()]
+        if key == "object":
+            self.complete_timer.start()
         if self.model is not None and key in self._dirty:
             self._dirty.discard(key)
             self.views[key].show_model(self.model, self.context())
@@ -691,7 +762,7 @@ class ResultInspector(PipelineApp):
         self._update_current()
 
     def show_tab(self, key: str) -> None:
-        self.tabs.setCurrentWidget(self.views[key])
+        self.tabs.setCurrentIndex(TABS.index(key))
 
     # ================================================================== playing
     def _play_toggled(self, on: bool) -> None:
@@ -748,7 +819,7 @@ class ResultInspector(PipelineApp):
             self._update_side_views()
             if self.model is None and not self.iterations:
                 self.views["overview"].show_pending(self.context(), self.status.iteration)
-        if ch.figures:
+        if ch.figures and "figures" in self.views.built:
             self.views["figures"].refresh_list(self.context())
         self._refresh_count += 1
         if self.runs_root is not None and self._refresh_count % 5 == 0:
@@ -761,7 +832,8 @@ class ResultInspector(PipelineApp):
         """The loss curve and the log follow the job between saved models."""
         ctx = self.context()
         self.views["overview"].update_loss(ctx, self.model)
-        self.views["log"].update_log(self.folder)
+        if "log" in self.views.built:
+            self.views["log"].update_log(self.folder)
 
     # ================================================================== tools
     def fit_aberrations(self) -> None:
@@ -779,7 +851,7 @@ class ResultInspector(PipelineApp):
         self.views["probe"].set_depth("propagate")
 
     def _controls_toggled(self, on: bool) -> None:
-        for v in self.views.values():
+        for v in self.views.built.values():
             v.set_controls_visible(on)
 
     # ================================================================== recent
@@ -826,6 +898,7 @@ class ResultInspector(PipelineApp):
 
     def shutdown(self) -> None:
         self.refresh_timer.stop()
+        self.complete_timer.stop()
         self.play_timer.stop()
 
     def restyle(self) -> None:
@@ -833,7 +906,7 @@ class ResultInspector(PipelineApp):
             self.timeline.restyle()
             self.switcher.restyle()
             self.explorer.restyle()
-        for v in self.views.values():
+        for v in self.views.built.values():
             r = getattr(v, "restyle", None)
             if r is not None:
                 r()

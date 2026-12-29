@@ -112,7 +112,7 @@ def test_switch_carries_tab_settings_and_zoom(ins, two, qtbot):
     pv.set_space("fourier")
     ins.open_path(b)
     settle(qtbot, ins)
-    assert ins.tabs.currentWidget() is ov and ov.quantity == "amplitude"
+    assert ov.isVisible() and ov.quantity == "amplitude"
     assert ov.pane.display_state()["cmap"] == state["cmap"] == "viridis"
     assert view_range() == pytest.approx(zoom)  # same object size: same region
     assert ov.model.path.startswith(str(b))

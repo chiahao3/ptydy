@@ -15,6 +15,7 @@ from PySide6 import QtCore  # noqa: E402
 
 from ptydy.gui.workers import wait_all  # noqa: E402
 from ptydy.recon import folder as fo  # noqa: E402
+from ptydy.recon import views  # noqa: E402
 from ptydy.recon.synthetic import log_line, write_recon_folder, write_v2_model  # noqa: E402
 
 RUNS = Path(os.environ.get("PTYDY_TEST_RUNS", "no-test-runs"))
@@ -128,6 +129,7 @@ def test_object_tab_controls(ins, run, qtbot):
     ov.set_fov("full")
     assert ov.pane.raw.shape == m.obj_phase.shape[2:]
     ov.set_quantity("amplitude")
+    settle(qtbot, ins)  # read when it is first asked for
     assert ov.depth == "mean"  # PtyRAD's obja_zmean
     np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].mean(0), rtol=1e-5)
     ov.set_slice(2)
@@ -161,6 +163,7 @@ def test_object_depth_chips_follow_the_quantity(ins, run, qtbot):
     np.testing.assert_allclose(ov.pane.raw, m.obj_phase[0].mean(0), rtol=1e-5)
     ov.set_depth("sum")
     ov.set_quantity("amplitude")  # starts at its depth mean
+    settle(qtbot, ins)  # read when it is first asked for
     assert ov.depth == "mean" and shown() == ["mean", "prod", "slice", "ortho"]
     np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].mean(0), rtol=1e-5)
     assert "mean of" in ov.pane.info.text()
@@ -941,3 +944,47 @@ def test_object_fft_alpha_rings(ins, run, qtbot):
     assert not alpha.isEnabled() and not two.isEnabled()
     assert not any(e.isVisible() for e, _ in ov.ring_items.values())
     assert "convergence" in alpha.toolTip().lower()
+
+
+def test_the_amplitude_is_read_when_asked_for(ins, run, qtbot):
+    """Stepping through the overview reads the phase alone (half of a model file); the
+    amplitude chip reads the rest, and the steps after it read both."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    m = ins.model
+    assert m.has(["phase"]) and not m.has(["amp"])
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_quantity("amplitude")
+    assert ov.pane.raw is None and "reading the amplitude" in ov.pane.info.text()
+    settle(qtbot, ins)
+    assert ins.model is m and m.loaded  # the same model, completed
+    np.testing.assert_allclose(ov.pane.raw, views.object_image(m, "amplitude", None, "mean"))
+    ins.show_iteration(10)
+    settle(qtbot, ins)
+    assert ins.model.niter == 10 and ins.model.loaded and ov.pane.raw is not None
+
+
+def test_the_amplitude_follows_once_the_object_tab_rests(ins, run, qtbot):
+    ins.complete_timer.setInterval(1)
+    ins.open_path(run)
+    settle(qtbot, ins)
+    shown = []
+    ins.show_tab("object")
+    ins.model_shown.connect(shown.append)
+    qtbot.waitUntil(lambda: ins.model.loaded, timeout=5000)
+    settle(qtbot, ins)
+    assert shown == []  # nothing on screen changed: not drawn again
+    ins.views["object"].set_quantity("amplitude")
+    assert ins.views["object"].pane.raw is not None  # at once
+
+
+def test_tabs_are_built_when_first_shown(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    assert set(ins.views.built) == {"overview"}
+    ins.controls_action.setChecked(False)
+    ins.show_tab("probe")
+    assert set(ins.views.built) == {"overview", "probe"}
+    assert ins.views["probe"].pane.raw is not None and ins.views["probe"].isVisible()
+    assert not ins.views["probe"].pane.footer.isVisible()  # the ribbon's choice holds

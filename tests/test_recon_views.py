@@ -31,7 +31,7 @@ def test_weighted_mode_sum():
         obj_amp = np.ones_like(obj_phase)
         n_omodes = 2
 
-        def load(self):
+        def load(self, arrays=None):
             return self
 
         def occupancies(self):
@@ -118,3 +118,26 @@ def test_sample_positions_keeps_a_regular_subgrid():
     assert set(slow[keep]) == set(range(0, 100, 5)) == set(fast[keep])
     keep, k = views.sample_positions(1000, None, most=100)  # no grid: every k²-th position
     assert k == 4 and np.array_equal(np.flatnonzero(keep), np.arange(0, 1000, 16))
+
+
+def test_projections_are_kept_with_the_model(model):
+    size = model.nbytes
+    a = views.object_image(model, "phase", depth="sum")
+    assert views.object_image(model, "phase", depth="sum") is a and not a.flags.writeable
+    assert model.nbytes == size + a.nbytes  # the cache counts them
+    assert views.object_image(model, "phase", depth="mean") is not a
+
+
+def test_complex_product_from_amplitude_and_phase(model):
+    got = views.object_image(model, "complex", depth="prod", fov="full")
+    want = (model.obj_amp[0] * np.exp(1j * model.obj_phase[0].astype(float))).prod(0)
+    np.testing.assert_allclose(got, want, atol=2e-6)
+
+
+def test_large_stacks_in_threads_give_the_same(monkeypatch, model):
+    kinds = [("phase", "sum"), ("phase", "mean"), ("amplitude", "prod"), ("complex", 1)]
+    one = [np.array(views.object_image(model, q, depth=d)) for q, d in kinds]
+    monkeypatch.setattr(views, "PARALLEL_FROM", 1)
+    model.derived.clear()
+    for (q, d), want in zip(kinds, one, strict=True):
+        np.testing.assert_array_equal(views.object_image(model, q, depth=d), want)

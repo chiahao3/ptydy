@@ -46,10 +46,40 @@ def percentile_levels(image: np.ndarray, low: float = 0.1,
     finite = np.asarray(image)[np.isfinite(image)]
     if finite.size == 0:
         return 0.0, 1.0
-    lo, hi = (float(v) for v in np.percentile(finite, [low, high]))
+    lo, hi = (float(v) for v in _percentiles(finite, (low, high)))
     if hi <= lo:
         hi = lo + (abs(lo) * 1e-6 or 1.0)
     return lo, hi
+
+
+LARGE = 4_000_000
+"""Values from which :func:`_percentiles` brackets the percentiles first."""
+
+
+def _percentiles(a: np.ndarray, q: tuple[float, float]) -> list[float]:
+    """``np.percentile(a, q)`` of finite values. Of a large array (a slice stack) only the
+    values near each percentile are sorted, between two bounds taken from a sample: the
+    same result, several times faster."""
+    a = a.ravel()
+    if a.size < LARGE:
+        return list(np.percentile(a, q))
+    sample = np.sort(a[:: a.size // 100_000])
+    out = []
+    for p in q:
+        at = p / 100 * (a.size - 1)
+        k = int(at)
+        i = p / 100 * (sample.size - 1)
+        lo = sample[int(i - 0.005 * sample.size)] if i > 0.005 * sample.size else -np.inf
+        up = int(i + 0.005 * sample.size) + 1
+        hi = sample[up] if up < sample.size else np.inf
+        near = np.sort(a[(a >= lo) & (a <= hi)])
+        k -= int(np.count_nonzero(a < lo))
+        if not (0 <= k and k + 1 < near.size or k == near.size - 1 and hi == np.inf):
+            out.append(float(np.percentile(a, p)))  # an unlucky sample
+            continue
+        x, y = float(near[k]), float(near[min(k + 1, near.size - 1)])
+        out.append(x + (y - x) * (at - int(at)))
+    return out
 
 
 def hann2d(shape: tuple[int, int]) -> np.ndarray:
@@ -158,14 +188,14 @@ def fill_mask(image: np.ndarray, rim: int = 2, min_fraction: float = 0.002) -> n
     pixels, ``True`` elsewhere. Zeros inside the image (e.g. counts of a counting
     detector) are kept; a fill smaller than ``min_fraction`` of the image is ignored.
     """
-    from scipy import ndimage
-
     a = np.asarray(image)
     if a.ndim != 2 or a.size == 0:
         return None
     zero = a == 0
     if zero.sum() < min_fraction * a.size:
         return None
+    from scipy import ndimage  # half a second the first time, and few images get here
+
     labels, n = ndimage.label(zero)
     if n == 0:
         return None
@@ -197,11 +227,11 @@ def stack_levels(stack: np.ndarray, low: float = 0.5, high: float = 99.5,
         raise TypeError("stack_levels needs a real stack; pass np.abs(stack) for a "
                         "magnitude range")
     kept, degenerate = [], []
-    floor = log_floor(stack)  # one for every slice
+    floor = log_floor(stack) if scaling is Scaling.LOG else None  # one for every slice
     for s in np.asarray(stack):
         valid = fill_mask(s)
-        values = scale(s if valid is None else s[valid], scaling, floor).ravel()
         raw = s if valid is None else s[valid]
+        values = (raw if scaling is Scaling.LINEAR else scale(raw, scaling, floor)).ravel()
         (degenerate if np.mean(raw == 0) > max_zero_fraction else kept).append(values)
     pooled = np.concatenate(kept or degenerate)
     return percentile_levels(pooled, low, high)

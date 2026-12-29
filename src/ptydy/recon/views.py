@@ -8,6 +8,8 @@ is the scanned area (the probe-centre bounding box, as PtyRAD's ``*_crop`` outpu
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 from .model import ReconModel
@@ -15,40 +17,72 @@ from .model import ReconModel
 QUANTITIES = ("phase", "amplitude", "complex")
 
 
+ARRAYS = {"phase": ("phase",), "amplitude": ("amp",), "complex": ("phase", "amp")}
+"""The object arrays each quantity is computed from (:meth:`.model.ReconModel.load`)."""
+
+
 def object_stack(m: ReconModel, quantity: str = "phase", mode: int | None = None,
-                 fov: str = "scan") -> np.ndarray:
+                 fov: str = "scan", z: int | None = None) -> np.ndarray:
     """``(Nz, Ny, Nx)`` of one object mode (``mode=None``: occupancy-weighted over the
-    modes); ``fov`` ``"scan"`` (scanned area) or ``"full"`` (the whole object canvas)."""
-    m.load()
+    modes); ``fov`` ``"scan"`` (scanned area) or ``"full"`` (the whole object canvas);
+    ``z``: only that slice (``(1, Ny, Nx)``)."""
     if quantity not in QUANTITIES:
         raise ValueError(f"unknown object quantity {quantity!r}")
-    if mode is None and m.n_omodes > 1:
-        w = m.occupancies()[:, None, None, None]
-        if quantity == "phase":
-            stack = (m.obj_phase * w).sum(0)
-        elif quantity == "amplitude":
-            stack = (m.obj_amp * w).sum(0)
-        else:
-            stack = (m.obj_amp * np.exp(1j * m.obj_phase) * w).sum(0)
+    m.load(ARRAYS[quantity])
+    at = (slice(None) if z is None else slice(z, z + 1), *_field(m, fov))
+
+    def modes(a: np.ndarray) -> np.ndarray:
+        """The modes to sum, cropped first (less to compute)."""
+        return a[(slice(None) if weighted else 0 if mode is None else int(mode), *at)]
+
+    weighted = mode is None and m.n_omodes > 1
+    if quantity == "phase":
+        stack = modes(m.obj_phase)
+    elif quantity == "amplitude":
+        stack = modes(m.obj_amp)
     else:
-        i = 0 if mode is None else int(mode)
-        if quantity == "phase":
-            stack = m.obj_phase[i]
-        elif quantity == "amplitude":
-            stack = m.obj_amp[i]
-        else:
-            stack = m.obj_amp[i] * np.exp(1j * m.obj_phase[i])
-    if fov == "scan":
-        box = m.scan_bbox()
-        if box is not None:
-            y0, y1, x0, x1 = box
-            ny, nx = stack.shape[-2:]
-            stack = stack[:, max(y0, 0):min(y1 + 1, ny), max(x0, 0):min(x1 + 1, nx)]
-    elif fov != "full":
+        stack = _parallel(_transmission, modes(m.obj_amp), modes(m.obj_phase))
+    if weighted:
+        stack = (stack * m.occupancies()[:, None, None, None]).sum(0)
+    return np.asarray(stack, dtype=np.complex64 if np.iscomplexobj(stack) else np.float32)
+
+
+def _field(m: ReconModel, fov: str) -> tuple[slice, slice]:
+    if fov not in ("scan", "full"):
         raise ValueError(f"unknown field of view {fov!r}")
-    if np.iscomplexobj(stack):
-        return np.asarray(stack, dtype=np.complex64)
-    return np.asarray(stack, dtype=np.float32)
+    box = m.scan_bbox() if fov == "scan" else None
+    if box is None:
+        return slice(None), slice(None)
+    y0, y1, x0, x1 = box
+    ny, nx = m.object_shape[-2:]
+    return slice(max(y0, 0), min(y1 + 1, ny)), slice(max(x0, 0), min(x1 + 1, nx))
+
+
+def _transmission(amp: np.ndarray, phase: np.ndarray) -> np.ndarray:
+    out = np.empty(phase.shape, np.complex64)
+    out.real = np.cos(phase)
+    out.imag = np.sin(phase)
+    out *= amp
+    return out
+
+
+PARALLEL_FROM = 4_000_000
+"""Pixels from which :func:`_parallel` uses threads."""
+
+
+def _parallel(fn, *arrays: np.ndarray, join: int = -2) -> np.ndarray:
+    """``fn(*arrays)`` for a ``fn`` that treats every row (axis -2) on its own: large
+    stacks are split by rows over a few threads (numpy lets them run side by side)."""
+    if arrays[0].size < PARALLEL_FROM:
+        return fn(*arrays)
+    from concurrent.futures import ThreadPoolExecutor
+
+    n = min(4, os.cpu_count() or 1)
+    edges = np.linspace(0, arrays[0].shape[-2], n + 1).astype(int)
+    with ThreadPoolExecutor(n) as pool:
+        parts = pool.map(lambda i: fn(*(a[..., edges[i]:edges[i + 1], :] for a in arrays)),
+                         range(n))
+        return np.concatenate(list(parts), axis=join)
 
 
 PROJECTIONS = {"phase": ("sum", "mean"), "amplitude": ("mean", "prod"), "complex": ("prod",)}
@@ -65,22 +99,34 @@ def project(stack: np.ndarray, how: str) -> np.ndarray:
     """Depth projection of a slice stack: ``"sum"``, ``"mean"`` or ``"prod"``."""
     match how:
         case "sum":
-            return stack.sum(0)
+            return _parallel(lambda a: a.sum(0), stack)
         case "mean":
-            return stack.mean(0)
+            return _parallel(lambda a: a.mean(0), stack)
         case "prod":
-            return stack.prod(0)
+            return _parallel(lambda a: a.prod(0), stack)
     raise ValueError(f"Unknown depth projection {how!r}")
 
 
 def object_image(m: ReconModel, quantity: str = "phase", mode: int | None = None,
                  depth: str | int = "sum", fov: str = "scan") -> np.ndarray:
     """One 2D object image: a projection (``depth`` = ``"sum"``, ``"mean"`` or
-    ``"prod"``) or slice ``depth``."""
-    stack = object_stack(m, quantity, mode, fov)
-    if depth in ("sum", "mean", "prod"):
-        return project(stack, depth)
-    return stack[int(np.clip(int(depth), 0, len(stack) - 1))]
+    ``"prod"``) or slice ``depth``. A projection is computed once and kept with the model
+    (read-only)."""
+    if depth not in ("sum", "mean", "prod"):
+        z = int(np.clip(int(depth), 0, max(m.n_slices, 1) - 1))
+        return object_stack(m, quantity, mode, fov, z)[0]
+    return m.keep(("object", quantity, mode, depth, fov),
+                  lambda: _projection(m, quantity, mode, depth, fov))
+
+
+def _projection(m: ReconModel, quantity: str, mode: int | None, depth: str,
+                fov: str) -> np.ndarray:
+    if quantity == "complex" and depth == "prod" and (mode is not None or m.n_omodes <= 1):
+        # a product of transmissions: the amplitudes multiply and the phases add, without
+        # a complex exponential for every voxel
+        return _transmission(object_image(m, "amplitude", mode, "prod", fov),
+                             object_image(m, "phase", mode, "sum", fov))
+    return project(object_stack(m, quantity, mode, fov), depth)
 
 
 def position_stats(m: ReconModel, first: ReconModel | None = None) -> dict:

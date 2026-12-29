@@ -576,10 +576,11 @@ class ImagePane(QtWidgets.QWidget):
         """``raw`` as drawn before the levels: scaled, or modulo 2π (wrapped maps)."""
         if self.cmap in WRAPPED:
             return np.mod(np.asarray(raw, dtype=np.float64), TWO_PI)
-        stack = self.level_stack
-        floor = (self._stack_floor() if stack is not None and not np.iscomplexobj(stack)
+        stack, scaling = self.level_stack, self.effective_scaling()
+        floor = (self._stack_floor() if scaling is Scaling.LOG and stack is not None
+                 and not np.iscomplexobj(stack)
                  else None)  # the slices of a stack share their floor and levels
-        return scale(raw, self.effective_scaling(), floor)
+        return scale(raw, scaling, floor)
 
     def _stack_floor(self) -> float:
         if "floor" not in self._stack_levels:

@@ -20,6 +20,8 @@ large arrays as :class:`ArrayInfo` placeholders so a metadata tree costs nothing
 from __future__ import annotations
 
 import ast
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
@@ -82,6 +84,76 @@ def decode(x: Any, literals: bool = True) -> Any:
 
 def read_dataset(ds: h5py.Dataset, literals: bool = True) -> Any:
     return decode(ds[()], literals)
+
+
+class Cancelled(Exception):
+    """A read was given up (:func:`read_array`)."""
+
+
+READ_BLOCK = 4 * 2**20
+READ_THREADS = 4
+
+
+def read_array(path: str, name: str, cancel: threading.Event | None = None) -> np.ndarray:
+    """The whole dataset ``name`` of the file ``path``, for large arrays.
+
+    h5py reads one dataset at a time in the whole process (a global lock), in one call that
+    cannot be stopped. An array stored in one piece (how PtyRAD writes them) is read
+    straight from the file instead, in blocks from a few threads: files load side by side,
+    a network mount is used at its full rate, and setting ``cancel`` stops the read
+    (:class:`Cancelled`). Any other storage (chunks, compression) goes through h5py, one
+    index of the first axis longer than 1 at a time."""
+    with h5py.File(path, "r") as f:
+        ds = f[name]
+        shape, dtype = ds.shape, ds.dtype
+        offset = ds.id.get_offset() if _in_one_piece(f, ds) else None
+        if offset is None:
+            return _read_slices(ds, cancel)
+    out = np.empty(shape, dtype)
+    buffer = memoryview(out).cast("B")
+
+    def read_blocks(start: int, stop: int) -> None:
+        with open(path, "rb", buffering=0) as raw:
+            raw.seek(offset + start)
+            while start < stop:
+                _check(cancel)
+                n = raw.readinto(buffer[start:min(start + READ_BLOCK, stop)])
+                if not n:
+                    raise OSError(f"{path} ends inside {name}")
+                start += n
+
+    n_blocks = -(-out.nbytes // READ_BLOCK)
+    if n_blocks <= 1:
+        read_blocks(0, out.nbytes)
+        return out
+    parts = min(READ_THREADS, n_blocks)
+    edges = [min(-(-n_blocks * i // parts) * READ_BLOCK, out.nbytes) for i in range(parts + 1)]
+    with ThreadPoolExecutor(parts) as pool:
+        list(pool.map(read_blocks, edges[:-1], edges[1:]))
+    return out
+
+
+def _in_one_piece(f: h5py.File, ds: h5py.Dataset) -> bool:
+    return (ds.size > 0 and ds.chunks is None and not ds.external and not ds.is_virtual
+            and ds.dtype.kind in "iuf" and f.userblock_size == 0)
+
+
+def _read_slices(ds: h5py.Dataset, cancel: threading.Event | None) -> np.ndarray:
+    if ds.ndim < 3 or ds.size == 0:
+        _check(cancel)
+        return ds[()]
+    out = np.empty(ds.shape, ds.dtype)
+    axis = next((i for i, n in enumerate(ds.shape[:-2]) if n > 1), 0)
+    for i in range(ds.shape[axis]):
+        _check(cancel)
+        at = (slice(None),) * axis + (i,)
+        out[at] = ds[at]
+    return out
+
+
+def _check(cancel: threading.Event | None) -> None:
+    if cancel is not None and cancel.is_set():
+        raise Cancelled
 
 
 def read_group(group: h5py.Group, inline_limit: int | None = INLINE_LIMIT,

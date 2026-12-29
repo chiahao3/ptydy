@@ -53,6 +53,10 @@ V2_CHECKED = "2.0.0.dev13"
 """The PtyRAD v2 tag this reader was last checked against, with files it wrote."""
 
 
+OBJECT_ARRAYS = ("phase", "amp")
+"""The two large arrays of a model, each read when something needs it."""
+
+
 class NotAPtyradModel(ValueError):
     """The file is not a PtyRAD model file."""
 
@@ -210,6 +214,9 @@ class ReconModel:
     extra_tensors: dict[str, h5.ArrayInfo] = field(default_factory=dict)
     """Saved tensors the inspector does not interpret (listed, not read)."""
     warnings: list[str] = field(default_factory=list)
+    derived: dict = field(default_factory=dict, repr=False, compare=False)
+    """Images computed from this model, kept with it (:func:`.views.object_image`,
+    :func:`.probe.model_waves`); see :meth:`keep`."""
 
     @property
     def learned_extras(self) -> list[str]:
@@ -232,7 +239,21 @@ class ReconModel:
     @property
     def loaded(self) -> bool:
         """The object arrays are in memory."""
-        return isinstance(self.obj_amp, np.ndarray) and isinstance(self.obj_phase, np.ndarray)
+        return self.has(OBJECT_ARRAYS)
+
+    def has(self, arrays) -> bool:
+        """These of the object arrays (``"phase"``, ``"amp"``) are in memory, or the file
+        has none."""
+        return not any(isinstance(getattr(self, f"obj_{a}"), h5.ArrayInfo) for a in arrays)
+
+    def keep(self, key, compute) -> np.ndarray:
+        """``compute()``, once per ``key``: the array is kept (read-only) with the model."""
+        a = self.derived.get(key)
+        if a is None:
+            a = np.asarray(compute()).view()
+            a.flags.writeable = False
+            self.derived[key] = a
+        return a
 
     @property
     def object_shape(self) -> tuple[int, ...]:
@@ -267,7 +288,7 @@ class ReconModel:
                   self.init_pos_shifts):
             if isinstance(a, np.ndarray):
                 n += a.nbytes
-        return n
+        return n + sum(a.nbytes for a in list(self.derived.values()))
 
     def param(self, name: str, default: Any = None) -> Any:
         return param(self.params, name, self.format, default)
@@ -298,15 +319,15 @@ class ReconModel:
         return float(np.asarray(li)[-1, 1])
 
     # ------------------------------------------------------------------ object
-    def load(self) -> ReconModel:
-        """Read the object arrays if they were left on disk (``open_model(arrays=False)``)."""
-        if self.loaded:
-            return self
-        with h5py.File(self.path, "r") as f:
-            for attr in ("obj_amp", "obj_phase"):
-                v = getattr(self, attr)
-                if isinstance(v, h5.ArrayInfo):
-                    setattr(self, attr, _as_4d(np.asarray(f[v.path][()], dtype=np.float32)))
+    def load(self, arrays=None, cancel=None) -> ReconModel:
+        """Read the object arrays left on disk (``open_model(arrays=False)``): both, or
+        only those named (``"phase"``, ``"amp"``). Setting the event ``cancel`` stops the
+        read (:class:`~.h5.Cancelled`)."""
+        for name in OBJECT_ARRAYS if arrays is None else arrays:
+            v = getattr(self, f"obj_{name}")
+            if isinstance(v, h5.ArrayInfo):
+                a = h5.read_array(self.path, v.path, cancel)
+                setattr(self, f"obj_{name}", _as_4d(np.asarray(a, dtype=np.float32)))
         return self
 
     def object_complex(self) -> np.ndarray:

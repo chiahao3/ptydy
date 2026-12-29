@@ -28,7 +28,7 @@ def object_thumbnail(model: ReconModel) -> QtGui.QPixmap:
     """The object phase (summed over slices, scanned area), small."""
     from ...recon import views
 
-    return _thumbnail(views.project(views.object_stack(model, "phase", None, "scan"), "sum"))
+    return _thumbnail(views.object_image(model, "phase", None, "sum", "scan"))
 
 
 class RunCard(FileCard):
