@@ -988,3 +988,20 @@ def test_tabs_are_built_when_first_shown(ins, run, qtbot):
     assert set(ins.views.built) == {"overview", "probe"}
     assert ins.views["probe"].pane.raw is not None and ins.views["probe"].isVisible()
     assert not ins.views["probe"].pane.footer.isVisible()  # the ribbon's choice holds
+
+
+def test_params_and_log_of_a_run_without_a_saved_model(ins, tmp_path, qtbot):
+    """A run that just started, or failed before its first save: its parameters and its log
+    are there, whichever tab is opened first."""
+    run = write_recon_folder(tmp_path / "early", version="v2")
+    for f in run.glob("model_iter*.hdf5"):
+        f.unlink()
+    ins.open_path(run)
+    settle(qtbot, ins)
+    assert ins.model is None and ins.folder is not None
+    for key in ("log", "params", "figures", "object"):
+        ins.show_tab(key)
+        settle(qtbot, ins)
+        assert ins.views.built[key].isVisible()
+    assert ins.views["log"].text.toPlainText().strip()
+    assert ins.views["params"].text.toPlainText().strip()

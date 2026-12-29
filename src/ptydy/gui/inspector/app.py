@@ -293,6 +293,14 @@ class ResultInspector(PipelineApp):
         self.tabs.widget(TABS.index(key)).layout().addWidget(view)
         view.show()  # now, not with the next event: views look at what is visible
         view.set_controls_visible(self.controls_action.isChecked())
+        if self.model is None and self.folder is not None:
+            # a run without a saved model (just started, or it failed) still has these
+            if key == "params":
+                view.show_model(None, self.context())
+            elif key == "log":
+                view.update_log(self.folder)
+            elif key == "figures":
+                view.refresh_list(self.context())
 
     # ================================================================== ribbon
     def _build_ribbon(self) -> None:
@@ -752,9 +760,10 @@ class ResultInspector(PipelineApp):
         key = TABS[self.tabs.currentIndex()]
         if key == "object":
             self.complete_timer.start()
+        view = self.views[key]  # built now, also when there is no model to show
         if self.model is not None and key in self._dirty:
             self._dirty.discard(key)
-            self.views[key].show_model(self.model, self.context())
+            view.show_model(self.model, self.context())
         if key != "overview":
             self.views["overview"].set_current(self.wanted)
 
