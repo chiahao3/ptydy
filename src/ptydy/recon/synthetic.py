@@ -391,10 +391,10 @@ def write_png(path: str | os.PathLike, value: int = 0, size: tuple[int, int] = (
 
 
 def write_phaser_model(path: str | os.PathLike, iteration: int = 10, version: str = "0.2",
-                       **demo) -> dict:
+                       plan: str | None = None, **demo) -> dict:
     """A phaser state file (:mod:`.phaser`) with the arrays of :func:`_demo_arrays`, on
-    phaser's axes: object pixels at ``corner + i * sampling`` Å, positions in Å. Returns the
-    arrays."""
+    phaser's axes: object pixels at ``corner + i * sampling`` Å, positions in Å. ``plan`` is
+    the text the ``post_init`` hook saves. Returns the arrays."""
     d = _demo_arrays(iteration, **demo)
     n = d["probe"].shape[-1]
     n_scan = int(np.sqrt(len(d["crop_pos"])))
@@ -428,6 +428,8 @@ def write_phaser_model(path: str | os.PathLike, iteration: int = 10, version: st
         rows, cols = np.indices((n_scan, n_scan)).tolist()
         f.create_dataset("scan/meta", dtype=text, data=json.dumps(
             {"type": "raster", "raster_rows": rows, "raster_cols": cols}))
+        if plan is not None:
+            f.create_dataset("probe/meta", dtype=text, data=json.dumps({"plan_yaml": plan}))
         f["progress/total_loss/iters"], f["progress/total_loss/values"] = its, d["loss"]
         f["progress/time/iters"] = np.arange(iteration + 1)
         f["progress/time/values"] = 3.0 + 1.5 * np.arange(iteration + 1)

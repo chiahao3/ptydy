@@ -107,6 +107,48 @@ def test_metadata_has_no_position_index(tmp_path):
         assert "object/region_min" in {n.path for n in h5.walk(f)}
 
 
+PLAN = "# my plan\nname: mos2\nengines:\n  - {type: conventional, niter: 10}\n"
+
+
+def test_saved_plan(tmp_path):
+    """The text the ``post_init`` hook saved, as written; a pointer to it in the metadata."""
+    p = tmp_path / "iter010.h5"
+    write_phaser_model(p, 10, plan=PLAN)
+    m = open_model(p, arrays=False)
+    assert m.params_text == PLAN
+    assert m.components["probe"]["meta"] == {"plan_yaml": "4 lines (see Params)"}
+
+
+@pytest.mark.parametrize("meta", [None, "{}", "not json", "[1]", '{"plan_yaml": 3}',
+                                  '{"plan_yaml": ""}'])
+def test_no_saved_plan(tmp_path, meta):
+    p = tmp_path / "iter010.h5"
+    write_phaser_model(p, 10)
+    if meta is not None:
+        with h5py.File(p, "r+") as f:
+            f["probe/meta"] = meta
+    assert "no saved plan" in open_model(p, arrays=False).params_text
+
+
+def test_params_tab_shows_the_saved_plan(qtbot, tmp_path):
+    from ptydy.gui.main_window import MainWindow
+
+    d = tmp_path / "mos2"
+    d.mkdir()
+    write_phaser_model(d / "iter010.h5", 10, plan=PLAN)
+    os.utime(d / "iter010.h5", (1e9, 1e9))
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_path(str(d))
+    ins = win.inspector
+    qtbot.waitUntil(lambda: ins.model is not None and not ins.loader.busy(), timeout=20000)
+    ins.show_tab("params")
+    view = ins.views["params"]
+    qtbot.waitUntil(lambda: view.text.toPlainText() == PLAN, timeout=20000)
+    assert "saved in iter010.h5" in view.path.text()
+    win.close()
+
+
 def test_other_h5_files_are_not_states(tmp_path):
     p = tmp_path / "other_iter1.h5"
     with h5py.File(p, "w") as f:

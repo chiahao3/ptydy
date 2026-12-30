@@ -300,10 +300,33 @@ still open, with a note on the Overview; that support will be removed.
 
 **phaser** state files (`iter*.h5`) and output folders open the same way (simple support):
 object, probe, positions against the initial scan, loss, propagation, aberration fit, playback.
-phaser saves neither its settings nor a log there, so *Params* and *Log* are empty, a run
+phaser saves no log there, so *Log* is empty, a run
 is *Finished* (its `finished` file) or *Saved outputs*, and the convergence angle is measured
 from the probe. A slice's phase is wrapped to ±π. The TIFF / SVG images phaser saves are not
 listed under *Figures*.
+
+phaser does not save its plan (the settings) by itself. *Params* shows it when the plan's YAML
+is in the output folder, or when this hook in the plan saved it in the state files (as
+`plan_yaml` in the JSON of `probe/meta`):
+
+```yaml
+post_init:
+  - {type: 'save_plan:attach_plan', path: /absolute/path/of/this/plan.yaml}
+```
+
+```python
+# save_plan.py, in a folder on PYTHONPATH
+from pathlib import Path
+from frozendict import frozendict
+
+def attach_plan(args, props):
+    state = args['state']
+    text = Path(props['path']).expanduser().read_text()
+    state.probe.meta = frozendict(state.probe.meta, plan_yaml=text)
+    return args['data'], state
+```
+
+Update `path` when you copy or rename a plan; otherwise the old plan is saved.
 
 - **Open:** drop a `model_iter*.hdf5`, a run's output folder, or a folder of runs (an
   `output/` folder, a hypertune study) on the window; or **Open ▸ Model file…** (Ctrl+O)

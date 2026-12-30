@@ -62,8 +62,9 @@ class ParamsView(View):
         self.source_buttons = Segmented([("Params file", "file"), ("Saved in the model", "model")],
                                         tips={"file": "The YAML PtyRAD copied into the output "
                                                       "folder, as written",
-                                              "model": "The validated params in the model file "
-                                                       "on screen (defaults filled in)"})
+                                              "model": "The params in the model file on screen "
+                                                       "(PtyRAD: validated, defaults filled "
+                                                       "in; phaser: the plan its hook saved)"})
         self.source_buttons.picked.connect(self.set_source)
         self.path = label("", "paneInfo")
         self.path.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,

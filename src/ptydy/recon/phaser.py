@@ -19,8 +19,9 @@ ptydy has no branch for these files. What differs from PtyRAD:
   pixel. A probe window starts at ``(pos - corner) / sampling - (n - 1) / 2`` pixels
   (``ObjectSampling._pos_to_object_idx``); its rounded initial value is ``crop_pos`` and the
   rest is the shift, as PtyRAD splits them.
-- **Not in the file:** the plan (settings), the convergence angle (measured from the probe's
-  aperture here), the planned iterations.
+- **Not in the file:** the convergence angle (measured from the probe's aperture here), the
+  planned iterations, and the plan (settings), unless the run's ``post_init`` hook put its
+  text in ``probe/meta`` as :data:`PLAN_KEY` (``notes/INSTRUCTION.md``).
 """
 
 from __future__ import annotations
@@ -40,6 +41,12 @@ if TYPE_CHECKING:
 CHECKED = "develop c9d14eb (2026-11-19)"
 """The phaser version this reader was last checked against, with files it wrote."""
 KNOWN_VERSION = (0, 2)
+
+PLAN_KEY = "plan_yaml"
+"""The plan's YAML text in a group's ``meta``: our convention, not phaser's."""
+NO_PLAN = ("# This phaser state file has no saved plan (the settings).\n"
+           "# phaser saves it only with a post_init hook: see notes/INSTRUCTION.md.\n"
+           "# A copy of the plan's YAML in the output folder is shown here too.\n")
 
 LOSS = "total_loss"
 CLOCKS = ("time", "utc")
@@ -68,7 +75,6 @@ def read(f: h5py.File, m: ReconModel) -> None:
     if "probe/data" in f:
         probe = np.asarray(f["probe/data"][()], np.complex64)
         m.probe = probe[None] if probe.ndim == 2 else probe
-    m.params_text = "# phaser does not save its plan (the settings) in its state files\n"
     m.lambd = _number(h5.get(f, "wavelength"))
     m.kv = _kv(m.lambd)
     m.run = {k: int(v) for k, v in h5.get(f, "iter", {}).items()}
@@ -96,6 +102,7 @@ def read(f: h5py.File, m: ReconModel) -> None:
     _read_progress(h5.get(f, "progress", {}), m)
     m.components = {k: _group(f[k]) for k in ("object", "probe", "scan")
                     if isinstance(f.get(k), h5py.Group)}
+    m.params_text = _take_plan(m.components) or NO_PLAN
 
 
 def _read_scan(f: h5py.File, m: ReconModel, sampling: np.ndarray) -> None:
@@ -154,6 +161,18 @@ def _group(g: h5py.Group) -> dict:
     if isinstance(meta, dict):
         out["meta"] = {k: v for k, v in meta.items() if k not in ("raster_rows", "raster_cols")}
     return out
+
+
+def _take_plan(components: dict) -> str | None:
+    """The saved plan's text; the metadata tree keeps a pointer to the params tab instead."""
+    plan = None
+    for name in ("probe", "object", "scan"):
+        meta = components.get(name, {}).get("meta")
+        text = meta.get(PLAN_KEY) if isinstance(meta, dict) else None
+        if isinstance(text, str) and text.strip():
+            plan = plan or text
+            meta[PLAN_KEY] = f"{len(text.splitlines())} lines (see Params)"
+    return plan
 
 
 def _newer(text: str) -> bool:
