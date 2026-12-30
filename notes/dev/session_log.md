@@ -346,6 +346,9 @@ against v0.7.0. Notes and timings: result_inspector.md, *Response speed*.
 focus taken from them (L4, refined), no focus search. The first version's narrow range took a
 weaker focus on a real probe; found by comparing 6 real runs with the old code.
 
+**Release 0.7.1 (2026-12-29).** PR 4 and PR 5, both squash merged into `dev`; `main`
+fast-forwarded to `dev`, tag `v0.7.1`, GitHub release → PyPI.
+
 ## Release, branch and test history (up to v0.6.0)
 
 These were the *version*, *branches* and *tests* rows of PLAN §1.
