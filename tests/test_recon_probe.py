@@ -56,11 +56,42 @@ def test_mode_views():
     assert np.iscomplexobj(pr.view(modes, "real", "complex", 1))
 
 
-def test_z_range_default_covers_focus_and_thickness():
-    modes = make(-80.0)[None]
-    lo, hi = pr.default_z_range(modes, DX, LAM, thickness=30.0)
-    assert lo < 0 < 30.0 < hi
-    assert lo <= pr.find_focus(modes, DX, LAM, np.linspace(-400, 400, 161)) <= hi
+@pytest.mark.parametrize("c10", [-190.0, -80.0, 0.0, 90.0, 190.0])
+def test_through_focus_covers_the_sample_and_finds_the_focus(c10):
+    """Also a focus outside the first range (sample and margins): it grows towards it."""
+    modes = make(c10)[None]
+    out = pr.through_focus(modes, DX, LAM, n=81, thickness=30.0)
+    assert out.z[0] < 0 < 30.0 < out.z[-1] and len(out.z) == 81
+    assert out.focus == pytest.approx(-c10, abs=2.0)
+    np.testing.assert_array_equal(out.amplitude, pr.propagate(modes, DX, LAM, out.z))
+    first = pr.default_z_range(modes, DX, LAM, thickness=30.0)
+    assert out.z[0] <= first[0] and first[1] <= out.z[-1]
+
+
+def test_through_focus_takes_the_main_of_two_foci():
+    """A weaker focus near a thin sample does not hide the main one 3 depths of focus above."""
+    dof = LAM / (ALPHA / 1e3) ** 2
+    modes = np.stack([make(3 * dof), 0.9 * make(0.0)])
+    out = pr.through_focus(modes, DX, LAM, thickness=2.0, alpha_mrad=ALPHA)
+    assert out.focus == pytest.approx(-3 * dof, abs=0.1 * dof)
+
+
+def test_through_focus_cuts_a_grown_range_back():
+    dof, thick = LAM / (ALPHA / 1e3) ** 2, 200.0  # may grow up to 2 T
+    first = pr.default_z_range(make(0.0)[None], DX, LAM, thick, ALPHA)
+    focus = first[0] - 0.3 * dof
+    out = pr.through_focus(make(-focus)[None], DX, LAM, thickness=thick, alpha_mrad=ALPHA)
+    assert out.focus == pytest.approx(focus, abs=0.1 * dof)
+    assert out.z[-1] == pytest.approx(first[1])
+    assert focus + 2 * first[0] < out.z[0] < focus
+
+
+def test_through_focus_on_given_planes():
+    z = np.linspace(-20, 60, 9)
+    out = pr.through_focus(make(-33.0)[None], DX, LAM, z)
+    np.testing.assert_array_equal(out.z, z)
+    assert out.focus == pytest.approx(33.0, abs=3.0)
+    assert pr.through_focus(make(60.0)[None], DX, LAM, z).focus == -20  # outside: the edge
 
 
 def test_fourier_phase_reads_as_chi():
