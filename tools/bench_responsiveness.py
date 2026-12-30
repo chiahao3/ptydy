@@ -39,6 +39,8 @@ def synthetic_runs(root: Path, args) -> list[Path]:
 def evict(folder: Path) -> None:
     """Drop the run's model files from the page cache, so the next read is from the disk
     (or, for a mount, over the network)."""
+    if not hasattr(os, "posix_fadvise"):  # Windows, macOS: the "cold" steps may be cached
+        return
     for p in folder.glob("model_iter*.hdf5"):
         fd = os.open(p, os.O_RDONLY)
         try:
