@@ -128,6 +128,12 @@ def missing_requirements(cls) -> list[str]:
     return [m for m in getattr(cls, "requires", ()) if importlib.util.find_spec(m) is None]
 
 
+def plugin_name(plugin) -> str:
+    """The name to show for a loaded ``Plugin`` object: its ``display_name``, else the
+    name of its module."""
+    return getattr(plugin, "display_name", "") or type(plugin).__module__.split(".")[-1]
+
+
 def load_plugins(host) -> list[Any]:
     """Load every plugin into ``host`` (the data viewer); returns the ``Plugin`` objects.
     An ``App`` belongs to the main window, which shuts it down."""

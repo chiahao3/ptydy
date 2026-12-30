@@ -95,3 +95,25 @@ def test_an_init_file_in_the_namespace_is_reported(window):
     assert "hello" in w.apps
     assert "must not have an __init__.py" in \
         w.viewer.ribbon.groups["unavailable:ptydy_plugins"].toolTip()
+
+
+def test_plugin_attributes_are_optional(window, monkeypatch, capsys):
+    from PySide6 import QtWidgets
+
+    w = window({"bare.py": "class Plugin:\n    def __init__(self, host):\n        pass\n"})
+    shown = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "about", lambda *a: shown.append(a[-1]))
+    w.show_about()
+    assert "Plugins: " in shown[0] and "bare" in shown[0]
+    capsys.readouterr()
+    w.close()
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_a_plugin_cannot_take_the_inspectors_place(window):
+    w = window({"mine.py": "from ptydy.gui.inspector import ResultInspector\n\n\n"
+                           "class App(ResultInspector):\n    def __init__(self):\n"
+                           "        from PySide6.QtCore import QSettings\n"
+                           "        super().__init__(QSettings())\n"})
+    assert w.apps["inspector"] is w.inspector
+    assert "used by another app" in w.viewer.ribbon.groups["unavailable:mine"].toolTip()
