@@ -118,6 +118,11 @@ class ModelLoader(QtCore.QObject):
             if p not in self._in_flight and self.cached(p, arrays) is None:
                 self._start(p, arrays, ahead=True)
 
+    def stop(self) -> None:
+        """Give up every read (the window closes)."""
+        for path in list(self._in_flight):
+            self._stop(path)
+
     def _stop(self, path: str) -> None:
         self._in_flight.pop(path).cancel.set()
 

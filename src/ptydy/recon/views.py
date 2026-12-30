@@ -149,8 +149,20 @@ def object_change(m: ReconModel, before: ReconModel, quantity: str = "phase",
     if depth not in ("sum", "mean"):
         return (object_image(m, quantity, mode, depth, fov)
                 - object_image(before, quantity, mode, depth, fov))
-    return _parallel(lambda a, b: project(a - b, depth), object_stack(m, quantity, mode, fov),
-                     object_stack(before, quantity, mode, fov))
+    now, then = (object_stack(x, quantity, mode, fov) for x in (m, before))
+    if now.shape != then.shape:
+        raise ValueError(f"the objects differ in shape: {now.shape}, {then.shape}")
+
+    def total(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        """``(a - b).sum(0)`` slice by slice, without a third stack in memory."""
+        out, change = np.zeros(a.shape[1:], a.dtype), np.empty(a.shape[1:], a.dtype)
+        for x, y in zip(a, b, strict=True):
+            np.subtract(x, y, out=change)
+            out += change
+        return out
+
+    change = _parallel(total, now, then)
+    return change / np.float32(len(now)) if depth == "mean" else change
 
 
 def _projection(m: ReconModel, quantity: str, mode: int | None, depth: str,

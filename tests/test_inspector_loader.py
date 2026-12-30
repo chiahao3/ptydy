@@ -118,3 +118,29 @@ def test_ortho_levels_are_computed_in_the_background(qtbot, files, monkeypatch):
     want = stack_levels(views.object_stack(m), 0.5, 99.5)
     monkeypatch.setattr(views, "stack_levels", None)  # kept: not computed again
     np.testing.assert_allclose(views.object_levels(m, "phase", None, "scan", *display), want)
+
+
+def test_closing_the_window_ends_the_reads(qtbot, files, tmp_path, monkeypatch):
+    """A thread still reading while Python shuts down crashes the process."""
+    from ptydy.gui.main_window import MainWindow
+    from ptydy.recon import model as model_module
+
+    ini = QtCore.QSettings(str(tmp_path / "s.ini"), QtCore.QSettings.Format.IniFormat)
+    w = MainWindow(settings=ini, load_plugins_=False)
+    qtbot.addWidget(w)
+    w.show()
+    reading, ended = threading.Event(), []
+
+    def slow(self, arrays=None, cancel=None):
+        reading.set()
+        ended.append(cancel.wait(10))
+        raise h5.Cancelled
+
+    monkeypatch.setattr(model_module.ReconModel, "load", slow)
+    w.inspector._ensure_main()
+    w.inspector.loader.request(files[0])
+    assert reading.wait(5)
+    w.close()
+    assert ended == [True]
+    assert not w.inspector.loader.busy()
+    assert QtCore.QThreadPool.globalInstance().activeThreadCount() == 0

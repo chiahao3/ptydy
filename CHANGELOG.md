@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *Amplitude* and *Complex* say *reading the amplitude…* when it is not read yet
 - Image panes: switching colour map or quantity no longer builds 256 tick items per change
 ### Fixed
+- Closing the window stops the reads and waits for background work (at most 5 s), instead of
+  leaving threads running while Python exits
 - *Δ previous save* could stay on *reading iteration N…* when that model had been read since
 ### Development
 - `tools/bench_responsiveness.py`: every open, step and chip, timed offscreen

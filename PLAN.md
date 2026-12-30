@@ -409,6 +409,9 @@ tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screens
   with `recon.h5.read_array`.
 - A widget added to a visible layout is only visible after the next event: call `show()`
   if code asks `isVisible()` right away (the inspector's lazily built tabs).
+- A thread still in h5py or a file read while Python exits crashes the process: work started
+  outside `run_async` must be stopped in `shutdown()` (`MainWindow.closeEvent` waits for the
+  thread pool only).
 - pyqtgraph's gradient bar makes a graphics item per colour stop: never give it a 256-colour
   map (`ImagePane._set_gradient`).
 - **Qt setters reject numpy booleans** (`setVisible(np.bool_)`, pyqtgraph `setLogMode`):

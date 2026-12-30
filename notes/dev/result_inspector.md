@@ -484,6 +484,22 @@ painted):
 | second run | 3128 → 1016 |
 | slider dragged over 8 saves | 10798 → 1965 |
 
-Not measured: the user's own runs and cluster mount. Still on the GUI thread: indexing a
-folder and its log when a run is opened, and the levels of an ortho stack (most of its
-172 ms).
+A real 45-slice run (object 1035 × 1048, scanned area 719 × 732, 18 saves of 397 MB, 24 %
+exact zeros in the phase) on a 32-thread workstation, local NVMe, two passes each:
+
+| | v0.7.0 → this branch |
+|---|---|
+| first open | 948 → 330 (245 after the start page's warm-up) |
+| step, cached: overview / object / positions | 70 / 37 / 48 → 41 / 17 / 20 |
+| slider dragged over 18 saves (540 ms of it is the drag) | 3250 → 615 |
+| Amplitude / Complex | 28 / 1478 → 14 / 62 |
+| Ortho, first click / again | 1086 / 853 → 352 / 30 |
+| probe: Fourier / Real space | 59 / 42 → 24 / 9 |
+
+6. **Ortho levels.** `fill_mask` labelled every slice whose zeros exceed 0.2 % (a positivity
+   constraint gives 24 %): now in threads, with a lookup table for `isin` and shifted ORs for
+   the dilation; same levels. They are kept with the model and computed in the read's job.
+7. **Closing the window** stops the reads and waits for the pool: threads left in h5py while
+   Python exits crashed 6 of 7 closes made during a read (0 of 12 since).
+
+Not measured: v0.7.0 on Windows or on the user's mount.

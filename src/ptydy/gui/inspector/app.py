@@ -936,6 +936,7 @@ class ResultInspector(PipelineApp):
         self.refresh_timer.stop()
         self.complete_timer.stop()
         self.play_timer.stop()
+        self.loader.stop()
 
     def restyle(self) -> None:
         if self.main is not None:
