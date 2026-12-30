@@ -144,3 +144,18 @@ def test_closing_the_window_ends_the_reads(qtbot, files, tmp_path, monkeypatch):
     assert ended == [True]
     assert not w.inspector.loader.busy()
     assert QtCore.QThreadPool.globalInstance().activeThreadCount() == 0
+
+
+def test_results_after_the_window_closed_are_dropped(qtbot):
+    """They came in with the next event, when the widgets they are for are deleted."""
+    from ptydy.gui.workers import finish_all, run_async
+
+    seen = []
+    run_async(lambda: 1, on_done=lambda r: seen.append(r))
+    finish_all(5000)
+    qtbot.wait(30)
+    assert seen == []
+    run_async(lambda: 2, on_done=lambda r: seen.append(r))
+    wait_all(5000)
+    qtbot.wait(30)
+    assert seen == [2]

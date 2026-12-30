@@ -29,7 +29,7 @@ from .inspector import ResultInspector, can_open
 from .plugins import load_plugins
 from .viewer import KEYMAP, DataViewer
 from .widgets.rail import AppRail
-from .workers import wait_all
+from .workers import finish_all
 
 CLOSE_WAIT_MS = 5000
 """How long closing the window waits for background work to end."""
@@ -218,4 +218,4 @@ class MainWindow(QtWidgets.QMainWindow):
         super().closeEvent(event)
         self.hide()  # now: the wait is not to be seen
         # a thread still reading a file while Python shuts down crashes the process
-        wait_all(CLOSE_WAIT_MS)
+        finish_all(CLOSE_WAIT_MS)
