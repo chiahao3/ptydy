@@ -58,7 +58,7 @@ class ModelLoader(QtCore.QObject):
         self.cache = ModelCache() if cache is None else cache  # an empty one is falsy
         self._in_flight: dict[str, _Read] = {}
         self.images: Callable[[], list[tuple]] = list
-        """Gives the arguments of the :func:`.views.object_image` calls to make in the
+        """Gives the arguments of the :func:`.views.prepare` calls to make in the
         background once a model is read (asked when the read starts)."""
         self.reads = 0
         """Files read so far (cache misses), for tests and benchmarks."""
@@ -179,7 +179,7 @@ def _read(path: str, model: ReconModel | None, params: dict | None, read: _Read,
                 return None
             if arrays.issuperset(views.ARRAYS[args[0]]):
                 try:
-                    views.object_image(model, *args)
+                    views.prepare(model, *args)
                 except Exception:  # the view that draws it reports what is wrong
                     break
     except Cancelled:

@@ -12,6 +12,7 @@ import os
 
 import numpy as np
 
+from ..core.imaging import Scaling, stack_levels
 from .model import ReconModel
 
 QUANTITIES = ("phase", "amplitude", "complex")
@@ -117,6 +118,26 @@ def object_image(m: ReconModel, quantity: str = "phase", mode: int | None = None
         return object_stack(m, quantity, mode, fov, z)[0]
     return m.keep(("object", quantity, mode, depth, fov),
                   lambda: _projection(m, quantity, mode, depth, fov))
+
+
+def object_levels(m: ReconModel, quantity: str, mode: int | None, fov: str,
+                  scaling: Scaling, percentiles: tuple[float, float]) -> tuple[float, float]:
+    """The display range over every slice (:func:`~ptydy.core.imaging.stack_levels`) of the
+    phase or amplitude, computed once and kept with the model."""
+    lo, hi = m.keep(("levels", quantity, mode, fov, scaling, percentiles),
+                    lambda: stack_levels(object_stack(m, quantity, mode, fov), *percentiles,
+                                         scaling=scaling))
+    return float(lo), float(hi)
+
+
+def prepare(m: ReconModel, quantity: str, mode: int | None, depth: str | int, fov: str,
+            *display) -> None:
+    """Compute ahead what a view will ask for: an :func:`object_image`, or with ``depth``
+    ``"ortho"`` the :func:`object_levels` (``display``: scaling, percentiles)."""
+    if depth == "ortho":
+        object_levels(m, quantity, mode, fov, *display)
+    else:
+        object_image(m, quantity, mode, depth, fov)
 
 
 def object_change(m: ReconModel, before: ReconModel, quantity: str = "phase",

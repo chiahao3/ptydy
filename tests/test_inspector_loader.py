@@ -103,3 +103,18 @@ def test_images_are_computed_in_the_background(qtbot, files):
     m = loader.cached(files[0])
     assert list(m.derived) == [("object", "phase", None, "sum", "scan")]  # no amplitude read
     assert not m.has(["amp"])
+
+
+def test_ortho_levels_are_computed_in_the_background(qtbot, files, monkeypatch):
+    from ptydy.core.imaging import Scaling, stack_levels
+    from ptydy.recon import views
+
+    loader = ModelLoader()
+    display = (Scaling.LINEAR, (0.5, 99.5))
+    loader.images = lambda: [("phase", None, "ortho", "scan", *display)]
+    with qtbot.waitSignal(loader.loaded) as got:
+        loader.request(files[0])
+    m = got.args[1]
+    want = stack_levels(views.object_stack(m), 0.5, 99.5)
+    monkeypatch.setattr(views, "stack_levels", None)  # kept: not computed again
+    np.testing.assert_allclose(views.object_levels(m, "phase", None, "scan", *display), want)

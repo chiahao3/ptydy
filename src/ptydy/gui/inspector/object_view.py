@@ -26,7 +26,7 @@ from ...core.units import electron_wavelength, fft_kspace
 from ...recon import views
 from ...recon.model import ReconModel
 from ..widgets import clear_layout
-from ..widgets.image_pane import ImagePane, Segmented
+from ..widgets.image_pane import WRAPPED, ImagePane, Segmented
 from ..widgets.ortho import OrthoView
 from ..widgets.slice_slider import SliceSlider
 from .common import PHASE_COLORMAPS, UNITS, Context, DisplayMemory, View, hbox
@@ -299,9 +299,21 @@ class ObjectView(View):
         return views.ARRAYS[self.quantity]
 
     def images(self) -> list[tuple]:
-        """The :func:`~ptydy.recon.views.object_image` the pane shows of a model (the
-        projections: a slice costs nothing), to be computed ahead."""
-        return [(self.quantity, self.mode, self.depth, self.fov)] if self.projected else []
+        """What the pane shows of a model, to be computed ahead (:func:`.views.prepare`):
+        a projection or the ortho view's levels; a slice costs nothing."""
+        if self.projected:
+            return [(self.quantity, self.mode, self.depth, self.fov)]
+        if self.depth == "ortho" and self._levels_kept():
+            return [(self.quantity, self.mode, "ortho", self.fov, *self._ortho_display())]
+        return []
+
+    def _levels_kept(self) -> bool:
+        """The ortho view draws the values at Auto levels, which are kept with the model."""
+        return (self.quantity != "complex" and not self.change and self.ortho.autoscale
+                and self.ortho.cmap not in WRAPPED)
+
+    def _ortho_display(self) -> tuple:
+        return self.ortho.scaling, self.ortho.percentiles
 
     def show_model(self, model: ReconModel, ctx: Context) -> None:
         modes_changed = self.model is None or self.model.n_omodes != model.n_omodes
@@ -367,7 +379,11 @@ class ObjectView(View):
             stack = views.object_stack(m, q, self.mode, self.fov)
             if before is not None:
                 stack = stack - views.object_stack(before, q, self.mode, self.fov)
-            self.ortho.set_stack(stack, step=dz, pixel_size=dx, units=units)
+            levels = None
+            if before is None and self._levels_kept():
+                display = self._ortho_display()
+                levels = {display: views.object_levels(m, q, self.mode, self.fov, *display)}
+            self.ortho.set_stack(stack, step=dz, pixel_size=dx, units=units, levels=levels)
             self.ortho.set_z(min(self.slice, len(stack) - 1))
             self.ortho.title.setText(f"Object {what} · {mode}".rstrip(" ·"))
             self._update_rings()  # no FFT here: the rings go

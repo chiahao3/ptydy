@@ -216,12 +216,20 @@ def fill_mask(image: np.ndarray, rim: int = 2, min_fraction: float = 0.002) -> n
     labels, n = ndimage.label(zero)
     if n == 0:
         return None
-    border = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
-    fill = np.isin(labels, border[border > 0])
+    on_border = np.zeros(n + 1, dtype=bool)
+    for edge in (labels[0], labels[-1], labels[:, 0], labels[:, -1]):
+        on_border[edge] = True
+    on_border[0] = False
+    fill = on_border[labels]
     if fill.sum() < min_fraction * a.size:
         return None
-    if rim > 0:
-        fill = ndimage.binary_dilation(fill, iterations=rim)
+    for _ in range(rim):  # grown by one pixel up, down, left and right
+        grown = fill.copy()
+        grown[1:] |= fill[:-1]
+        grown[:-1] |= fill[1:]
+        grown[:, 1:] |= fill[:, :-1]
+        grown[:, :-1] |= fill[:, 1:]
+        fill = grown
     valid = ~fill
     return valid if valid.any() else None
 
@@ -243,12 +251,19 @@ def stack_levels(stack: np.ndarray, low: float = 0.5, high: float = 99.5,
     if np.iscomplexobj(stack):
         raise TypeError("stack_levels needs a real stack; pass np.abs(stack) for a "
                         "magnitude range")
-    kept, degenerate = [], []
+    stack = np.asarray(stack)
     floor = log_floor(stack) if scaling is Scaling.LOG else None  # one for every slice
-    for s in np.asarray(stack):
+
+    def data(s: np.ndarray) -> tuple[bool, np.ndarray]:
         valid = fill_mask(s)
         raw = s if valid is None else s[valid]
         values = (raw if scaling is Scaling.LINEAR else scale(raw, scaling, floor)).ravel()
-        (degenerate if np.mean(raw == 0) > max_zero_fraction else kept).append(values)
-    pooled = np.concatenate(kept or degenerate)
+        return np.count_nonzero(raw == 0) > max_zero_fraction * raw.size, values
+
+    if stack.size < LARGE:
+        slices = [data(s) for s in stack]
+    else:
+        with ThreadPoolExecutor(4) as pool:
+            slices = list(pool.map(data, stack))
+    pooled = np.concatenate([v for zeros, v in slices if not zeros] or [v for _, v in slices])
     return percentile_levels(pooled, low, high)

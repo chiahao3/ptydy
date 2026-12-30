@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first shown. Timings in `notes/dev/result_inspector.md`
 - *Complex* depth product: amplitudes multiplied and phases added, ~20 times faster on a
   40-slice object (equal within float32 rounding)
+- *Ortho*: its levels are computed in the background and kept, and 5 times faster when the
+  phase has many exact zeros (e.g. a positivity constraint)
 - *Amplitude* and *Complex* say *reading the amplitude…* when it is not read yet
 - Image panes: switching colour map or quantity no longer builds 256 tick items per change
 ### Fixed

@@ -1005,3 +1005,26 @@ def test_params_and_log_of_a_run_without_a_saved_model(ins, tmp_path, qtbot):
         assert ins.views.built[key].isVisible()
     assert ins.views["log"].text.toPlainText().strip()
     assert ins.views["params"].text.toPlainText().strip()
+
+
+def test_ortho_levels_follow_the_iteration_and_the_display(ins, run, qtbot):
+    """The kept levels are those of the stack on screen: another iteration, quantity or
+    percentiles take their own."""
+    from ptydy.core.imaging import stack_levels
+
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_depth("ortho")
+    seen = set()
+    for it in ins.iterations[-1:0:-1]:
+        ins.show_iteration(it)
+        settle(qtbot, ins)
+        for q in ("phase", "amplitude"):
+            ov.set_quantity(q)
+            ov.set_depth("ortho")
+            settle(qtbot, ins)
+            np.testing.assert_allclose(ov.ortho.levels, stack_levels(ov.ortho.stack), rtol=1e-6)
+            seen.add(ov.ortho.levels)
+    assert len(seen) > 2
