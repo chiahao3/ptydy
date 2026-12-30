@@ -31,6 +31,9 @@ Start-up cost: only the start page and the ribbon are built with the window; the
 
 from __future__ import annotations
 
+import importlib
+import os
+import threading
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -58,6 +61,20 @@ FILES_PANEL_KEY = "inspector/files_panel"
 """Whether the files panel is shown (hidden until the user shows it)."""
 MAX_RECENT = 8
 TABS = ("overview", "object", "probe", "positions", "figures", "metadata", "params", "log")
+
+
+WARM_UP_MS = 300
+"""The run page is built this long after the inspector is shown, before a run is opened."""
+
+
+def _import_ahead() -> None:
+    """In a thread: the modules the first run and its views need (up to a second)."""
+    for name in ("h5py", "yaml", "scipy.fft", "scipy.ndimage", "ptydy.recon.model",
+                 "ptydy.recon.views", "ptydy.recon.probe"):
+        try:
+            importlib.import_module(name)
+        except Exception:  # whatever needs it reports the problem
+            pass
 
 
 class LazyViews(Mapping):
@@ -178,6 +195,8 @@ class ResultInspector(PipelineApp):
         self.model: ReconModel | None = None
         self._dirty: set[str] = set()
         self._refresh_count = 0
+        self._warm = False
+        """What the first run needs was loaded ahead (:meth:`showEvent`)."""
 
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -223,6 +242,14 @@ class ResultInspector(PipelineApp):
     wanted = _run_attr("wanted")
     status = _run_attr("status")
     del _run_attr
+
+    # ================================================================== before the first run
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        if not self._warm and not os.environ.get("PTYDY_NO_PRELOAD"):
+            self._warm = True
+            threading.Thread(target=_import_ahead, name="inspector warm-up", daemon=True).start()
+            QtCore.QTimer.singleShot(WARM_UP_MS, self, self._ensure_main)
 
     # ================================================================== main page
     def _ensure_main(self) -> None:

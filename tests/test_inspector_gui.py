@@ -1028,3 +1028,19 @@ def test_ortho_levels_follow_the_iteration_and_the_display(ins, run, qtbot):
             np.testing.assert_allclose(ov.ortho.levels, stack_levels(ov.ortho.stack), rtol=1e-6)
             seen.add(ov.ortho.levels)
     assert len(seen) > 2
+
+
+def test_the_run_page_is_built_before_the_first_run(shell, run, qtbot, monkeypatch):
+    """Shown empty, the inspector gets ready in the background and stays on its start page."""
+    from ptydy.gui.inspector import app
+
+    monkeypatch.delenv("PTYDY_NO_PRELOAD")
+    monkeypatch.setattr(app, "WARM_UP_MS", 1)
+    ins = shell.inspector
+    ins.settle_s = 0
+    shell.show_app("inspector")
+    qtbot.waitUntil(lambda: ins.main is not None)
+    assert ins.pages.currentWidget() is ins.empty
+    ins.open_path(run)
+    settle(qtbot, ins)
+    assert ins.model is not None and ins.pages.currentWidget() is ins.main
