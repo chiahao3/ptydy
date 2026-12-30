@@ -75,6 +75,8 @@ def main() -> int:
     w.show_app("inspector")
     app.processEvents()
     ins, pool = w.inspector, QtCore.QThreadPool.globalInstance()
+    if not args.runs:
+        ins.settle_s = 0  # else files written just now count as still being written
     results: dict[str, dict] = {}
 
     def settled() -> bool:
