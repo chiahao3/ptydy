@@ -342,6 +342,10 @@ the newest request wins, no h5py lock for large arrays. Projections kept with th
 complex product from its parts, faster percentiles, tabs built when shown. Images checked
 against v0.7.0. Notes and timings: result_inspector.md, *Response speed*.
 
+**Probe Propagate (2026-12-29, PR 5, from `dev`).** One background pass over the planes, the
+focus taken from them (L4, refined), no focus search. The first version's narrow range took a
+weaker focus on a real probe; found by comparing 6 real runs with the old code.
+
 ## Release, branch and test history (up to v0.6.0)
 
 These were the *version*, *branches* and *tests* rows of PLAN §1.

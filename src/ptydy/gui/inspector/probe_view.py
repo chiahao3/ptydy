@@ -57,9 +57,9 @@ RESIDUAL_CMAP = "CET-D1"
 """Diverging: white = no residual."""
 PHASE_TICKS = [(0.0, "0"), (np.pi, "π"), (2 * np.pi, "2π")]
 SAMPLE_COLOR = "#bbbbbb"
+"""Sample entrance / exit lines and shading on the propagation sections."""
 KEPT_PROPAGATIONS = 4
 """Through-focus stacks kept per iteration (81 planes of 512 × 512: 85 MB each)."""
-"""Sample entrance / exit lines and shading on the propagation sections."""
 
 
 def _probe_display(key) -> dict:

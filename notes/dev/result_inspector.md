@@ -516,3 +516,9 @@ design: on a thick sample, a weaker focus inside the first range hides a main on
 0.09 s for the job, planes equal within 2e-7, focus within 0.1 Å of a fine search (before:
 0.7 Å, the plane step). A probe defocused beyond its window (wrapped around) has no meaningful
 focus either way.
+
+Checked on 6 real runs (workstation, 128² to 512² probes, 2 to 500 Å thick): 4 to 14 times faster
+(6 × 256²: 1034 → 73 ms; 6 × 512²: 4.6 → 1.2 s), planes equal within 3e-7, and the focus is the
+global maximum of a dense scan in all six. In the app, first click 785 → 95 ms, longest block
+56 → 22 ms; a kept result 13 ms. With a depth of focus of 5 Å and a range of 560 Å, the 81 planes
+are 7 Å apart: a narrow peak could be missed there.
