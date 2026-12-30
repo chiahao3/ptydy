@@ -68,6 +68,24 @@ def test_through_focus_covers_the_sample_and_finds_the_focus(c10):
     assert out.z[0] <= first[0] and first[1] <= out.z[-1]
 
 
+def test_through_focus_takes_the_main_of_two_foci():
+    """A weaker focus near a thin sample does not hide the main one 3 depths of focus above."""
+    dof = LAM / (ALPHA / 1e3) ** 2
+    modes = np.stack([make(3 * dof), 0.9 * make(0.0)])
+    out = pr.through_focus(modes, DX, LAM, thickness=2.0, alpha_mrad=ALPHA)
+    assert out.focus == pytest.approx(-3 * dof, abs=0.1 * dof)
+
+
+def test_through_focus_cuts_a_grown_range_back():
+    dof, thick = LAM / (ALPHA / 1e3) ** 2, 200.0  # may grow up to 2 T
+    first = pr.default_z_range(make(0.0)[None], DX, LAM, thick, ALPHA)
+    focus = first[0] - 0.3 * dof
+    out = pr.through_focus(make(-focus)[None], DX, LAM, thickness=thick, alpha_mrad=ALPHA)
+    assert out.focus == pytest.approx(focus, abs=0.1 * dof)
+    assert out.z[-1] == pytest.approx(first[1])
+    assert focus + 2 * first[0] < out.z[0] < focus
+
+
 def test_through_focus_on_given_planes():
     z = np.linspace(-20, 60, 9)
     out = pr.through_focus(make(-33.0)[None], DX, LAM, z)

@@ -22,7 +22,8 @@ import numpy as np
 from .aberrations import mode_powers, to_fourier
 
 __all__ = ["mode_powers", "to_fourier", "fourier", "incoherent_amplitude", "propagate",
-           "sharpness", "through_focus", "ThroughFocus", "find_focus", "default_z_range", "view", "aperture_support"]
+           "sharpness", "through_focus", "ThroughFocus", "find_focus",
+           "default_z_range", "view", "aperture_support"]
 
 fourier = to_fourier
 
@@ -93,14 +94,15 @@ def through_focus(modes: np.ndarray, dx: float, lambd: float, z=None, n: int = 8
                   thickness: float = 0.0, alpha_mrad: float | None = None) -> ThroughFocus:
     """The probe on the planes ``z`` and its focus, the sharpest of them. Without ``z``:
     ``n`` planes over :func:`default_z_range`; if the sharpest is the first or last one,
-    the range doubles towards it (the focus is further out), up to
-    ``max(2 T, 4 DOF)`` from the sample."""
+    the range doubles towards it (the focus is further out), up to ``max(2 T, 4 DOF)`` from
+    the sample, and is then cut back to a margin beyond the focus."""
     if z is not None:
         z = np.atleast_1d(np.asarray(z, dtype=float))
         amp = propagate(modes, dx, lambd, z)
         return ThroughFocus(z, amp, _peak(z, sharpness(amp)))
     dof = _depth_of_focus(modes, dx, lambd, thickness, alpha_mrad)
-    lo, hi = default_z_range(modes, dx, lambd, thickness, alpha_mrad)
+    first = lo, hi = default_z_range(modes, dx, lambd, thickness, alpha_mrad)
+    margin = -lo
     most = max(2 * thickness, 4 * dof)
     while True:
         z = np.linspace(lo, hi, n)
@@ -112,7 +114,14 @@ def through_focus(modes: np.ndarray, dx: float, lambd: float, z=None, n: int = 8
         elif i == n - 1 and hi < thickness + most:
             hi = min(hi + (hi - lo), thickness + most)
         else:
-            return ThroughFocus(z, amp, _peak(z, sharp))
+            break
+    focus = _peak(z, sharp)
+    cut = max(lo, min(first[0], focus - margin)), min(hi, max(first[1], focus + margin))
+    if cut != (lo, hi):  # it grew past the focus: the planes closer together
+        z = np.linspace(*cut, n)
+        amp = propagate(modes, dx, lambd, z)
+        focus = _peak(z, sharpness(amp))
+    return ThroughFocus(z, amp, focus)
 
 
 def _peak(z: np.ndarray, sharp: np.ndarray) -> float:
@@ -159,9 +168,11 @@ def _depth_of_focus(modes, dx, lambd, thickness, alpha_mrad) -> float:
 def default_z_range(modes: np.ndarray, dx: float, lambd: float, thickness: float = 0.0,
                     alpha_mrad: float | None = None) -> tuple[float, float]:
     """The z range (Å) to look at first: the sample and a margin on both sides, a quarter of
-    its thickness ``T`` or 1.5 depths of focus (``DOF = lambda / alpha^2``)."""
+    its thickness ``T`` or 4 depths of focus (``DOF = lambda / alpha^2``). Wide enough for
+    the main focus of a defocused probe on a thin sample, which can have a weaker one near
+    the sample."""
     dof = _depth_of_focus(modes, dx, lambd, thickness, alpha_mrad)
-    margin = max(0.25 * thickness, 1.5 * dof)
+    margin = max(0.25 * thickness, 4 * dof)
     return -margin, thickness + margin
 
 

@@ -507,8 +507,11 @@ Not measured: v0.7.0 on Windows or on the user's mount.
 **Probe propagation (PR 5).** Asked by the user: draw all planes, then take the focus from them
 (it only places the line). `probe.through_focus` replaces the search over 121 + 41 planes; the
 sharpness is the L4 norm of PtyRAD's `probe_mask_r` and `find_focus`. First range: the sample
-and max(T / 4, 1.5 λ/α²) on both sides; if the sharpest plane is the first or last one, the
-range doubles towards it, up to max(2 T, 4 λ/α²) from the sample (as the search did). Planes in
+and max(T / 4, 4 λ/α²) on both sides. If the sharpest plane is the first or last one, the range
+doubles towards it, up to max(2 T, 4 λ/α²) from the sample, then is cut back to that margin
+beyond the focus. 1.5 λ/α² was too narrow: a real single-slice probe has its main focus at
+-234 Å and a weaker one at -5 Å, which a range of ±122 Å took for the focus. Still open by
+design: on a thick sample, a weaker focus inside the first range hides a main one outside. Planes in
 4 threads, sharpness and levels in the same job. Synthetic 6 × 256² probe, 81 planes: 1.3 s →
 0.09 s for the job, planes equal within 2e-7, focus within 0.1 Å of a fine search (before:
 0.7 Å, the plane step). A probe defocused beyond its window (wrapped around) has no meaningful
