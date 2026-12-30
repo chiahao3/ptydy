@@ -40,7 +40,7 @@ appear in the ribbon under the main menu.
   the vBF image shifts as arrows, and 3D depth stacks over defocus with an orthogonal
   view, exported as multi-page TIFF stacks.
 
-- **Result inspector:** PtyRAD model files of **v1 and v2** (read without PtyRAD), a run's
+- **Result inspector:** PtyRAD model files of **v1 and v2** (read without PtyRAD; phaser's state files open too), a run's
   output folder or a folder of runs. A dashboard first (object, probe modes, the loss of
   every iteration, the run's facts, state and time left), then tabs: object (phase /
   amplitude / complex, modes, depth sum, mean or product / slice / orthogonal sections, FFT, change since

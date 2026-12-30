@@ -151,10 +151,12 @@ def aperture_support(k_amp: np.ndarray, threshold: float = 0.25) -> np.ndarray:
     return k_amp > threshold * k_amp.max()
 
 
-def convergence_angle(modes: np.ndarray, dx: float, lambd: float) -> float:
-    """Aperture radius (mrad) from the area of the incoherent k-space support."""
+def convergence_angle(modes: np.ndarray, dx: float, lambd: float,
+                      threshold: float = 0.25) -> float:
+    """Aperture radius (mrad) from the area of the incoherent k-space support
+    (``threshold``: see :func:`aperture_support`)."""
     k = incoherent_amplitude(to_fourier(np.asarray(modes)))
-    n = aperture_support(k).sum()
+    n = aperture_support(k, threshold).sum()
     dky, dkx = 1 / (k.shape[0] * dx), 1 / (k.shape[1] * dx)
     return float(np.sqrt(n * dkx * dky / np.pi) * lambd * 1e3)
 

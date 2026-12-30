@@ -2,6 +2,7 @@
 
 - :mod:`.model`: ``open_model`` reads a ``model_iter*.hdf5`` of PtyRAD v1 or v2 into a
   :class:`~.model.ReconModel` (one set of fields for both layouts)
+- :mod:`.phaser`: the same for the state files of phaser (simple support)
 - :mod:`.folder`: a recon folder (saved iterations, figures, log, params) and its live
   status while PtyRAD writes to it
 - :mod:`.probe`: probe views (real / Fourier, amplitude / phase, ...) and propagation

@@ -19,6 +19,9 @@ in one go, but a half-written HDF5 file cannot be opened).
 
 :func:`find_runs` lists the recon folders under a directory (an ``output/`` folder with
 many runs, a hypertune study) with their state, for a run browser or a job monitor.
+
+phaser's output folders are read too: ``iter010.h5`` states and an empty ``finished`` file at
+the end. It writes no log there, so such a run is finished or *saved outputs*, never running.
 """
 
 from __future__ import annotations
@@ -36,6 +39,8 @@ MODEL_SUFFIXES = (".hdf5", ".h5")
 FIGURE_SUFFIXES = (".png", ".jpg", ".jpeg")
 TIFF_SUFFIXES = (".tif", ".tiff")
 LOG_GLOB = "*ptyrad_log*.txt"
+PHASER_DONE = "finished"
+"""The empty file phaser leaves in its output folder at the end."""
 
 LOG_STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:[,.](\d+))?")
 LOG_ITER = re.compile(r"Iter:\s*(\d+),\s*Total Loss:\s*([-+0-9.eEinfa]+)(.*?),\s*in\s+"
@@ -347,7 +352,7 @@ class ReconFolder:
     def models(self) -> dict[int, Path]:
         """Iteration -> model file of the main series."""
         s = self.main_series
-        return self.series.get(s, {}) if s else {}
+        return self.series.get(s, {}) if s is not None else {}  # phaser's stem is ""
 
     @property
     def iterations(self) -> list[int]:
@@ -511,7 +516,8 @@ class ReconFolder:
             loss = self._model_loss(saved)
         updated = self.newest_mtime()
         if self.log.path is None:
-            state, msg = SAVED, ""
+            done = self.models and (self.path / PHASER_DONE).is_file()
+            state, msg = FINISHED if done else SAVED, ""
         elif self.log.finished:
             state, msg = FINISHED, ""
         elif self.log.error:

@@ -179,6 +179,29 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
     `data.params.path`, ...). No real file was found with the object types removed since (INR,
     k-planes, Gaussians); by PtyRAD's history they stored `amp` / `phase` like the others.
 
+19. **phaser: a reader, no branches elsewhere** (the user, 2026-12-30: "simple support", PtyRAD
+    stays the focus). `recon/phaser.py` fills the same `ReconModel`; `model.py` detects the
+    file (`type = "phaser_state"`) and splits its complex object when it is loaded. Checked
+    against phaser's own code (`develop` c9d14eb, 2026-11-19), on a 64 and a 63 px probe:
+    - *Positions:* the window start equals `ObjectSampling._pos_to_object_idx` to 1e-7 px. The
+      integer part is taken from the initial positions, so the scanned area does not jump by a
+      pixel between iterations.
+    - *Signs:* `propagate` equals `fresnel_propagator` with the same z to 3e-4 (the Fresnel
+      approximation); phaser's defocus +80 Å (overfocus) fits as C10 = +80 Å. phaser builds
+      the probe as `conj(ifft(exp(+iχ)))`, so a fitted odd order (C21, C23) has the opposite
+      sign of the one in a phaser plan.
+    - *Real files* (Elexa): 14 states of two small simulated runs and 26 of three real cluster
+      runs (up to 25 × 1018 × 1006, 6 modes, 256 × 256 positions). Object, probe, loss and
+      calibration equal phaser's reader, positions to 2.4e-7 px; every tab opened. Not
+      covered by a real file: tilts, version 0.1, non-square pixels, a run being written.
+    - *Plan:* phaser never writes it, but each group's free `meta` is kept, so a `post_init`
+      hook can (the user, 2026-12-30: every plan we write carries it; INSTRUCTION.md).
+      `plan_yaml` there is the text of *Params*; only shown, no value is taken from it.
+    - *Not there:* log, planned iterations, convergence angle (measured from the
+      aperture at half its maximum: within 4 % of the plan's angle on the runs below; at the
+      quarter used elsewhere, up to 7.5 % high with several modes). Follow-ups if
+      wanted: take the convergence angle and planned iterations from the plan, list its TIFFs.
+
 ## Checked on PtyRAD 2.0.0.dev13 (2026-12-26)
 
 Real runs on simulated data (32 × 32 scan, 64² patterns, 3 slices, CPU), 17 dev13 model
@@ -235,6 +258,7 @@ overrides the fixed levels; also in v0.6.0).
 | hypertune study | ✓ as a folder of runs (trials + collated files) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
 | object modes > 1 | ✓ | ✓ weighted / per mode (synthetic only) | – | – | – | – | – | – |
 | private v2 builds, Oct – Nov 2026 (decision 18; to be removed) | ✓ with a note | ✓ (INR, k-planes, Gaussian: ? no real file) | ✓ | ✓ + PtyRAD's column | ✓ | ✓ | ✓ | – (no such run is live) |
+| phaser state 0.1 / 0.2 (decision 19) | ✓ params if a hook saved the plan | ✓ | ✓ | ✓ | ✓ vs initial (0.1: first saved) | ✗ | ? | ◐ new files are found, no log |
 | schema > 2 | ◐ read with the v2 reader, flagged | ? | ? | ? | ? | ✓ | ? | ? |
 | legacy `.pt` (before 0.1.0b7) | ✗ (pickle; not opened for safety) | | | | | | | |
 | PtyRAD not installed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (list empty) | ✓ |

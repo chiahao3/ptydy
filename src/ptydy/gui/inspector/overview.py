@@ -182,6 +182,7 @@ class OverviewView(View):
         self.facts.resizeColumnToContents(0)
 
     def _facts(self, m: ReconModel, ctx: Context) -> None:
+        step, batch = m.param("scan_step"), m.param("batch_size")  # phaser saves neither
         rows = [("Format", f"{m.format_label} (schema {m.schema})"),
                 ("Iteration", f"{m.niter}" + (f" of {m.planned_iterations}" if m.planned_iterations else "")),
                 ("Started from", m.started_from),
@@ -193,9 +194,10 @@ class OverviewView(View):
                  if m.slice_thickness else None),
                 ("Probe", f"{m.probe_type}, {m.n_pmodes} modes, {m.probe_shape[0]} px"),
                 ("Beam", f"{fmt_value(m.kv)} kV, {fmt_value(m.conv_angle)} mrad"),
-                ("Scan", f"{m.n_scan_slow} × {m.n_scan_fast}, step "
-                         f"{fmt_value(m.param('scan_step'))} Å" if m.n_scan_slow else None),
-                ("Batch", fmt_value(m.param("batch_size"))),
+                ("Scan", f"{m.n_scan_slow} × {m.n_scan_fast}"
+                         + (f", step {fmt_value(step)} Å" if step else "")
+                 if m.n_scan_slow else None),
+                ("Batch", None if batch is None else fmt_value(batch)),
                 ("Device", (ctx.folder.log.device if ctx.folder is not None else None) or m.device),
                 ("Time / iter", f"{m.avg_iter_t:.3g} s" if m.avg_iter_t else None)]
         st = views.position_stats(m, ctx.first)
