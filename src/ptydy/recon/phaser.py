@@ -82,9 +82,10 @@ def read(f: h5py.File, m: ReconModel) -> None:
     if m.probe is not None:
         m.dk = 1 / (m.probe.shape[-1] * m.dx)
         if m.lambd:
-            m.conv_angle = convergence_angle(m.probe, m.dx, m.lambd)
+            # half the maximum: higher modes spread a little past the aperture
+            m.conv_angle = round(convergence_angle(m.probe, m.dx, m.lambd, 0.5), 1)
             m.warnings.append("phaser does not save the convergence angle: it is measured from "
-                              "the probe's aperture")
+                              "the probe's aperture, to about 4 %")
     dz = np.atleast_1d(h5.get(f, "object/thicknesses", np.zeros(0)))
     if len(dz):
         m.slice_thickness = float(dz.mean())

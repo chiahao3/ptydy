@@ -190,8 +190,13 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
       approximation); phaser's defocus +80 Å (overfocus) fits as C10 = +80 Å. phaser builds
       the probe as `conj(ifft(exp(+iχ)))`, so a fitted odd order (C21, C23) has the opposite
       sign of the one in a phaser plan.
+    - *Real files* (Elexa): 14 states of two small simulated runs and 26 of three real cluster
+      runs (up to 25 × 1018 × 1006, 6 modes, 256 × 256 positions). Object, probe, loss and
+      calibration equal phaser's reader, positions to 2.4e-7 px; every tab opened. Not
+      covered by a real file: tilts, version 0.1, non-square pixels, a run being written.
     - *Not there:* params, log, planned iterations, convergence angle (measured from the
-      aperture). Follow-ups if wanted: read phaser's plan YAML, list its TIFFs.
+      aperture at half its maximum: within 4 % of the plan's angle on the runs below; at the
+      quarter used elsewhere, up to 7.5 % high with several modes). Follow-ups if wanted: read phaser's plan YAML, list its TIFFs.
 
 ## Checked on PtyRAD 2.0.0.dev13 (2026-12-26)
 
