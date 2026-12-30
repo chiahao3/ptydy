@@ -129,12 +129,12 @@ def bench_compute(repeats: int) -> list[dict]:
         fit = timed(lambda m=m: ab.fit_aberrations(m.probe, m.dx, m.lambd, 3), repeats)
         z = np.linspace(-200, 200, 81)
         prop = timed(lambda m=m, z=z: pr.propagate(m.probe, m.dx, m.lambd, z), repeats)
-        zr = timed(lambda m=m: pr.default_z_range(m.probe, m.dx, m.lambd,
-                                                  m.slice_thickness * m.n_slices), repeats)
+        zr = timed(lambda m=m: pr.through_focus(
+            m.probe, m.dx, m.lambd, thickness=m.slice_thickness * m.n_slices), repeats)
         rows.append({"probe": label, "fit_order3": fit, "propagate_81_planes": prop,
-                     "auto_z_range": zr})
+                     "through_focus": zr})
         print(f"{label:<38s} fit {fit['median_s'] * 1e3:.0f} ms, propagate 81 planes "
-              f"{prop['median_s'] * 1e3:.0f} ms, auto z range {zr['median_s'] * 1e3:.0f} ms",
+              f"{prop['median_s'] * 1e3:.0f} ms, through focus {zr['median_s'] * 1e3:.0f} ms",
               flush=True)
     return rows
 

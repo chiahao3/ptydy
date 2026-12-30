@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   phase has many exact zeros (e.g. a positivity constraint)
 - *Amplitude* and *Complex* say *reading the amplitude…* when it is not read yet
 - Image panes: switching colour map or quantity no longer builds 256 tick items per change
+- Probe *Propagate*: about 5 times faster and without the freeze. The focus is the sharpest of
+  the planes drawn (sum of |ψ|⁴, refined between planes) instead of a search of its own; the
+  automatic range is the sample with margins and grows if the focus is outside. Kept per
+  iteration and mode
 ### Fixed
 - Closing the window stops the reads and waits for background work (at most 5 s), instead of
   leaving threads running while Python exits

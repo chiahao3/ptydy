@@ -503,3 +503,13 @@ exact zeros in the phase) on a 32-thread workstation, local NVMe, two passes eac
    Python exits crashed 6 of 7 closes made during a read (0 of 12 since).
 
 Not measured: v0.7.0 on Windows or on the user's mount.
+
+**Probe propagation (PR 5).** Asked by the user: draw all planes, then take the focus from them
+(it only places the line). `probe.through_focus` replaces the search over 121 + 41 planes; the
+sharpness is the L4 norm of PtyRAD's `probe_mask_r` and `find_focus`. First range: the sample
+and max(T / 4, 1.5 λ/α²) on both sides; if the sharpest plane is the first or last one, the
+range doubles towards it, up to max(2 T, 4 λ/α²) from the sample (as the search did). Planes in
+4 threads, sharpness and levels in the same job. Synthetic 6 × 256² probe, 81 planes: 1.3 s →
+0.09 s for the job, planes equal within 2e-7, focus within 0.1 Å of a fine search (before:
+0.7 Å, the plane step). A probe defocused beyond its window (wrapped around) has no meaningful
+focus either way.

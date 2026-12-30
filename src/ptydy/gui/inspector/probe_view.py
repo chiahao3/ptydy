@@ -32,7 +32,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ...core.imaging import Scaling
+from ...core.imaging import Scaling, stack_levels
 from ...recon import aberrations as ab
 from ...recon import probe as pr
 from ...recon.model import ReconModel, open_model
@@ -572,8 +572,6 @@ class ProbeView(View):
         self._prop_key = None
         self._prop_busy = False
         self._prop_pending = False
-        self._auto_key = None
-        """The model and mode whose automatic z range is set."""
         self._auto_mode = False
         self.focus_z: float | None = None
         self.prop_z: np.ndarray | None = None
@@ -780,43 +778,40 @@ class ProbeView(View):
 
     # ------------------------------------------------------------------ propagation
     def _propagate(self, force: bool = False) -> None:
-        """Propagate the probe over the z range in the background. With *Auto*, a new
-        model or mode first needs its range (a focus search over ~160 planes), found in
-        the same job."""
+        """Propagate the probe over the z range in the background: the planes, their focus
+        and the display range, kept with the model (:func:`.probe.through_focus`). With
+        *Auto*, the range follows the sample and the focus."""
         m = self.model
         if m is None or not m.dx or not m.lambd:
             return
         if self._prop_busy:
             self._prop_pending = True
             return
-        modes = m.probe if self.mode is None else m.probe[self.mode:self.mode + 1]
+        auto = self.prop.auto.isChecked()
+        n = self.prop.steps.value()
+        z = None if auto else self.prop.z()
+        key = (m.path, self.mode, n, "auto" if auto else (float(z[0]), float(z[-1])))
+        if key == self._prop_key and not force:
+            return
+        kept = ("propagation", *key[1:])
         thickness = (m.slice_thickness or 0.0) * max(m.n_slices, 1)
-        key_auto = (m.path, self.mode, "auto")
-        find_range = self.prop.auto.isChecked() and key_auto != self._auto_key
-        z = self.prop.z()
-        key = (m.path, self.mode, float(z[0]), float(z[-1]), len(z))
-        if key == self._prop_key and not force and not find_range:
+        self._prop_pending = False
+        if kept in m.derived:
+            self._propagated(m.derived[kept], key, thickness)
             return
         self._prop_busy = True
-        self._prop_pending = False
         self.focus_label.setText("Propagating…")
-        n, dx, lambd, alpha = len(z), m.dx, m.lambd, m.conv_angle
+        modes = m.probe if self.mode is None else m.probe[self.mode:self.mode + 1]
+        display = (self.ortho.effective_scaling(), self.ortho.percentiles)
 
-        def work() -> tuple:
-            rng = pr.default_z_range(modes, dx, lambd, thickness, alpha) if find_range \
-                else None
-            zz = np.linspace(rng[0], rng[1], n) if rng is not None else z
-            return rng, zz, pr.propagate(modes, dx, lambd, zz)
+        def work() -> pr.ThroughFocus:
+            out = pr.through_focus(modes, m.dx, m.lambd, z, n, thickness, m.conv_angle)
+            out.levels[display] = stack_levels(out.amplitude, *display[1], scaling=display[0])
+            m.derived[kept] = out
+            return out
 
-        def done(out: tuple) -> None:
-            rng, zz, amp = out
-            if rng is not None:
-                self._auto_key = key_auto
-                self.prop.set_range(*rng)
-            self._prop_key = (key_auto[0], key_auto[1], float(zz[0]), float(zz[-1]), len(zz))
-            self._propagated(amp, zz, thickness)
-
-        run_async(work, on_done=done, on_error=self._prop_failed)
+        run_async(work, on_done=lambda out: self._propagated(out, key, thickness),
+                  on_error=self._prop_failed)
 
     def _prop_failed(self, msg: str) -> None:
         self._prop_busy = False
@@ -825,20 +820,26 @@ class ProbeView(View):
             self._prop_pending = False
             self._propagate(force=True)
 
-    def _propagated(self, amp: np.ndarray, z: np.ndarray, thickness: float) -> None:
+    def _propagated(self, out: pr.ThroughFocus, key: tuple, thickness: float) -> None:
         self._prop_busy = False
         if self._prop_pending:
             self._prop_pending = False
             self._propagate(force=True)
             return
         m = self.model
+        if m is None:  # its run was closed meanwhile
+            return
+        self._prop_key = key
+        z, amp = out.z, out.amplitude
+        if key[-1] == "auto":
+            self.prop.set_range(z[0], z[-1])
         step = float(z[1] - z[0]) if len(z) > 1 else 1.0
-        sharp = (amp.astype(np.float64) ** 4).sum((-2, -1))
-        iz = int(np.argmax(sharp))
-        self.focus_z, self.prop_z = float(z[iz]), z
+        self.focus_z, self.prop_z = out.focus, z
+        iz = int(np.argmin(np.abs(z - out.focus)))
         first = self.ortho.stack is None or self.ortho.stack.shape != amp.shape
-        self.ortho.set_stack(amp, step=abs(step), pixel_size=m.dx, units=UNITS)
-        self.ortho.set_z(iz)
+        self.ortho.z = iz  # drawn once, at the focus
+        self.ortho.set_stack(amp, step=abs(step), pixel_size=m.dx, units=UNITS,
+                             levels=out.levels)
         if first:
             ny, nx = amp.shape[1:]
             self.ortho.set_point(ny / 2, nx / 2)

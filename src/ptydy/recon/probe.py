@@ -7,19 +7,22 @@ beam (into the sample). With ``C10 = -defocus`` a probe of coefficient C10 is fo
 ``z = -C10`` (the plane z has ``C10 + z``).
 
 The focus is the maximum of the L4 sharpness ``sum |psi|^4`` of the incoherent probe along z
-(PtyRAD v2's ``find_focus``).
+(PtyRAD's ``probe_mask_r`` constraint and v2's ``find_focus``), taken from the planes that are
+drawn: no search of its own (:func:`through_focus`).
 """
 
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 
 import numpy as np
 
 from .aberrations import mode_powers, to_fourier
 
 __all__ = ["mode_powers", "to_fourier", "fourier", "incoherent_amplitude", "propagate",
-           "find_focus", "default_z_range", "view", "aperture_support"]
+           "sharpness", "through_focus", "ThroughFocus", "find_focus", "default_z_range", "view", "aperture_support"]
 
 fourier = to_fourier
 
@@ -37,38 +40,100 @@ def _kz(shape: tuple[int, int], dx: float, lambd: float) -> np.ndarray:
     return np.sqrt(np.maximum(k * k - kx * kx - ky * ky, 0.0)) - k
 
 
-def propagate(modes: np.ndarray, dx: float, lambd: float, z, chunk: int = 16,
-              progress=None) -> np.ndarray:
+def propagate(modes: np.ndarray, dx: float, lambd: float, z) -> np.ndarray:
     """Incoherent amplitude ``(Nz, Ny, Nx)`` float32 of ``modes`` (``(P, Ny, Nx)``,
-    centred) propagated to each ``z`` (Å; negative = up the beam)."""
-    from scipy import fft  # on several cores, unlike numpy's
+    centred) propagated to each ``z`` (Å; negative = up the beam); a few planes at a time,
+    in threads."""
+    from scipy import fft
 
     modes = np.asarray(modes, dtype=np.complex64)
     if modes.ndim == 2:
         modes = modes[None]
-    z = np.atleast_1d(np.asarray(z, dtype=np.float64))
+    z = np.atleast_1d(np.asarray(z, dtype=np.float32))
     kz = _kz(modes.shape[-2:], dx, lambd).astype(np.float32)
-    F = np.fft.fft2(np.fft.ifftshift(modes, axes=(-2, -1)))
+    F = fft.fft2(np.fft.ifftshift(modes, axes=(-2, -1)))
     out = np.empty((len(z), *modes.shape[-2:]), np.float32)
-    for i in range(0, len(z), chunk):
-        zz = z[i:i + chunk].astype(np.float32)[:, None, None]
-        H = np.exp(1j * zz * kz).astype(np.complex64)
-        psi = fft.ifft2(H[:, None] * F[None], workers=min(4, os.cpu_count() or 1),
-                        overwrite_x=True)
-        out[i:i + chunk] = np.sqrt((np.abs(psi) ** 2).sum(1))
-        if progress is not None:
-            progress(min(i + chunk, len(z)), len(z))
-    return np.fft.fftshift(out, axes=(-2, -1))
+
+    def plane(i: int) -> None:
+        phase = z[i] * kz
+        H = np.empty(kz.shape, np.complex64)
+        np.cos(phase, out=H.real)
+        np.sin(phase, out=H.imag)
+        psi = fft.ifft2(F * H, overwrite_x=True)
+        power = (psi.real**2 + psi.imag**2).sum(0)
+        out[i] = np.fft.fftshift(np.sqrt(power, out=power))
+
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        list(pool.map(plane, range(len(z))))
+    return out
+
+
+def sharpness(amplitude: np.ndarray) -> np.ndarray:
+    """L4 sharpness ``sum |psi|^4`` of each plane of an amplitude stack."""
+    return np.array([np.square(np.square(a, dtype=np.float64)).sum() for a in amplitude])
+
+
+@dataclass
+class ThroughFocus:
+    """A probe propagated over a z range."""
+
+    z: np.ndarray
+    amplitude: np.ndarray
+    focus: float
+    """z (Å) of the sharpest plane, refined between its neighbours."""
+    levels: dict = field(default_factory=dict)
+    """Display ranges over the stack, ``{(scaling, percentiles): (low, high)}``."""
+
+    @property
+    def nbytes(self) -> int:
+        return self.amplitude.nbytes
+
+
+def through_focus(modes: np.ndarray, dx: float, lambd: float, z=None, n: int = 81,
+                  thickness: float = 0.0, alpha_mrad: float | None = None) -> ThroughFocus:
+    """The probe on the planes ``z`` and its focus, the sharpest of them. Without ``z``:
+    ``n`` planes over :func:`default_z_range`; if the sharpest is the first or last one,
+    the range doubles towards it (the focus is further out), up to
+    ``max(2 T, 4 DOF)`` from the sample."""
+    if z is not None:
+        z = np.atleast_1d(np.asarray(z, dtype=float))
+        amp = propagate(modes, dx, lambd, z)
+        return ThroughFocus(z, amp, _peak(z, sharpness(amp)))
+    dof = _depth_of_focus(modes, dx, lambd, thickness, alpha_mrad)
+    lo, hi = default_z_range(modes, dx, lambd, thickness, alpha_mrad)
+    most = max(2 * thickness, 4 * dof)
+    while True:
+        z = np.linspace(lo, hi, n)
+        amp = propagate(modes, dx, lambd, z)
+        sharp = sharpness(amp)
+        i = int(np.argmax(sharp))
+        if i == 0 and lo > -most:
+            lo = max(lo - (hi - lo), -most)
+        elif i == n - 1 and hi < thickness + most:
+            hi = min(hi + (hi - lo), thickness + most)
+        else:
+            return ThroughFocus(z, amp, _peak(z, sharp))
+
+
+def _peak(z: np.ndarray, sharp: np.ndarray) -> float:
+    """z of the maximum of ``sharp`` on an even grid: the top of the parabola through the
+    largest value and its neighbours."""
+    i = int(np.argmax(sharp))
+    if not 0 < i < len(z) - 1:
+        return float(z[i])
+    a, b, c = sharp[i - 1:i + 2]
+    curve = a - 2 * b + c
+    return float(z[i] + (0.5 * (a - c) / curve if curve < 0 else 0.0) * (z[i + 1] - z[i]))
 
 
 def find_focus(modes: np.ndarray, dx: float, lambd: float, z, refine: int = 41) -> float:
     """z (Å) of the L4-sharpness maximum over the grid ``z``, refined between its
     neighbours."""
     z = np.asarray(z, dtype=float)
-    l4 = (propagate(modes, dx, lambd, z).astype(np.float64) ** 4).sum((-2, -1))
+    l4 = sharpness(propagate(modes, dx, lambd, z))
     i = int(np.argmax(l4))
     zf = np.linspace(z[max(i - 1, 0)], z[min(i + 1, len(z) - 1)], refine)
-    l4 = (propagate(modes, dx, lambd, zf).astype(np.float64) ** 4).sum((-2, -1))
+    l4 = sharpness(propagate(modes, dx, lambd, zf))
     return float(zf[int(np.argmax(l4))])
 
 
@@ -85,19 +150,19 @@ def convergence_angle(modes: np.ndarray, dx: float, lambd: float) -> float:
     return float(np.sqrt(n * dkx * dky / np.pi) * lambd * 1e3)
 
 
+def _depth_of_focus(modes, dx, lambd, thickness, alpha_mrad) -> float:
+    """``lambda / alpha^2`` (Å)."""
+    alpha = (alpha_mrad if alpha_mrad else convergence_angle(modes, dx, lambd)) / 1e3
+    return lambd / alpha**2 if alpha > 0 else 10 * max(thickness, 1.0)
+
+
 def default_z_range(modes: np.ndarray, dx: float, lambd: float, thickness: float = 0.0,
                     alpha_mrad: float | None = None) -> tuple[float, float]:
-    """A z range (Å) that shows the probe through the sample and its focus: the focus
-    is searched over ``±max(2 T, 4 DOF)`` around the sample (``T`` its thickness,
-    ``DOF = lambda / alpha^2``), and the range spans the sample and the focus with a
-    margin (as PtyRAD v2's probe-propagation figure)."""
-    alpha = (alpha_mrad if alpha_mrad else convergence_angle(modes, dx, lambd)) / 1e3
-    dof = lambd / alpha**2 if alpha > 0 else 10 * max(thickness, 1.0)
-    span = max(2 * thickness, 4 * dof)
-    zf = find_focus(modes, dx, lambd, np.linspace(-span, thickness + span, 121))
-    lo, hi = min(0.0, zf), max(thickness, zf)
-    m = max(0.5 * dof, 0.05 * (hi - lo))
-    return lo - m, hi + m
+    """The z range (Å) to look at first: the sample and a margin on both sides, a quarter of
+    its thickness ``T`` or 1.5 depths of focus (``DOF = lambda / alpha^2``)."""
+    dof = _depth_of_focus(modes, dx, lambd, thickness, alpha_mrad)
+    margin = max(0.25 * thickness, 1.5 * dof)
+    return -margin, thickness + margin
 
 
 def view(modes: np.ndarray, space: str = "real", quantity: str = "amplitude",

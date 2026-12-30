@@ -56,11 +56,24 @@ def test_mode_views():
     assert np.iscomplexobj(pr.view(modes, "real", "complex", 1))
 
 
-def test_z_range_default_covers_focus_and_thickness():
-    modes = make(-80.0)[None]
-    lo, hi = pr.default_z_range(modes, DX, LAM, thickness=30.0)
-    assert lo < 0 < 30.0 < hi
-    assert lo <= pr.find_focus(modes, DX, LAM, np.linspace(-400, 400, 161)) <= hi
+@pytest.mark.parametrize("c10", [-190.0, -80.0, 0.0, 90.0, 190.0])
+def test_through_focus_covers_the_sample_and_finds_the_focus(c10):
+    """Also a focus outside the first range (sample and margins): it grows towards it."""
+    modes = make(c10)[None]
+    out = pr.through_focus(modes, DX, LAM, n=81, thickness=30.0)
+    assert out.z[0] < 0 < 30.0 < out.z[-1] and len(out.z) == 81
+    assert out.focus == pytest.approx(-c10, abs=2.0)
+    np.testing.assert_array_equal(out.amplitude, pr.propagate(modes, DX, LAM, out.z))
+    first = pr.default_z_range(modes, DX, LAM, thickness=30.0)
+    assert out.z[0] <= first[0] and first[1] <= out.z[-1]
+
+
+def test_through_focus_on_given_planes():
+    z = np.linspace(-20, 60, 9)
+    out = pr.through_focus(make(-33.0)[None], DX, LAM, z)
+    np.testing.assert_array_equal(out.z, z)
+    assert out.focus == pytest.approx(33.0, abs=3.0)
+    assert pr.through_focus(make(60.0)[None], DX, LAM, z).focus == -20  # outside: the edge
 
 
 def test_fourier_phase_reads_as_chi():
