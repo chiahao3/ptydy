@@ -1044,3 +1044,31 @@ def test_the_run_page_is_built_before_the_first_run(shell, run, qtbot, monkeypat
     ins.open_path(run)
     settle(qtbot, ins)
     assert ins.model is not None and ins.pages.currentWidget() is ins.main
+
+
+def test_a_chip_clicked_while_an_iteration_is_read_keeps_that_read(ins, run, qtbot):
+    """The object tab still shows the previous model then: its amplitude is not what to read."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ins.complete_timer.stop()
+    first, last = ins.iterations[0], ins.iterations[-1]
+    ins.show_iteration(last)
+    settle(qtbot, ins)
+    ins.loader.cache.clear()
+    old = ins.model
+    has = old.has
+    old.has = lambda arrays: "amp" not in arrays and has(arrays)  # not read yet
+    ins.show_iteration(first)
+    path = str(ins.path_of(first))
+    read = ins.loader._in_flight[path]
+    ov = ins.views["object"]
+    ov.set_quantity("amplitude")
+    assert ins.loader._in_flight.get(path) is read and not read.cancel.is_set()
+    assert f"iteration {first}" in ov.pane.info.text()
+    ins.show_tab("overview")  # nothing asks again
+    settle(qtbot, ins)
+    assert ins.model is not old and ins.model.niter == first
+    ins.show_tab("object")
+    settle(qtbot, ins)
+    assert ov.quantity == "amplitude" and ov.pane.raw is not None

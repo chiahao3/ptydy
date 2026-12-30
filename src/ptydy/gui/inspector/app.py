@@ -741,8 +741,15 @@ class ResultInspector(PipelineApp):
                        previous=prev, previous_iteration=prev_it,
                        request_previous=lambda it=prev_it: it is not None
                        and self.loader.request_too(self.path_of(it), self._arrays()),
-                       request_arrays=lambda it=self.wanted: it in self.iterations
-                       and self.loader.request(self.path_of(it), self._arrays()))
+                       request_arrays=self._request_arrays)
+
+    def _request_arrays(self) -> int | None:
+        """Read what the views need now of the iteration asked for, which may be a newer one
+        than the model on screen (still being read: that read goes on). Its iteration."""
+        if self.wanted not in self.iterations:
+            return None
+        self.loader.request(self.path_of(self.wanted), self._arrays())
+        return self.wanted
 
     def _display(self, model: ReconModel, iteration: int) -> None:
         self.model = model

@@ -347,10 +347,10 @@ class ObjectView(View):
             pane = self.panes[self.depth == "ortho"]  # not the last quantity's image
             pane.clear()
             pane.title.setText(f"Object {q}")
-            pane.info.setText(f"reading the {q} of iteration {self.ctx.iteration}…")
             self._update_rings()
             self.waiting = True
-            self.ctx.request_arrays()  # shown again when it arrives
+            it = self.ctx.request_arrays()  # shown again when it arrives
+            pane.info.setText(f"reading the {q} of iteration {it}…")
             return
         what = {"phase": "phase (rad)", "amplitude": "amplitude",
                 "complex": "complex (hue = phase)"}[q]
