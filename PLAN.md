@@ -190,6 +190,29 @@ first piece of the PtyRAD plan helper (Part II, task 3).
 11. **P3 emdfile / py4DSTEM exporter,** if someone needs py4DSTEM to read the calibration
    (ptydy exports its own HDF5 layout, [notes/dev/dataset_export.md](notes/dev/dataset_export.md)).
 
+12. **P1 One name for the left-rail apps, and local apps** (Chia-Hao, 2026-12-30; before the
+   public announcement). *Proposed, the naming waits for his ok.* Survey: the screen, README and
+   `PipelineApp` say "app"; the code that finds them says "plugin" (`ptydy.plugins`,
+   `load_plugins`, *Help ▸ About* lists "Apps" and "Plugins"); docstrings, the changelog, this
+   plan, `tests/fast_acbf_task` and the result pane's *Task* button say "task".
+   - *Words:* an **app** is one entry on the rail; it may also add a group to the data viewer's
+     ribbon. **Built-in apps** ship with ptydy, **external apps** come from another package or
+     the user's own folder. "Plugin" and "task" go away, except for py4DGUI's plugins.
+   - *Structure:* a namespace package `ptydy_apps` (no `__init__.py`). ptydy loads each module
+     in it: from pip packages (`ptydy_apps/<name>/`) and from `~/.ptydy/ptydy_apps/`, where a
+     single `.py` file is enough. Tried with a wheel, two editable installs and a local file
+     together: all were found, and one that fails to import does not stop the others.
+   - *Watch:* one package that ships `ptydy_apps/__init__.py` hides every other app; detect it
+     (`ptydy_apps.__file__` is set) and name the culprit. External packages on the
+     `ptydy.plugins` entry points must keep loading for a release or two.
+   - *Done when* the words agree in the interface, docs and code, a one-file example app in the
+     user guide shows up on the rail, and a broken app gives a message instead of a crash.
+13. **P2 Crystal structure viewer app** (Chia-Hao, 2026-12-30). Opens a structure file such as
+   CIF, like VESTA but with more convenient visualization options. *To discuss with him:* which
+   options he misses in VESTA; whether it shares code with his `zoner` (crystal model, zone-axis
+   tilting); built-in or external (it needs a CIF reader and 3D drawing); whether the structure
+   passes on to the simulator. *Done when* the options are agreed and a CIF opens in the app.
+
 ## 4. Architecture (as built)
 
 ```
@@ -483,6 +506,31 @@ considered: PtyLoom, ptyra (too close to `ptyrad`), radon and radix (taken on Py
 | 5 | Output inspector | PtyRAD outputs | comparison with inputs, calibrations and simulation | **built** (v1 / v2 outputs, live jobs) |
 
 **The value comes from passing data along the chain, not from the side rail.**
+
+## Apps
+
+*Built in* (ship with ptydy):
+
+| App | Does | Status |
+|---|---|---|
+| Data viewer | opens and inspects 4D-STEM datasets | available |
+| fast-acbf | tcBF / acBF; needs the `acbf` extra | available |
+| Result inspector | PtyRAD v1 / v2 outputs, phaser state files, live jobs | available |
+| PtyRAD param builder | writes a PtyRAD params file from fast-acbf's results | designed, not started (§3) |
+| Job monitor | lists submitted jobs, opens one in the inspector | planned (§3 #2) |
+
+*External* (own repository, installed separately; proposed split, not yet confirmed):
+
+| App | Does | Built on | Status |
+|---|---|---|---|
+| PtyRAD | checks a params file with PtyRAD itself, runs or submits it | ptyrad | planned |
+| ptysim | simulates datasets with known ground truth | ptysim (abTEM) | planned |
+| Experiment planner | dose, overlap, sampling, expected success | quanpty / ptysim | planned; built in or external is open |
+| Crystal structure viewer | CIF and similar files | open | idea (§3 #13); built in or external is open |
+
+Proposed rule: an app is built in when it runs on ptydy's own dependencies (fast-acbf is the
+exception, as an optional extra), and external when it needs a heavy package (PtyRAD, abTEM,
+CuPy) or its own release schedule.
 
 ## Design principles
 
