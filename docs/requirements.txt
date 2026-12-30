@@ -1,0 +1,11 @@
+# To build the docs (Read the Docs and locally). ptydy itself is not installed: the API
+# page imports ptydy.io and ptydy.core from src/, which need no Qt and no PyTorch.
+sphinx==9.1.1
+sphinx-book-theme==1.4.0
+myst-parser[linkify]==5.2.1
+sphinx-design==0.8.0
+sphinx-copybutton==0.5.2
+
+numpy
+scipy
+h5py

@@ -20,6 +20,15 @@ You can also start the workflow by hand from the Actions tab, or with `gh workfl
 
 To check a release locally before tagging: `python tools/check_release.py --tag vX.Y.Z --pypi`.
 
+## Publishing the docs
+
+Read the Docs builds the site from the `docs` branch, on every push to it. Nobody commits to that branch: it always points to a commit of `dev` or `main`, so every update is a fast-forward. Docs are edited like code, on a feature branch with a pull request into `dev` ([docs/README.md](docs/README.md)).
+
+- **At a release**, after `main` is pushed: `git push origin main:docs`.
+- **Between releases**, to publish a fix early: `git push origin dev:docs`. The site then also shows whatever else is new on `dev`.
+
+Before the release commit, take the screenshots again if the interface changed: `QT_QPA_PLATFORM=offscreen python tools/docs_shots.py`.
+
 ## Tests on GitHub
 
 `.github/workflows/tests.yml` runs on every push to `main` or `dev`, on pull requests, by hand (`gh workflow run tests.yml --ref dev`), and before every upload. It installs `.[test,zarr]` plus PyYAML and matplotlib on Ubuntu 24.04 with Python 3.12. That gives 183 passed and 11 skipped in a clean local environment (2026-10-19). The skipped tests need torch / fast-acbf or PtyRAD, which CI does not install; the real-data tests skip because their files are only on the lab machine. A run takes about 2–3 minutes, which counts against the free plan's 2,000 Actions minutes a month for private repositories.
