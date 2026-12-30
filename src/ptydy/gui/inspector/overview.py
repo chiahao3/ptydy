@@ -117,7 +117,6 @@ class OverviewView(View):
 
     def show_model(self, model: ReconModel, ctx: Context) -> None:
         self.show_problem("")
-        model.load()
         img = views.object_image(model, "phase", None, "sum", "scan")
         first = self._shape != img.shape
         self._shape = img.shape

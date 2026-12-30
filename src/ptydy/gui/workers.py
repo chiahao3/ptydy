@@ -25,6 +25,8 @@ class Worker(QtCore.QRunnable):
         super().__init__()
         self.fn, self.args, self.kwargs = fn, args, kwargs
         self.signals = _Signals()
+        self.dropped = False
+        """Its callbacks are not called any more (:func:`finish_all`)."""
         if with_progress:
             self.kwargs["progress"] = lambda i, n: self.signals.progress.emit(i, n)
 
@@ -59,17 +61,30 @@ def run_async(
         w.fn, w.args, w.kwargs = None, (), {}
         w.signals.deleteLater()
 
+    def unless_dropped(callback: Callable) -> Callable:
+        if isinstance(getattr(callback, "__self__", None), QtCore.QObject):
+            return callback  # Qt disconnects a method when its object is deleted
+        return lambda *a: None if w.dropped else callback(*a)
+
     if on_done:
-        w.signals.done.connect(on_done)
+        w.signals.done.connect(unless_dropped(on_done))
     if on_error:
-        w.signals.error.connect(on_error)
+        w.signals.error.connect(unless_dropped(on_error))
     if on_progress:
-        w.signals.progress.connect(on_progress)
+        w.signals.progress.connect(unless_dropped(on_progress))
     w.signals.done.connect(finish)  # last: slots run in the order they were connected
     w.signals.error.connect(finish)
     w.setAutoDelete(False)
     QtCore.QThreadPool.globalInstance().start(w)
     return w
+
+
+def finish_all(timeout_ms: int) -> None:
+    """The window closes: wait for the workers and drop their results, which would reach
+    widgets already deleted."""
+    wait_all(timeout_ms)
+    for w in _ACTIVE:
+        w.dropped = True
 
 
 def wait_all(timeout_ms: int = 60000) -> bool:

@@ -1110,3 +1110,28 @@ def test_calibration_dialog_sets_the_centre_from_the_circle(win, disk):
     dialog.origin_auto.setChecked(True)
     dialog.apply()
     assert dc.calibration.get_Q_origin() is None
+
+
+def test_the_image_gets_the_whole_colour_map(qtbot):
+    """The histogram's gradient bar has a few stops (a tick item each), the image all 256
+    colours, also after the bar is resized; the bar's own menu still works."""
+    from ptydy.gui.widgets.image_pane import GRADIENT_STOPS, ImagePane, colormap
+
+    p = ImagePane("x", cmap="inferno")
+    qtbot.addWidget(p)
+    p.resize(500, 400)
+    p.show()
+    p.set_image(np.random.default_rng(0).random((32, 32)), reset=True)
+    qtbot.wait(20)
+    bar = p.hist.item.gradient
+    assert len(bar.ticks) == GRADIENT_STOPS
+    want = colormap("inferno").getLookupTable(0.0, 1.0, 512, alpha=False)
+    for size in ((500, 400), (700, 600)):
+        p.resize(*size)
+        qtbot.wait(20)
+        np.testing.assert_allclose(p.image_item.lut(p.image_item.image), want, atol=1)
+    bar.loadPreset("grey")  # as from the bar's menu
+    lut = p.image_item.lut
+    assert lut is None or np.ptp(np.asarray(lut(p.image_item.image))[256, :3]) == 0
+    p.set_colormap("inferno")
+    np.testing.assert_allclose(p.image_item.lut(p.image_item.image), want, atol=1)

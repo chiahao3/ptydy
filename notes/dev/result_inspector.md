@@ -23,6 +23,7 @@ src/ptydy/gui/inspector/    the app: app.py (pages, ribbon, polling, playback), 
                             positions_view.py, figures_view.py, metadata_view.py, log_view.py
 src/ptydy/gui/widgets/ortho.py   OrthoView, moved from the fast-acbf plugin (re-exported there)
 tools/inspector_smoke.py    offscreen run on real outputs: every tab, screenshots, --play, --watch
+tools/bench_responsiveness.py  each open, step and chip, in ms (real or synthetic runs)
 tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, start-up
 ```
 
@@ -441,3 +442,64 @@ brush, so the scan-order colours use 64 shared brushes. The fixed range was chec
 | axes in Å | no `dx` | the Å chip is disabled |
 | positions | PtyRAD `codex/AD-affine` side branch | unsupported: the affine is left out (decision 16) |
 | phase depth mean | modes, FFT, Δ previous save | works (the amplitude mean's path) |
+
+## Response speed (2026-12-29)
+
+Asked by the user: slow on opening files, stepping and switching chips. Decisions:
+
+1. **Read what is on screen.** `ModelLoader.request(path, arrays)`: the phase alone for the
+   overview, positions and the object's phase; the amplitude (the other half of the file)
+   when the object tab shows it, or once the user stays 0.3 s on a model there
+   (`COMPLETE_MS`), so the chip is usually instant. The first saved model, needed only as
+   the positions' reference, is read without its object.
+2. **The newest request wins.** A request for a model not being read stops all other reads
+   (`h5.Cancelled`, checked every 4 MB). If it was already being read ahead, the others go on
+   (playback).
+3. **`h5.read_array` bypasses h5py for contiguous arrays** (offset from h5py, then plain
+   reads in 4 threads). h5py's lock made every read wait for the one before. Chunked,
+   compressed, external or user-block files still go through h5py.
+4. **Projections belong to the model** (`ReconModel.keep`, `views.object_image`): computed in
+   the read's own job for the tab on screen, counted in the cache's bytes, read-only.
+   *Δ* sums and means are still taken of the voxels' differences: the difference of two
+   float32 means is 4e-5 off for a small change.
+5. **Same images.** 144 views of a v1 and a v2 run (every quantity, depth, field and *Δ*, the
+   probe views, the propagation) rendered by v0.7.0 and by this branch: values equal within
+   1.4e-6 relative, levels equal, pixels within 3 of 255.
+
+Timings, v0.7.0 → this branch (synthetic v2 runs, 4 cores, offscreen, median, ms until
+painted):
+
+| | 40 × 799² object, 374 MB files, local disk |
+|---|---|
+| first open | 1084 → 353 |
+| second run | 549 → 239 |
+| step, cached: overview / object / positions | 60 / 49 / 58 → 33 / 20 / 32 |
+| slider dragged over 5 saves | 778 → 268 |
+| Amplitude / Complex / Ortho | 46 / 1600 / 614 → 19 / 84 / 172 |
+| probe: Fourier / Real space | 62 / 53 → 19 / 10 |
+
+| | 12 × 511² object, 66 MB files, sshfs with 2 ms latency and at most 110 MB/s |
+|---|---|
+| first open | 3739 → 1248 |
+| second run | 3128 → 1016 |
+| slider dragged over 8 saves | 10798 → 1965 |
+
+A real 45-slice run (object 1035 × 1048, scanned area 719 × 732, 18 saves of 397 MB, 24 %
+exact zeros in the phase) on a 32-thread workstation, local NVMe, two passes each:
+
+| | v0.7.0 → this branch |
+|---|---|
+| first open | 948 → 330 (245 after the start page's warm-up) |
+| step, cached: overview / object / positions | 70 / 37 / 48 → 41 / 17 / 20 |
+| slider dragged over 18 saves (540 ms of it is the drag) | 3250 → 615 |
+| Amplitude / Complex | 28 / 1478 → 14 / 62 |
+| Ortho, first click / again | 1086 / 853 → 352 / 30 |
+| probe: Fourier / Real space | 59 / 42 → 24 / 9 |
+
+6. **Ortho levels.** `fill_mask` labelled every slice whose zeros exceed 0.2 % (a positivity
+   constraint gives 24 %): now in threads, with a lookup table for `isin` and shifted ORs for
+   the dilation; same levels. They are kept with the model and computed in the read's job.
+7. **Closing the window** stops the reads and waits for the pool: threads left in h5py while
+   Python exits crashed 6 of 7 closes made during a read (0 of 12 since).
+
+Not measured: v0.7.0 on Windows or on the user's mount.

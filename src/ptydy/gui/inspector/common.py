@@ -33,7 +33,11 @@ class Context:
     previous_iteration: int | None = None
     """Its iteration (``None``: the model on screen is the first saved one)."""
     request_previous: object = None
-    """Callable that reads the previous model (the view is updated when it arrives)."""
+    """Callable that gives the previous model if it has been read since, else reads it (the
+    view is updated when it arrives)."""
+    request_arrays: object = None
+    """Callable that reads the object arrays the views need and the model on screen does
+    not have yet (it is shown again when they arrive)."""
 
 
 class DisplayMemory:

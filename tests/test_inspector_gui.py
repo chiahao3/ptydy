@@ -15,6 +15,7 @@ from PySide6 import QtCore  # noqa: E402
 
 from ptydy.gui.workers import wait_all  # noqa: E402
 from ptydy.recon import folder as fo  # noqa: E402
+from ptydy.recon import views  # noqa: E402
 from ptydy.recon.synthetic import log_line, write_recon_folder, write_v2_model  # noqa: E402
 
 RUNS = Path(os.environ.get("PTYDY_TEST_RUNS", "no-test-runs"))
@@ -128,6 +129,7 @@ def test_object_tab_controls(ins, run, qtbot):
     ov.set_fov("full")
     assert ov.pane.raw.shape == m.obj_phase.shape[2:]
     ov.set_quantity("amplitude")
+    settle(qtbot, ins)  # read when it is first asked for
     assert ov.depth == "mean"  # PtyRAD's obja_zmean
     np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].mean(0), rtol=1e-5)
     ov.set_slice(2)
@@ -161,6 +163,7 @@ def test_object_depth_chips_follow_the_quantity(ins, run, qtbot):
     np.testing.assert_allclose(ov.pane.raw, m.obj_phase[0].mean(0), rtol=1e-5)
     ov.set_depth("sum")
     ov.set_quantity("amplitude")  # starts at its depth mean
+    settle(qtbot, ins)  # read when it is first asked for
     assert ov.depth == "mean" and shown() == ["mean", "prod", "slice", "ortho"]
     np.testing.assert_allclose(ov.pane.raw, m.obj_amp[0].mean(0), rtol=1e-5)
     assert "mean of" in ov.pane.info.text()
@@ -941,3 +944,131 @@ def test_object_fft_alpha_rings(ins, run, qtbot):
     assert not alpha.isEnabled() and not two.isEnabled()
     assert not any(e.isVisible() for e, _ in ov.ring_items.values())
     assert "convergence" in alpha.toolTip().lower()
+
+
+def test_the_amplitude_is_read_when_asked_for(ins, run, qtbot):
+    """Stepping through the overview reads the phase alone (half of a model file); the
+    amplitude chip reads the rest, and the steps after it read both."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    m = ins.model
+    assert m.has(["phase"]) and not m.has(["amp"])
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_quantity("amplitude")
+    assert ov.pane.raw is None and "reading the amplitude" in ov.pane.info.text()
+    settle(qtbot, ins)
+    assert ins.model is m and m.loaded  # the same model, completed
+    np.testing.assert_allclose(ov.pane.raw, views.object_image(m, "amplitude", None, "mean"))
+    ins.show_iteration(10)
+    settle(qtbot, ins)
+    assert ins.model.niter == 10 and ins.model.loaded and ov.pane.raw is not None
+
+
+def test_the_amplitude_follows_once_the_object_tab_rests(ins, run, qtbot):
+    ins.complete_timer.setInterval(1)
+    ins.open_path(run)
+    settle(qtbot, ins)
+    shown = []
+    ins.show_tab("object")
+    ins.model_shown.connect(shown.append)
+    qtbot.waitUntil(lambda: ins.model.loaded, timeout=5000)
+    settle(qtbot, ins)
+    assert shown == []  # nothing on screen changed: not drawn again
+    ins.views["object"].set_quantity("amplitude")
+    assert ins.views["object"].pane.raw is not None  # at once
+
+
+def test_tabs_are_built_when_first_shown(ins, run, qtbot):
+    ins.open_path(run)
+    settle(qtbot, ins)
+    assert set(ins.views.built) == {"overview"}
+    ins.controls_action.setChecked(False)
+    ins.show_tab("probe")
+    assert set(ins.views.built) == {"overview", "probe"}
+    assert ins.views["probe"].pane.raw is not None and ins.views["probe"].isVisible()
+    assert not ins.views["probe"].pane.footer.isVisible()  # the ribbon's choice holds
+
+
+def test_params_and_log_of_a_run_without_a_saved_model(ins, tmp_path, qtbot):
+    """A run that just started, or failed before its first save: its parameters and its log
+    are there, whichever tab is opened first."""
+    run = write_recon_folder(tmp_path / "early", version="v2")
+    for f in run.glob("model_iter*.hdf5"):
+        f.unlink()
+    ins.open_path(run)
+    settle(qtbot, ins)
+    assert ins.model is None and ins.folder is not None
+    for key in ("log", "params", "figures", "object"):
+        ins.show_tab(key)
+        settle(qtbot, ins)
+        assert ins.views.built[key].isVisible()
+    assert ins.views["log"].text.toPlainText().strip()
+    assert ins.views["params"].text.toPlainText().strip()
+
+
+def test_ortho_levels_follow_the_iteration_and_the_display(ins, run, qtbot):
+    """The kept levels are those of the stack on screen: another iteration, quantity or
+    percentiles take their own."""
+    from ptydy.core.imaging import stack_levels
+
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ov = ins.views["object"]
+    ov.set_depth("ortho")
+    seen = set()
+    for it in ins.iterations[-1:0:-1]:
+        ins.show_iteration(it)
+        settle(qtbot, ins)
+        for q in ("phase", "amplitude"):
+            ov.set_quantity(q)
+            ov.set_depth("ortho")
+            settle(qtbot, ins)
+            np.testing.assert_allclose(ov.ortho.levels, stack_levels(ov.ortho.stack), rtol=1e-6)
+            seen.add(ov.ortho.levels)
+    assert len(seen) > 2
+
+
+def test_the_run_page_is_built_before_the_first_run(shell, run, qtbot, monkeypatch):
+    """Shown empty, the inspector gets ready in the background and stays on its start page."""
+    from ptydy.gui.inspector import app
+
+    monkeypatch.delenv("PTYDY_NO_PRELOAD")
+    monkeypatch.setattr(app, "WARM_UP_MS", 1)
+    ins = shell.inspector
+    ins.settle_s = 0
+    shell.show_app("inspector")
+    qtbot.waitUntil(lambda: ins.main is not None)
+    assert ins.pages.currentWidget() is ins.empty
+    ins.open_path(run)
+    settle(qtbot, ins)
+    assert ins.model is not None and ins.pages.currentWidget() is ins.main
+
+
+def test_a_chip_clicked_while_an_iteration_is_read_keeps_that_read(ins, run, qtbot):
+    """The object tab still shows the previous model then: its amplitude is not what to read."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.show_tab("object")
+    ins.complete_timer.stop()
+    first, last = ins.iterations[0], ins.iterations[-1]
+    ins.show_iteration(last)
+    settle(qtbot, ins)
+    ins.loader.cache.clear()
+    old = ins.model
+    has = old.has
+    old.has = lambda arrays: "amp" not in arrays and has(arrays)  # not read yet
+    ins.show_iteration(first)
+    path = str(ins.path_of(first))
+    read = ins.loader._in_flight[path]
+    ov = ins.views["object"]
+    ov.set_quantity("amplitude")
+    assert ins.loader._in_flight.get(path) is read and not read.cancel.is_set()
+    assert f"iteration {first}" in ov.pane.info.text()
+    ins.show_tab("overview")  # nothing asks again
+    settle(qtbot, ins)
+    assert ins.model is not old and ins.model.niter == first
+    ins.show_tab("object")
+    settle(qtbot, ins)
+    assert ov.quantity == "amplitude" and ov.pane.raw is not None

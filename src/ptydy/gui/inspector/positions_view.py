@@ -229,8 +229,7 @@ class PositionsView(View):
         t = theme.current()
         self.plot.setBackground(t.plot_bg)
         if self.over_object.isChecked():
-            img = m.obj_phase[:, :, :, :].sum(1)
-            img = (img * m.occupancies()[:, None, None]).sum(0)
+            img = views.object_image(m, "phase", None, "sum", "full")
             lo, hi = np.percentile(img, (0.5, 99.5))
             self.image.setImage(img, levels=(lo, hi))
             self.image.show()

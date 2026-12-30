@@ -26,7 +26,7 @@ from ...core.units import electron_wavelength, fft_kspace
 from ...recon import views
 from ...recon.model import ReconModel
 from ..widgets import clear_layout
-from ..widgets.image_pane import ImagePane, Segmented
+from ..widgets.image_pane import WRAPPED, ImagePane, Segmented
 from ..widgets.ortho import OrthoView
 from ..widgets.slice_slider import SliceSlider
 from .common import PHASE_COLORMAPS, UNITS, Context, DisplayMemory, View, hbox
@@ -59,6 +59,8 @@ class ObjectView(View):
         """Show the change since the previous saved iteration."""
         self.model: ReconModel | None = None
         self.ctx = Context()
+        self.waiting = False
+        """The arrays of the quantity asked for are still being read."""
 
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -120,7 +122,6 @@ class ObjectView(View):
         self._build_rings()
         self._update_rings()
         self._last_key = None
-        self._before = None
         self.displays = (DisplayMemory(self.pane, _display_defaults),
                          DisplayMemory(self.ortho, _display_defaults))
         self._sync()
@@ -293,6 +294,27 @@ class ObjectView(View):
                 lay.addWidget(seg)
 
     # ------------------------------------------------------------------ model
+    def arrays(self) -> tuple[str, ...]:
+        """The object arrays the quantity shown is computed from."""
+        return views.ARRAYS[self.quantity]
+
+    def images(self) -> list[tuple]:
+        """What the pane shows of a model, to be computed ahead (:func:`.views.prepare`):
+        a projection or the ortho view's levels; a slice costs nothing."""
+        if self.projected:
+            return [(self.quantity, self.mode, self.depth, self.fov)]
+        if self.depth == "ortho" and self._levels_kept():
+            return [(self.quantity, self.mode, "ortho", self.fov, *self._ortho_display())]
+        return []
+
+    def _levels_kept(self) -> bool:
+        """The ortho view draws the values at Auto levels, which are kept with the model."""
+        return (self.quantity != "complex" and not self.change and self.ortho.autoscale
+                and self.ortho.cmap not in WRAPPED)
+
+    def _ortho_display(self) -> tuple:
+        return self.ortho.scaling, self.ortho.percentiles
+
     def show_model(self, model: ReconModel, ctx: Context) -> None:
         modes_changed = self.model is None or self.model.n_omodes != model.n_omodes
         self.model, self.ctx = model, ctx
@@ -319,54 +341,65 @@ class ObjectView(View):
         self.displays[self.depth == "ortho"].use(
             (self.quantity, self.fft and self.depth != "ortho", self.change,
              self.depth if self.depth in ("sum", "prod") else None))
-        q = {"phase": "phase", "amplitude": "amplitude", "complex": "complex"}[self.quantity]
-        stack = views.object_stack(m, q, self.mode, self.fov)
+        q = self.quantity
+        self.waiting = False
+        if not m.has(self.arrays()) and callable(self.ctx.request_arrays):
+            pane = self.panes[self.depth == "ortho"]  # not the last quantity's image
+            pane.clear()
+            pane.title.setText(f"Object {q}")
+            self._update_rings()
+            self.waiting = True
+            it = self.ctx.request_arrays()  # shown again when it arrives
+            pane.info.setText(f"reading the {q} of iteration {it}…")
+            return
         what = {"phase": "phase (rad)", "amplitude": "amplitude",
                 "complex": "complex (hue = phase)"}[q]
         change_note = ""
+        before: ReconModel | None = None
         if self.change:
             prev = self.ctx.previous
+            if prev is not None and not prev.has(self.arrays()):
+                prev = None
+            if prev is None and callable(self.ctx.request_previous):
+                prev = self.ctx.request_previous() or None  # drawn again when it arrives
             if self.ctx.previous_iteration is None:
                 change_note = "first saved iteration: nothing to compare"
             elif prev is None:
                 change_note = f"reading iteration {self.ctx.previous_iteration}…"
-                if callable(self.ctx.request_previous):
-                    self.ctx.request_previous()
             elif prev.object_shape != m.object_shape:
                 change_note = "the object size changed: no difference"
             else:
-                before = views.object_stack(prev, q, self.mode, self.fov)
-                if self.projected:
-                    stack = stack - before  # projected below (sum, mean: exact; product: both)
-                    self._before = before
-                else:
-                    stack = stack - before
-                    self._before = None
+                before = prev
                 what = f"Δ {what}"
                 change_note = f"change since iter {self.ctx.previous_iteration}"
         mode = "Σ modes" if self.mode is None and m.n_omodes > 1 else (
             f"mode {self.mode}" if self.mode is not None else "")
         if self.depth == "ortho":
             dz = m.slice_thickness or 1.0
-            self.ortho.set_stack(stack, step=dz, pixel_size=dx, units=units)
+            stack = views.object_stack(m, q, self.mode, self.fov)
+            if before is not None:
+                stack = stack - views.object_stack(before, q, self.mode, self.fov)
+            levels = None
+            if before is None and self._levels_kept():
+                display = self._ortho_display()
+                levels = {display: views.object_levels(m, q, self.mode, self.fov, *display)}
+            self.ortho.set_stack(stack, step=dz, pixel_size=dx, units=units, levels=levels)
             self.ortho.set_z(min(self.slice, len(stack) - 1))
             self.ortho.title.setText(f"Object {what} · {mode}".rstrip(" ·"))
             self._update_rings()  # no FFT here: the rings go
             return
+        nz = m.n_slices
         if self.projected:
-            how = self.depth
-            if self.change and change_note.startswith("change") and how == "prod":
-                # a product does not split over a difference: project both, then subtract
-                before = self._before
-                img = views.project(stack + before, how) - views.project(before, how)
-            else:
-                img = views.project(stack, how)
-            word = {"sum": "sum", "mean": "mean", "prod": "product"}[how]
-            where = f"{word} of {len(stack)} slices" if len(stack) > 1 else ""
+            at = self.depth
+            word = {"sum": "sum", "mean": "mean", "prod": "product"}[at]
+            where = f"{word} of {nz} slices" if nz > 1 else ""
         else:
-            z = min(self.slice, len(stack) - 1)
-            img = stack[z]
-            where = f"slice {z} of {len(stack)}"
+            at = min(self.slice, nz - 1)
+            where = f"slice {at} of {nz}"
+        if before is not None:
+            img = views.object_change(m, before, q, self.mode, at, self.fov)
+        else:
+            img = views.object_image(m, q, self.mode, at, self.fov)
         title = f"Object {what}"
         self.pane.kspace = None
         if self.fft:

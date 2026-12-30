@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Result inspector: faster opening, stepping and chips. Only the object's phase is read until
+  something shows the amplitude (half of each model file); a newly asked iteration stops the
+  reads nobody waits for any more (a dragged slider reads where it stops, not every
+  iteration it passed); large arrays are read straight from the file, several at a time;
+  depth projections are computed in the background and kept; each tab is built when it is
+  first shown. Timings in `notes/dev/result_inspector.md`
+- *Complex* depth product: amplitudes multiplied and phases added, ~20 times faster on a
+  40-slice object (equal within float32 rounding)
+- The run page is built, and what it needs imported, while the empty inspector is on screen,
+  so the first run opens faster (`PTYDY_NO_PRELOAD=1` turns this off)
+- *Ortho*: its levels are computed in the background and kept, and 5 times faster when the
+  phase has many exact zeros (e.g. a positivity constraint)
+- *Amplitude* and *Complex* say *reading the amplitude…* when it is not read yet
+- Image panes: switching colour map or quantity no longer builds 256 tick items per change
+### Fixed
+- Closing the window stops the reads and waits for background work (at most 5 s), instead of
+  leaving threads running while Python exits
+- *Δ previous save* could stay on *reading iteration N…* when that model had been read since
+### Development
+- `tools/bench_responsiveness.py`: every open, step and chip, timed offscreen
 
 ## [0.7.0] - 2026-12-27
 ### Changed

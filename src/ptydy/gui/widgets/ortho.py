@@ -98,11 +98,12 @@ class OrthoView(ImagePane):
         return tuple(float(v) for v in self.image_item.getLevels())
 
     def set_stack(self, stack: np.ndarray, step: float, pixel_size: float,
-                  units: str = "A") -> None:
+                  units: str = "A", levels: dict | None = None) -> None:
         """``stack`` (Nz, Ny, Nx), real or complex (hue = phase, one magnitude range);
         slices ``step`` apart, pixels ``pixel_size`` apart (same unit). Depth is drawn to
         scale unless that would make the sections thinner than a quarter or taller than
-        the full image."""
+        the full image. ``levels``: the stack's Auto levels where already known,
+        ``{(scaling, percentiles): (low, high)}``."""
         stack = np.asarray(stack)
         stack = stack.astype(np.complex64 if np.iscomplexobj(stack) else np.float32,
                              copy=False)
@@ -120,7 +121,7 @@ class OrthoView(ImagePane):
             self._xy = (nx / 2, ny / 2)
         self.z = min(self.z, nz - 1)
         self.level_stack = stack
-        self._stack_levels = {}
+        self._stack_levels = dict(levels or {})
         self.set_image(stack[self.z], reset=first, pixel_size=pixel_size, units=units)
         self.info.setText("depth to scale" if np.isclose(shown, true_height)
                           else f"depth scaled ×{shown / true_height:.3g} to fit")

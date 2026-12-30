@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import threading
 from collections import OrderedDict
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,12 +43,17 @@ def default_budget() -> int:
 
 
 def _key(path) -> tuple[str, float]:
-    p = Path(path)
     try:
-        mtime = p.stat().st_mtime
+        mtime = os.stat(path).st_mtime
     except OSError:
         mtime = -1.0
-    return str(p.resolve()), mtime
+    return _resolved(str(path)), mtime
+
+
+@lru_cache(maxsize=8192)
+def _resolved(path: str) -> str:
+    """The real path, looked up once: every folder in it is a request on a network mount."""
+    return str(Path(path).resolve())
 
 
 class ModelCache:
@@ -63,6 +69,12 @@ class ModelCache:
     def nbytes(self) -> int:
         with self._lock:
             return sum(m.nbytes for _, m in self._items.values())
+
+    @property
+    def largest(self) -> int:
+        """Bytes of the largest model held (0 when empty)."""
+        with self._lock:
+            return max((m.nbytes for _, m in self._items.values()), default=0)
 
     def get(self, path) -> ReconModel | None:
         name, mtime = _key(path)

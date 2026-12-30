@@ -46,6 +46,8 @@ view position (``placed_label``, e.g. "scan") and the image value there.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -89,6 +91,15 @@ def colormap(name: str) -> pg.ColorMap:
     if name in ("gray", GRAY_2PI):
         return pg.ColorMap([0.0, 1.0], [(0, 0, 0), (255, 255, 255)])
     return pg.colormap.get(name)
+
+
+GRADIENT_STOPS = 17
+
+
+@lru_cache(maxsize=32)
+def lookup_table(name: str) -> np.ndarray:
+    """512 colours of a map, as pyqtgraph draws float images."""
+    return colormap(name).getLookupTable(0.0, 1.0, 512, alpha=False).astype(np.uint8)
 
 
 def gray_qimage(img: np.ndarray, cmap: str = "gray", levels=None) -> QtGui.QImage:
@@ -221,6 +232,9 @@ class ImagePane(QtWidgets.QWidget):
         self.value_units = ""
         """Unit appended to the value in the cursor readout (e.g. "rad")."""
         self._kspace = None
+        self._gradient: str | None = None
+        """The colour map drawn (:meth:`_set_gradient`)."""
+        self._bar_ticks: list = []
         self.colorbar: pg.ColorBarItem | None = None
         self._hist_off = False
         """No histogram (``set_footer_mode("readout")``: a colour bar shows the levels)."""
@@ -338,6 +352,7 @@ class ImagePane(QtWidgets.QWidget):
         self.hist = pg.HistogramLUTWidget()  # vertical, the gradient on the right
         self.hist.item.layout.setContentsMargins(0, 4, 2, 4)
         self.hist.item.gradient.showTicks(False)
+        self.hist.item.getLookupTable = self._lookup_table
         policy = self.hist.sizePolicy()
         policy.setRetainSizeWhenHidden(True)  # a complex image must not widen the image
         self.hist.setSizePolicy(policy)
@@ -576,10 +591,11 @@ class ImagePane(QtWidgets.QWidget):
         """``raw`` as drawn before the levels: scaled, or modulo 2π (wrapped maps)."""
         if self.cmap in WRAPPED:
             return np.mod(np.asarray(raw, dtype=np.float64), TWO_PI)
-        stack = self.level_stack
-        floor = (self._stack_floor() if stack is not None and not np.iscomplexobj(stack)
+        stack, scaling = self.level_stack, self.effective_scaling()
+        floor = (self._stack_floor() if scaling is Scaling.LOG and stack is not None
+                 and not np.iscomplexobj(stack)
                  else None)  # the slices of a stack share their floor and levels
-        return scale(raw, self.effective_scaling(), floor)
+        return scale(raw, scaling, floor)
 
     def _stack_floor(self) -> float:
         if "floor" not in self._stack_levels:
@@ -649,12 +665,36 @@ class ImagePane(QtWidgets.QWidget):
     def set_colormap(self, name: str) -> None:
         wraps = (name in WRAPPED) != (self.cmap in WRAPPED)
         self.cmap = name
-        self.hist.item.gradient.setColorMap(colormap(name))
+        self._gradient = None  # also when the bar's own menu changed it meanwhile
+        self._set_gradient(name)
         self._sync_controls()
         self._update_colorbar()
         if wraps and self.raw is not None:  # other values drawn: new levels too
             self.render(reset=False)
             self.autoscale_once()
+
+    def _set_gradient(self, name: str) -> None:
+        """The colour map on the histogram's gradient bar and the image. The bar makes a
+        tick item per colour, and most maps have 256 (~30 ms, on every change of quantity
+        or space): it gets every 16th, the image the whole map."""
+        if name == self._gradient:
+            return
+        self._gradient = name
+        full, bar = colormap(name), self.hist.item.gradient
+        if len(full.pos) > GRADIENT_STOPS:
+            pos = np.linspace(0, 1, GRADIENT_STOPS)
+            full = pg.ColorMap(pos, full.map(pos, mode="byte"))
+        bar.setColorMap(full)
+        self._bar_ticks = bar.saveState()["ticks"]
+
+    def _lookup_table(self, img=None, n=None, alpha=None) -> np.ndarray:
+        """In place of :meth:`HistogramLUTItem.getLookupTable`: the whole colour map, unless
+        the gradient bar's own menu picked another."""
+        item = self.hist.item
+        if self._gradient is None or len(colormap(self._gradient).pos) <= GRADIENT_STOPS \
+                or item.gradient.saveState()["ticks"] != self._bar_ticks:
+            return type(item).getLookupTable(item, img, n, alpha)
+        return lookup_table(self._gradient)
 
     def set_percentiles(self, low: float, high: float) -> None:
         self.percentiles = (float(low), float(high))
@@ -695,7 +735,7 @@ class ImagePane(QtWidgets.QWidget):
         self.scaling = state.get("scaling", self.scaling)
         self.linear_only = bool(state.get("linear_only", False))
         self.cmap = state.get("cmap", self.cmap)
-        self.hist.item.gradient.setColorMap(colormap(self.cmap))
+        self._set_gradient(self.cmap)
         self.percentiles = tuple(state.get("percentiles", self.percentiles))
         self.autoscale = bool(state.get("autoscale", True))
         if not self.autoscale and "levels" in state:

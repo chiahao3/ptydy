@@ -12,6 +12,8 @@ The focus is the maximum of the L4 sharpness ``sum |psi|^4`` of the incoherent p
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 from .aberrations import mode_powers, to_fourier
@@ -39,6 +41,8 @@ def propagate(modes: np.ndarray, dx: float, lambd: float, z, chunk: int = 16,
               progress=None) -> np.ndarray:
     """Incoherent amplitude ``(Nz, Ny, Nx)`` float32 of ``modes`` (``(P, Ny, Nx)``,
     centred) propagated to each ``z`` (Å; negative = up the beam)."""
+    from scipy import fft  # on several cores, unlike numpy's
+
     modes = np.asarray(modes, dtype=np.complex64)
     if modes.ndim == 2:
         modes = modes[None]
@@ -49,7 +53,8 @@ def propagate(modes: np.ndarray, dx: float, lambd: float, z, chunk: int = 16,
     for i in range(0, len(z), chunk):
         zz = z[i:i + chunk].astype(np.float32)[:, None, None]
         H = np.exp(1j * zz * kz).astype(np.complex64)
-        psi = np.fft.ifft2(H[:, None] * F[None])
+        psi = fft.ifft2(H[:, None] * F[None], workers=min(4, os.cpu_count() or 1),
+                        overwrite_x=True)
         out[i:i + chunk] = np.sqrt((np.abs(psi) ** 2).sum(1))
         if progress is not None:
             progress(min(i + chunk, len(z)), len(z))
