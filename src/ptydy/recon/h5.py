@@ -53,6 +53,8 @@ class ArrayInfo:
 def decode(x: Any, literals: bool = True) -> Any:
     """One HDF5 value as the Python value PtyRAD saved; ``literals=False`` (v2) keeps
     strings as written instead of parsing the 1.x conventions."""
+    if isinstance(x, h5py.Empty):  # phaser's None
+        return None
     if isinstance(x, np.ndarray) and x.ndim == 0:
         x = x[()]
     if isinstance(x, np.generic):
@@ -135,7 +137,7 @@ def read_array(path: str, name: str, cancel: threading.Event | None = None) -> n
 
 def _in_one_piece(f: h5py.File, ds: h5py.Dataset) -> bool:
     return (ds.size > 0 and ds.chunks is None and not ds.external and not ds.is_virtual
-            and ds.dtype.kind in "iuf" and f.userblock_size == 0
+            and ds.dtype.kind in "iufc" and f.userblock_size == 0
             # not reached through a link to another file, where its offset belongs to
             and h5py.h5o.get_info(ds.id).fileno == h5py.h5o.get_info(f.id).fileno)
 
@@ -166,7 +168,7 @@ def read_group(group: h5py.Group, inline_limit: int | None = INLINE_LIMIT,
     for key, node in group.items():
         if isinstance(node, h5py.Group):
             out[key] = read_group(node, inline_limit, literals)
-        elif inline_limit is not None and node.size > inline_limit:
+        elif inline_limit is not None and (node.size or 0) > inline_limit:
             out[key] = ArrayInfo(node.name, tuple(node.shape), str(node.dtype))
         else:
             out[key] = read_dataset(node, literals)
@@ -226,8 +228,8 @@ def walk(f: h5py.File, inline_limit: int = INLINE_LIMIT) -> list[Node]:
                 if not isinstance(group.get(key, getlink=True), h5py.SoftLink):
                     visit(node, name + "/")  # a linked group is listed where it is
             elif isinstance(node, h5py.Dataset):
-                small = node.size <= inline_limit
-                nodes.append(Node(name, False, tuple(node.shape), str(node.dtype),
+                small = (node.size or 0) <= inline_limit  # None: empty (a null dataspace)
+                nodes.append(Node(name, False, tuple(node.shape or ()), str(node.dtype),
                                   read_dataset(node) if small else None))
 
     visit(f, "")

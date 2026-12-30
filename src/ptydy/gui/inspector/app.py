@@ -1,4 +1,4 @@
-"""The result inspector: a pipeline app for PtyRAD outputs (v1 and v2 model files).
+"""The result inspector: a pipeline app for PtyRAD outputs (v1 and v2 model files; phaser's too).
 
 Open a model file, a recon folder (the run's output folder) or a folder of runs: by drag
 and drop on the window, the ribbon's *Open*, the start page, ``ptydy <path>``, or from
@@ -113,7 +113,7 @@ class InspectorEmpty(QtWidgets.QWidget):
         title.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         col.addWidget(title)
         sub = QtWidgets.QLabel("model_iter*.hdf5 of PtyRAD v1 or v2 · a run's folder (follows "
-                               "a running job) · a folder of runs")
+                               "a running job) · a folder of runs · phaser's iter*.h5")
         sub.setObjectName("emptyHint")
         sub.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         col.addWidget(sub)
@@ -412,7 +412,7 @@ class ResultInspector(PipelineApp):
     def open_model_dialog(self) -> None:
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
             self, "Open a PtyRAD model file", self._last_dir(),
-            "PtyRAD model (*.hdf5 *.h5);;All files (*)")
+            "PtyRAD or phaser model (*.hdf5 *.h5);;All files (*)")
         if path:
             self.open_path(path)
 
@@ -430,7 +430,7 @@ class ResultInspector(PipelineApp):
         p = Path(path).expanduser()
         kind = fo.classify(p)
         if kind is None:
-            self._message(f"{p.name}: not a PtyRAD model file or output folder")
+            self._message(f"{p.name}: not a PtyRAD (or phaser) model file or output folder")
             return False
         self._ensure_main()
         if kind == "runs":

@@ -388,3 +388,47 @@ def write_png(path: str | os.PathLike, value: int = 0, size: tuple[int, int] = (
     path = Path(path)
     path.write_bytes(png)
     return path
+
+
+def write_phaser_model(path: str | os.PathLike, iteration: int = 10, version: str = "0.2",
+                       **demo) -> dict:
+    """A phaser state file (:mod:`.phaser`) with the arrays of :func:`_demo_arrays`, on
+    phaser's axes: object pixels at ``corner + i * sampling`` Å, positions in Å. Returns the
+    arrays."""
+    d = _demo_arrays(iteration, **demo)
+    n = d["probe"].shape[-1]
+    n_scan = int(np.sqrt(len(d["crop_pos"])))
+    dx, corner = d["dx"], np.array([-7.0, -9.0])
+    text = h5py.string_dtype()
+
+    def angstrom(shifts):  # the inverse of ObjectSampling._pos_to_object_idx
+        yx = (d["crop_pos"] + shifts.astype(float) + (n - 1) / 2) * dx + corner
+        return yx.reshape(n_scan, n_scan, 2)
+
+    its = np.arange(1, iteration + 1)
+    with h5py.File(path, "w") as f:
+        f.create_dataset("type", data="phaser_state", dtype=text)
+        f.create_dataset("version", data=version, dtype=text)
+        f["wavelength"] = float(d["lam"])
+        f["probe/data"] = d["probe"]
+        f["probe/sampling"], f["probe/extent"] = [dx, dx], [n * dx, n * dx]
+        obj = (d["amp"] * np.exp(1j * d["phase"]))[0].astype(np.complex64)
+        f["object/data"] = obj
+        f["object/thicknesses"] = np.full(len(obj), 2.0, np.float32) if len(obj) > 1 \
+            else np.zeros(0, np.float32)
+        f["object/sampling"], f["object/corner"] = [dx, dx], corner
+        f["object/region_min"] = f["object/region_max"] = h5py.Empty(np.float64)
+        for k, v in {"engine_num": 1, "engine_iter": iteration, "total_iter": iteration}.items():
+            f[f"iter/{k}"] = np.uint64(v)
+        if version == "0.1":
+            f["scan"] = angstrom(d["shifts"])
+            f["progress/iters"], f["progress/detector_errors"] = its, d["loss"]
+            return d
+        f["scan/data"], f["scan/initial"] = angstrom(d["shifts"]), angstrom(d["init"])
+        rows, cols = np.indices((n_scan, n_scan)).tolist()
+        f.create_dataset("scan/meta", dtype=text, data=json.dumps(
+            {"type": "raster", "raster_rows": rows, "raster_cols": cols}))
+        f["progress/total_loss/iters"], f["progress/total_loss/values"] = its, d["loss"]
+        f["progress/time/iters"] = np.arange(iteration + 1)
+        f["progress/time/values"] = 3.0 + 1.5 * np.arange(iteration + 1)
+    return d

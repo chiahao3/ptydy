@@ -298,6 +298,13 @@ latest tag, 2.0.0.dev13) without needing PtyRAD installed; the header says which
 file is. Files of the private v2 development builds (October and November 2026)
 still open, with a note on the Overview; that support will be removed.
 
+**phaser** state files (`iter*.h5`) and output folders open the same way (simple support):
+object, probe, positions against the initial scan, loss, propagation, aberration fit, playback.
+phaser saves neither its settings nor a log there, so *Params* and *Log* are empty, a run
+is *Finished* (its `finished` file) or *Saved outputs*, and the convergence angle is measured
+from the probe. A slice's phase is wrapped to ±π. The TIFF / SVG images phaser saves are not
+listed under *Figures*.
+
 - **Open:** drop a `model_iter*.hdf5`, a run's output folder, or a folder of runs (an
   `output/` folder, a hypertune study) on the window; or **Open ▸ Model file…** (Ctrl+O)
   / **Folder…** (Ctrl+Shift+O) / **Recent**. A dropped model file opens its whole folder

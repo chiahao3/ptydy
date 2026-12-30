@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Result inspector: simple support for the state files of phaser (`iter*.h5`, versions 0.1 and
+  0.2) and its output folders: object, probe, positions, loss, propagation and aberration fit.
+  Not in phaser's files, so not shown: the settings, the log and the planned iterations
 
 ## [0.7.1] - 2026-12-29
 ### Changed

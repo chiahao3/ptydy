@@ -21,6 +21,8 @@ Two layouts are read, told apart by what the file holds, not by its version stri
   The private v2 development builds of October and November 2026 wrote other layouts under
   the same schema number: :mod:`.v2_private` (frozen, to be removed) reads those.
 
+The state files of **phaser**, another ptychography code, are read too, by :mod:`.phaser`.
+
 Conventions kept from PtyRAD (``ptyrad.analysis.extract``): arrays are ``[y, x]`` with
 rows down; the object is ``(omode, Nz, Ny, Nx)`` and the complex object is
 ``amp * exp(1j * phase)``; probe modes are ``(pmode, Ny, Nx)`` with the beam centred;
@@ -43,11 +45,12 @@ from typing import Any
 import h5py
 import numpy as np
 
-from . import h5, v2_private
+from . import h5, phaser, v2_private
 
 V1 = "ptyrad-v1"
 V2 = "ptyrad-v2"
-FORMAT_LABELS = {V1: "PtyRAD v1", V2: "PtyRAD v2"}
+PHASER = "phaser"
+FORMAT_LABELS = {V1: "PtyRAD v1", V2: "PtyRAD v2", PHASER: "phaser"}
 KNOWN_V2_SCHEMA = 2
 V2_CHECKED = "2.0.0.dev13"
 """The PtyRAD v2 tag this reader was last checked against, with files it wrote."""
@@ -58,7 +61,7 @@ OBJECT_ARRAYS = ("phase", "amp")
 
 
 class NotAPtyradModel(ValueError):
-    """The file is not a PtyRAD model file."""
+    """The file is not a model file ptydy reads (PtyRAD's or phaser's)."""
 
 
 # ---------------------------------------------------------------------- parameters
@@ -144,8 +147,9 @@ def planned_iterations(params: dict | None, first: int | None = None) -> int | N
 class ReconModel:
     path: str
     format: str
-    """``V1`` or ``V2``."""
-    schema: int
+    """``V1``, ``V2`` or ``PHASER``."""
+    schema: int | str
+    """PtyRAD's schema number, or the version of a phaser state file (``"0.2"``)."""
     ptyrad_version: str | None = None
     niter: int | None = None
     """The iteration this model was saved at."""
@@ -327,6 +331,8 @@ class ReconModel:
             v = getattr(self, f"obj_{name}")
             if isinstance(v, h5.ArrayInfo):
                 a = h5.read_array(self.path, v.path, cancel)
+                if np.iscomplexobj(a):  # phaser: one complex array
+                    a = np.angle(a) if name == "phase" else np.abs(a)
                 setattr(self, f"obj_{name}", _as_4d(np.asarray(a, dtype=np.float32)))
         return self
 
@@ -436,9 +442,9 @@ class ReconModel:
 
 
 # ---------------------------------------------------------------------- reading
-def detect_format(f: h5py.File) -> tuple[str, int] | None:
-    """``(format, schema)`` of an open file, or ``None`` if it is not a PtyRAD model that
-    can be read."""
+def detect_format(f: h5py.File) -> tuple[str, int | str] | None:
+    """``(format, schema)`` of an open file, or ``None`` if it is not a model that can be
+    read."""
     if v2_private.applies(f):  # v2_private
         return V2, KNOWN_V2_SCHEMA  # v2_private
     if "ptyrad_schema" in f and "components/object/derived/amp" in f:
@@ -450,11 +456,13 @@ def detect_format(f: h5py.File) -> tuple[str, int] | None:
             return V2, schema
     if "optimizable_tensors" in f:
         return V1, 1
+    if phaser.applies(f):
+        return PHASER, phaser.version(f)
     return None
 
 
 def is_model_file(path: str | os.PathLike) -> bool:
-    """A readable HDF5 file in one of the PtyRAD model layouts."""
+    """A readable HDF5 file in one of the model layouts."""
     p = Path(path)
     if not p.is_file() or p.suffix.lower() not in (".hdf5", ".h5"):
         return False
@@ -467,7 +475,7 @@ def is_model_file(path: str | os.PathLike) -> bool:
 
 def open_model(path: str | os.PathLike, arrays: bool = True,
                params: dict | None = None) -> ReconModel:
-    """Read a PtyRAD model file of either layout. ``arrays=False`` leaves the object
+    """Read a model file of any layout (PtyRAD v1, v2 or phaser). ``arrays=False`` leaves the object
     arrays on disk (:meth:`ReconModel.load` reads them) for a quick look at the rest.
     ``params``: the run's params from another model of the same run, used instead of
     reading the ``params`` group again (identical in every save of a run, and most of the
@@ -479,11 +487,14 @@ def open_model(path: str | os.PathLike, arrays: bool = True,
         found = detect_format(f)
         if found is None:
             raise NotAPtyradModel(f"{path} is not a PtyRAD model file (neither the v1 "
-                                  "'optimizable_tensors' nor the v2 'components' layout)")
+                                  "'optimizable_tensors' nor the v2 'components' layout) "
+                                  "or a phaser state")
         fmt, schema = found
         m = ReconModel(path=path, format=fmt, schema=schema)
         if fmt == V1:
             _read_v1(f, m, arrays, params)
+        elif fmt == PHASER:
+            phaser.read(f, m)
         elif v2_private.applies(f):  # v2_private
             v2_private.read(f, m, arrays)  # v2_private
         else:
@@ -491,6 +502,8 @@ def open_model(path: str | os.PathLike, arrays: bool = True,
             if schema > KNOWN_V2_SCHEMA:
                 m.warnings.append(f"schema {schema} is newer than the {KNOWN_V2_SCHEMA} "
                                   "this inspector knows; some parts may be missing")
+    if fmt == PHASER:  # it saves no params
+        return m.load() if arrays else m
     m.kv = _float(m.param("kv"))
     if m.conv_angle is None:
         m.conv_angle = _float(m.param("conv_angle"))

@@ -179,6 +179,20 @@ tools/bench_inspector.py    reads, folders, fit / propagation, fit accuracy, sta
     `data.params.path`, ...). No real file was found with the object types removed since (INR,
     k-planes, Gaussians); by PtyRAD's history they stored `amp` / `phase` like the others.
 
+19. **phaser: a reader, no branches elsewhere** (the user, 2026-12-30: "simple support", PtyRAD
+    stays the focus). `recon/phaser.py` fills the same `ReconModel`; `model.py` detects the
+    file (`type = "phaser_state"`) and splits its complex object when it is loaded. Checked
+    against phaser's own code (`develop` c9d14eb, 2026-11-19), on a 64 and a 63 px probe:
+    - *Positions:* the window start equals `ObjectSampling._pos_to_object_idx` to 1e-7 px. The
+      integer part is taken from the initial positions, so the scanned area does not jump by a
+      pixel between iterations.
+    - *Signs:* `propagate` equals `fresnel_propagator` with the same z to 3e-4 (the Fresnel
+      approximation); phaser's defocus +80 Å (overfocus) fits as C10 = +80 Å. phaser builds
+      the probe as `conj(ifft(exp(+iχ)))`, so a fitted odd order (C21, C23) has the opposite
+      sign of the one in a phaser plan.
+    - *Not there:* params, log, planned iterations, convergence angle (measured from the
+      aperture). Follow-ups if wanted: read phaser's plan YAML, list its TIFFs.
+
 ## Checked on PtyRAD 2.0.0.dev13 (2026-12-26)
 
 Real runs on simulated data (32 × 32 scan, 64² patterns, 3 slices, CPU), 17 dev13 model
@@ -235,6 +249,7 @@ overrides the fixed levels; also in v0.6.0).
 | hypertune study | ✓ as a folder of runs (trials + collated files) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? |
 | object modes > 1 | ✓ | ✓ weighted / per mode (synthetic only) | – | – | – | – | – | – |
 | private v2 builds, Oct – Nov 2026 (decision 18; to be removed) | ✓ with a note | ✓ (INR, k-planes, Gaussian: ? no real file) | ✓ | ✓ + PtyRAD's column | ✓ | ✓ | ✓ | – (no such run is live) |
+| phaser state 0.1 / 0.2 (decision 19) | ✓ no params | ✓ | ✓ | ✓ | ✓ vs initial (0.1: first saved) | ✗ | ? | ◐ new files are found, no log |
 | schema > 2 | ◐ read with the v2 reader, flagged | ? | ? | ? | ? | ✓ | ? | ? |
 | legacy `.pt` (before 0.1.0b7) | ✗ (pickle; not opened for safety) | | | | | | | |
 | PtyRAD not installed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (list empty) | ✓ |
