@@ -57,6 +57,8 @@ RESIDUAL_CMAP = "CET-D1"
 """Diverging: white = no residual."""
 PHASE_TICKS = [(0.0, "0"), (np.pi, "π"), (2 * np.pi, "2π")]
 SAMPLE_COLOR = "#bbbbbb"
+KEPT_PROPAGATIONS = 4
+"""Through-focus stacks kept per iteration (81 planes of 512 × 512: 85 MB each)."""
 """Sample entrance / exit lines and shading on the propagation sections."""
 
 
@@ -797,6 +799,7 @@ class ProbeView(View):
         thickness = (m.slice_thickness or 0.0) * max(m.n_slices, 1)
         self._prop_pending = False
         if kept in m.derived:
+            self._keep(m, kept, m.derived[kept])
             self._propagated(m.derived[kept], key, thickness)
             return
         self._prop_busy = True
@@ -807,11 +810,23 @@ class ProbeView(View):
         def work() -> pr.ThroughFocus:
             out = pr.through_focus(modes, m.dx, m.lambd, z, n, thickness, m.conv_angle)
             out.levels[display] = stack_levels(out.amplitude, *display[1], scaling=display[0])
-            m.derived[kept] = out
             return out
 
-        run_async(work, on_done=lambda out: self._propagated(out, key, thickness),
-                  on_error=self._prop_failed)
+        def done(out: pr.ThroughFocus) -> None:
+            self._keep(m, kept, out)
+            self._propagated(out, key, thickness)
+
+        run_async(work, on_done=done, on_error=self._prop_failed)
+
+    @staticmethod
+    def _keep(m: ReconModel, kept: tuple, out: pr.ThroughFocus) -> None:
+        """Keep a propagation with its model, the ``KEPT_PROPAGATIONS`` used last only: every
+        range tried is a whole stack."""
+        m.derived.pop(kept, None)
+        m.derived[kept] = out
+        old = [k for k in list(m.derived) if isinstance(k, tuple) and k[0] == "propagation"]
+        for k in old[:-KEPT_PROPAGATIONS]:
+            del m.derived[k]
 
     def _prop_failed(self, msg: str) -> None:
         self._prop_busy = False

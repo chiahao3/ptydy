@@ -336,6 +336,11 @@ def test_probe_propagation_runs_once_in_the_background(ins, run, qtbot, monkeypa
     pv.prop.steps.setValue(21)  # edited by hand: these planes, no automatic range
     settle(qtbot, ins)
     assert not pv.prop.auto.isChecked() and len(pv.prop_z) == 21 and len(threads) == 8
+    for n in (22, 23, 24, 25):  # every range tried is a stack: only the last ones stay
+        pv.prop.steps.setValue(n)
+        settle(qtbot, ins)
+    kept = [k[2] for k in ins.model.derived if k[0] == "propagation"]
+    assert kept == [22, 23, 24, 25]
 
 
 def test_probe_display_follows_the_quantity(ins, run, qtbot):
