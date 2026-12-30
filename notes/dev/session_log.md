@@ -353,6 +353,9 @@ fast-forwarded to `dev`, tag `v0.7.1`, GitHub release → PyPI.
 `iter*.h5` (`recon/phaser.py`), checked against phaser's own code and small runs made with it.
 Notes: result_inspector.md, decision 19.
 
+**Release 0.7.2 (2026-12-29).** PR 7 (phaser state files), squash merged into `dev`; `main`
+fast-forwarded to `dev`, tag `v0.7.2`, GitHub release → PyPI.
+
 ## Release, branch and test history (up to v0.6.0)
 
 These were the *version*, *branches* and *tests* rows of PLAN §1.
