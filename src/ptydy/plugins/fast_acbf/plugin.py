@@ -1,4 +1,4 @@
-"""fast-acbf task for ptydy: tcBF/acBF reconstruction of the open dataset.
+"""fast-acbf plugin for ptydy: tcBF/acBF reconstruction of the open dataset.
 
 The plugin runs the reconstruction jobs (:mod:`.solver_job`, in a worker thread) and puts
 two front ends on the data viewer (``host``, see :mod:`ptydy.gui.plugins`):

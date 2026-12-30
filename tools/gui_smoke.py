@@ -94,7 +94,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--out", default="/tmp/ptydy_smoke")
-    ap.add_argument("--plugins", action="store_true", help="load task plugins")
+    ap.add_argument("--plugins", action="store_true", help="load plugins")
     ap.add_argument("--acbf", action="store_true",
                     help="also run fast-acbf tcBF and acBF (implies --plugins)")
     ap.add_argument("--calibration", default="",

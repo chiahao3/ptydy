@@ -8,7 +8,7 @@ Layout:
 - the app's page in the centre, and a shared status bar with a progress bar
 
 The data viewer (:class:`~ptydy.gui.viewer.DataViewer`) is always present and is the host
-that task plugins attach to (:mod:`ptydy.gui.plugins`); plugins may add apps of their own.
+that plugins attach to (:mod:`ptydy.gui.plugins`); plugins may add apps of their own.
 The result inspector (:class:`~ptydy.gui.inspector.ResultInspector`, PtyRAD outputs) is
 always present too, after the plugins' apps (it is the last step of the pipeline).
 
@@ -76,6 +76,10 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ================================================================== apps
     def add_app(self, app: PipelineApp) -> None:
+        taken = app.app_id in self.apps or (  # the inspector comes after the plugins' apps
+            app.app_id == ResultInspector.app_id and not isinstance(app, ResultInspector))
+        if not app.app_id or taken:
+            raise ValueError(f"app_id {app.app_id!r} is empty or used by another app")
         app.shell = self
         self.apps[app.app_id] = app
         self.app_stack.addWidget(app)

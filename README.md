@@ -22,7 +22,7 @@ Ptydy is a shell of **pipeline apps**: pick an app on the rail at the left; its 
 appear in the ribbon under the main menu.
 
 - **Data viewer** (a py4DGUI replacement without py4DSTEM): diffraction and virtual-image
-  panes, and a result pane (FFT, EWPC or a task's output) on demand; point / rectangle /
+  panes, and a result pane (FFT, EWPC or a plugin's output) on demand; point / rectangle /
   circle / annulus detectors with integrating, maximum, centre-of-mass and iCoM responses;
   scan point or rectangle for the diffraction pattern; statistics, colour map, scaling and
   a level histogram on a numbered axis beside each image; scale bars from the calibration; TIFF / PNG /
@@ -88,6 +88,12 @@ from ptydy.io import open_datacube
 dc = open_datacube("scan_x128_y128.raw")      # DataCube: data[scan_y, scan_x, det_y, det_x]
 dc = open_datacube("data.mat", dataset="/dp", scan_shape=(64, 64))
 ```
+
+## Your own apps
+
+The entries on the rail are **apps**; a **plugin** is a Python module that adds one. A single
+file in `~/.ptydy/ptydy_plugins/` is enough, or a pip package that ships
+`ptydy_plugins/<name>/`. See *Writing a plugin* in [notes/INSTRUCTION.md](notes/INSTRUCTION.md).
 
 ## Development
 

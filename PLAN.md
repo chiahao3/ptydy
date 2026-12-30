@@ -180,7 +180,7 @@ first piece of the PtyRAD plan helper (Part II, task 3).
 7. **P2 Metadata in readers.** Voltage from emdfile metadata (C60 files store
    `SoM2k/high tension`), EMPAD `.xml` scan size, phaser/abTEM sidecar `.json`/`params.txt`.
 8. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
-   `register_result_callback`) and sinogram. *Done when* each is a ptydy task or consciously
+   `register_result_callback`) and sinogram. *Done when* each is a ptydy plugin or consciously
    dropped.
 9. **P3 Wider CI.** Python 3.10 (the oldest that `requires-python` allows) in the matrix; a
    torch job for the fast-acbf tests if the Actions minutes allow.
@@ -190,24 +190,7 @@ first piece of the PtyRAD plan helper (Part II, task 3).
 11. **P3 emdfile / py4DSTEM exporter,** if someone needs py4DSTEM to read the calibration
    (ptydy exports its own HDF5 layout, [notes/dev/dataset_export.md](notes/dev/dataset_export.md)).
 
-12. **P1 One name for the left-rail apps, and local apps** (Chia-Hao, 2026-12-30; before the
-   public announcement). *Proposed, the naming waits for his ok.* Survey: the screen, README and
-   `PipelineApp` say "app"; the code that finds them says "plugin" (`ptydy.plugins`,
-   `load_plugins`, *Help ▸ About* lists "Apps" and "Plugins"); docstrings, the changelog, this
-   plan, `tests/fast_acbf_task` and the result pane's *Task* button say "task".
-   - *Words:* an **app** is one entry on the rail; it may also add a group to the data viewer's
-     ribbon. **Built-in apps** ship with ptydy, **external apps** come from another package or
-     the user's own folder. "Plugin" and "task" go away, except for py4DGUI's plugins.
-   - *Structure:* a namespace package `ptydy_apps` (no `__init__.py`). ptydy loads each module
-     in it: from pip packages (`ptydy_apps/<name>/`) and from `~/.ptydy/ptydy_apps/`, where a
-     single `.py` file is enough. Tried with a wheel, two editable installs and a local file
-     together: all were found, and one that fails to import does not stop the others.
-   - *Watch:* one package that ships `ptydy_apps/__init__.py` hides every other app; detect it
-     (`ptydy_apps.__file__` is set) and name the culprit. External packages on the
-     `ptydy.plugins` entry points must keep loading for a release or two.
-   - *Done when* the words agree in the interface, docs and code, a one-file example app in the
-     user guide shows up on the rail, and a broken app gives a message instead of a crash.
-13. **P2 Crystal structure viewer app** (Chia-Hao, 2026-12-30). Opens a structure file such as
+12. **P2 Crystal structure viewer app** (Chia-Hao, 2026-12-30). Opens a structure file such as
    CIF, like VESTA but with more convenient visualization options. *To discuss with him:* which
    options he misses in VESTA; whether it shares code with his `zoner` (crystal model, zone-axis
    tilting); built-in or external (it needs a CIF reader and 3D drawing); whether the structure
@@ -246,7 +229,7 @@ src/ptydy/
     viewer_files.py    the viewer's files panel (dataset cards, folder browser)
     open_items.py      files open side by side: order and names (viewer, inspector)
     dataset_info.py    dataset details (ribbon Info popup) and the ribbon summary line
-    plugins.py         entry-point discovery (ptydy.plugins), requires / install_hint
+    plugins.py         plugin discovery (ptydy_plugins namespace, older entry points)
     export.py          TIFF (image or stack) / PNG / clipboard
     theme.py, workers.py                           shared with veelsi
     widgets/rail.py    AppRail (one exclusive icon per app)
@@ -268,11 +251,11 @@ src/ptydy/
                        common.py, widgets.py, overview / object / probe / positions /
                        figures / params / metadata / log views
   gui/widgets/ortho.py OrthoView (shared by fast-acbf and the inspector)
-  plugins/fast_acbf/   fast-acbf task: plugin.py (jobs, state), ribbon.py (viewer ribbon
+  plugins/fast_acbf/   fast-acbf plugin: plugin.py (jobs, state), ribbon.py (viewer ribbon
                        group), app.py (fast-acbf app hosting the dashboard), dialogs/,
                        solver_job / worker / config / calibration, live_view/ (unused)
 tests/                 core, io, viewer (test_gui, test_viewer_*), inspector, recon, plugins,
-                       release tools; fast_acbf_task/ (ported + library and PtyRAD checks)
+                       release tools; fast_acbf_plugin/ (ported + library and PtyRAD checks)
 tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screenshots),
                        bench_*.py (timings), check_release.py (gate before an upload)
 ```
@@ -283,13 +266,13 @@ tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screens
 |----------|-----------|
 | One package for now; no `ptydy-core` yet | the split is only worth it once veelsi depends on it; `core/` and `io/` import no Qt, so the split is a move, not a rewrite |
 | Array order `(scan_row, scan_col, det_row, det_col)`, row-major display | the same array py4DSTEM and fast-acbf use, so plugins get `datacube.data` unchanged; pyqtgraph row-major needs no transposes |
-| `Calibration` keeps py4DSTEM's accessor names and units (V, rad) | the fast-acbf task and users' py4DSTEM files work unchanged |
+| `Calibration` keeps py4DSTEM's accessor names and units (V, rad) | the fast-acbf plugin and users' py4DSTEM files work unchanged |
 | Detectors are plain dicts (`DetectorInfo`) | plugins read them without importing ptydy classes (py4DGUI's convention) |
 | Virtual images as one matrix product per row chunk | 0.1–0.35 s for 256×256×128×128 after loading; py4DGUI loops per scan pixel |
 | Memory maps where the layout allows, RAM when it fits | EMPAD / npy / contiguous HDF5 open instantly; big files still work |
 | `NeedsSelection` exception instead of guessing | ambiguous HDF5/MAT files open the flexible loader rather than loading the wrong array |
 | Point detector after loading | a stale circle would be read by fast-acbf as the BF-disk radius (the plugin resets to Point for the same reason) |
-| Built-in tasks use the same entry points as external ones | one mechanism; missing extras give a disabled ribbon entry with the install command |
+| Built-in plugins have the same contract as external ones | one mechanism; missing extras give a disabled ribbon entry with the install command |
 | Shell of pipeline apps: rail = apps only, main menu = ptydy-wide only, one ribbon per app | the user's layout (session 2): the rail is reserved for the pipeline (viewer, planner, plan helper, monitor, inspector, simulator); app options must not crowd the main menu; the ribbon changes with the app |
 | Viewer controls next to each pane (quantem.widget style), hideable (View ▸ Controls) | in a multi-app studio the viewer is used alongside other steps, so statistics, detector and display settings should be one click away; py4DGUI's "everything hidden" is still one toggle away |
 | Result pane hidden by default, splits the virtual-image column | py4DGUI's layout; two panes use the width better than three side by side |
@@ -300,19 +283,21 @@ tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screens
 | Keyboard shortcuts are app-scoped (`QAction` on the app page) | W A S D and Ctrl+O must not fire while another app is on screen; spin boxes still get typed letters (they accept `ShortcutOverride`) |
 | Close dataset = `signal_datacube_changed` with `datacube = None` | plugins already reset on that signal; no second signal to forget |
 | fast-acbf: everyday controls in the viewer ribbon, dashboard as its own app | handy features immediately available, the advanced workflow one click away (user, session 2); reconstruction code (jobs, config, calibration) unchanged and still guarded by its tests |
-| Plugins are `cls(host=viewer)` and add ribbon groups / apps, not menus or docks | follows the shell layout; the viewer is the natural host of data tasks |
+| Plugins are `cls(host=viewer)` and add ribbon groups / apps, not menus or docks | follows the shell layout; the viewer is the natural host of plugins that work on a dataset |
 | Live View not offered | needs a streaming datacube source (py4DGUI's dataset-streamer); menu entry hidden until then |
 | Licence LGPL-3.0 | same as PtyRAD and fast-acbf; the author holds the rights to the ported plugin code (see Part II) |
 | From-scratch rewrite: reference py4DGUI / the old plugins for behaviour, never copy code; no need to reproduce their layouts | user, session 2 |
-| Task images in the virtual-image pane are *placed* over the scan grid (2 × 3 affine from image pixels to scan pixels) | the scan selector and cursor live in scan pixels; an image with finer pixels (a stitched 0.1 Å image, an upscaled tcBF) drawn one pixel per unit broke them. Placement keeps the selector, diffraction sync and scale bar right without touching the selector code |
+| Plugin images in the virtual-image pane are *placed* over the scan grid (2 × 3 affine from image pixels to scan pixels) | the scan selector and cursor live in scan pixels; an image with finer pixels (a stitched 0.1 Å image, an upscaled tcBF) drawn one pixel per unit broke them. Placement keeps the selector, diffraction sync and scale bar right without touching the selector code |
 | Result inspector reads PtyRAD files itself (h5py), detects v1 / v2 from the groups | v2 is still changing and cannot be installed next to v1; reads equal direct h5py reads and are as fast as `load_ptyrad` (2–4× faster once a run's params are shared). Details and the other session-7 decisions: notes/dev/result_inspector.md |
 | ptydy reads PtyRAD v1 and the latest v2 tag (now 2.0.0.dev13); the private v2 builds before it are read by `recon/v2_private.py`, frozen, to be removed in 2027 | user, 2026-12-26: the intermediate v2 versions were private, so their support must stay apart and not grow. notes/dev/result_inspector.md, decisions 17 (a new tag) and 18 (the private builds) |
 | The inspector is a built-in app, after the plugins' apps on the rail | it is a pipeline step other apps drive (`MainWindow.inspect`); its tabs are built on first use so start-up stays within a few ms |
 | PtyRAD outputs dropped on the window go to the inspector, datasets to the viewer | one drop target for the whole window; `classify()` decides (model file / run / folder of runs) |
-| Several datasets in the viewer: one set of panes, a saved view per dataset (selectors, images, display, zoom, task images); the layout (result pane, controls, files) is the window's | a switch is ~15–20 ms and recomputes nothing; plugins keep one `virtual_pane` / `detector`; a dataset comes back as it was left (datasets differ in shape and kind, unlike the inspector's runs) (session 9; notes/dev/data_viewer_tabs.md) |
+| Several datasets in the viewer: one set of panes, a saved view per dataset (selectors, images, display, zoom, plugin images); the layout (result pane, controls, files) is the window's | a switch is ~15–20 ms and recomputes nothing; plugins keep one `virtual_pane` / `detector`; a dataset comes back as it was left (datasets differ in shape and kind, unlike the inspector's runs) (session 9; notes/dev/data_viewer_tabs.md) |
 | fast-acbf state per dataset (`DatasetState`), switched from the viewer only; background solvers within 25 % of RAM, ≤ 4 | the user: toggling datasets must not rebuild; a solver holds a float32 copy of its dataset (measured), so a budget replaces session 4's "one solver at a time" |
-| Dataset export: ptydy's own HDF5 (`/dataset` + `/ptydy/{calibration,source,ptyrad,<task>}` as plain attributes), uncompressed and contiguous by default, gzip + shuffle with one pattern per chunk when asked; tasks add groups via `add_export_metadata` | the user: data under `/dataset`, PtyRAD-ready, extendable; PtyRAD 1.x / 2 build identical measurements from it; float32 EMPAD data gain ~1.2× from gzip at ~10× slower reads; per-pattern chunks read random batches 10× faster than per-row (session 11; notes/dev/dataset_export.md) |
-| Plugins may live in other packages (entry points `ptydy.plugins`), with their own icons (`theme.register_icon`) | plugins that are not ready to publish, or that depend on unpublished code, are developed and installed separately; ptydy tests must pass with or without them installed |
+| Dataset export: ptydy's own HDF5 (`/dataset` + `/ptydy/{calibration,source,ptyrad,<plugin>}` as plain attributes), uncompressed and contiguous by default, gzip + shuffle with one pattern per chunk when asked; plugins add groups via `add_export_metadata` | the user: data under `/dataset`, PtyRAD-ready, extendable; PtyRAD 1.x / 2 build identical measurements from it; float32 EMPAD data gain ~1.2× from gzip at ~10× slower reads; per-pattern chunks read random batches 10× faster than per-row (session 11; notes/dev/dataset_export.md) |
+| An **app** is an entry on the rail; a **plugin** is a module that adds apps to the rail and / or controls to the viewer. "Task" is only used for the steps of the workflow (Part II) | user, 2026-12-30: "usage-wise it feels like app, but package wise it feels like plugins" |
+| Plugins are the modules of the namespace package `ptydy_plugins`, from pip packages or `~/.ptydy/ptydy_plugins/`; the entry points `ptydy.plugins` still load, to be removed once no package uses them | user, 2026-12-30: others can add an app locally, one `.py` file is enough. A package that ships `ptydy_plugins/__init__.py` hides the others: the ribbon says so |
+| Plugins may live in other packages, with their own icons (`theme.register_icon`) | plugins that are not ready to publish, or that depend on unpublished code, are developed and installed separately; ptydy tests must pass with or without them installed |
 
 ## 6. Working patterns
 
@@ -328,7 +313,7 @@ tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screens
 
 ## 7. Know-how and gotchas
 
-- **Probe handoff fast-acbf → PtyRAD (pinned by `tests/fast_acbf_task/test_probe_frame.py`).**
+- **Probe handoff fast-acbf → PtyRAD (pinned by `tests/fast_acbf_plugin/test_probe_frame.py`).**
   Same χ sign, Cartesian basis and flip order (flipud → fliplr → transpose) in both. Pass
   the **detector-frame coefficients** (`get_aberrations_dict(frame="detector")`, independent
   of the scan rotation) with `meas_flipT` = fast-acbf's flags and let PtyRAD build the
@@ -380,7 +365,7 @@ tools/                 gui_smoke.py, inspector_smoke.py (offscreen runs, screens
   it or its plugins must drop the `.T` in ptydy.
 
 - **Test folder names can shadow libraries.** `tests/fast_acbf/` (a package) made
-  `import fast_acbf` load the tests; the folder is `tests/fast_acbf_task/`.
+  `import fast_acbf` load the tests; the folder is `tests/fast_acbf_plugin/`.
 - **PySide6 vs PyQt5 in ported code:** `QAction`/`QActionGroup` are in `QtGui`;
   `QSignalSpy` uses `count()` / `at(i)` (no `len()` / indexing); fakes that implement
   `exec_` need `exec`.
@@ -519,14 +504,14 @@ considered: PtyLoom, ptyra (too close to `ptyrad`), radon and radix (taken on Py
 | PtyRAD param builder | writes a PtyRAD params file from fast-acbf's results | designed, not started (§3) |
 | Job monitor | lists submitted jobs, opens one in the inspector | planned (§3 #2) |
 
-*External* (own repository, installed separately; proposed split, not yet confirmed):
+*External* (plugins in their own repository, installed separately; proposed split, not yet confirmed):
 
 | App | Does | Built on | Status |
 |---|---|---|---|
 | PtyRAD | checks a params file with PtyRAD itself, runs or submits it | ptyrad | planned |
 | ptysim | simulates datasets with known ground truth | ptysim (abTEM) | planned |
 | Experiment planner | dose, overlap, sampling, expected success | quanpty / ptysim | planned; built in or external is open |
-| Crystal structure viewer | CIF and similar files | open | idea (§3 #13); built in or external is open |
+| Crystal structure viewer | CIF and similar files | open | idea (§3 #12); built in or external is open |
 
 Proposed rule: an app is built in when it runs on ptydy's own dependencies (fast-acbf is the
 exception, as an optional extra), and external when it needs a heavy package (PtyRAD, abTEM,
@@ -537,7 +522,7 @@ CuPy) or its own release schedule.
 1. **A shared project file comes first.** One plain YAML file holds the dataset path,
    microscope settings, measured calibrations and PtyRAD settings. Every task reads and
    writes it. It must be usable from scripts and notebooks with no GUI.
-2. **A thin shell with plugins** found through Python entry points. A task whose package
+2. **A thin shell with plugins** found through a namespace package. A plugin whose package
    isn't installed is shown greyed out, with install instructions. *(Built.)*
 3. **Libraries stay GUI-free.** No Qt imports in PtyRAD, fast-acbf or quanpty (nor in
    ptydy's `core/` and `io/`).
@@ -578,7 +563,7 @@ CuPy) or its own release schedule.
 - **Maintenance:** one maintainer supporting a desktop app on three operating systems, GPU
   drivers and several changing libraries.
 - **Dependency conflicts:** torch, abTEM and Qt in one environment. Keep heavy dependencies
-  optional and import them only when needed (the fast-acbf task already does).
+  optional and import them only when needed (the fast-acbf plugin already does).
 - **Out-of-date forms** as the PtyRAD settings change: generate forms from the schema.
 - **Scope creep:** leave advanced solver settings as YAML.
 - **Users judge by the GUI.**

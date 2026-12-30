@@ -1,4 +1,4 @@
-"""Qt dialogs of the fast-acbf task."""
+"""Qt dialogs of the fast-acbf plugin."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests of the fast-acbf task, ported from py4D-browser-fast-acbf (same author)."""
+"""Tests of the fast-acbf plugin, ported from py4D-browser-fast-acbf (same author)."""
 
 import os
 

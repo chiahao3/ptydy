@@ -1,9 +1,9 @@
-"""ptydy's fast-acbf task must reproduce a direct fast-acbf run on real data.
+"""ptydy's fast-acbf plugin must reproduce a direct fast-acbf run on real data.
 
 Uses the tBL-WSe2 dataset of fast-acbf's demo notebook (``fast-acbf/data/Figure 4``,
 Zenodo 15283332) with the notebook's settings. The ptydy path reads the file with
 ptydy's reader and routes the orientation through the dataset calibration (py4DSTEM QR
-convention) before the task resolves it back into fast-acbf flags.
+convention) before the plugin resolves it back into fast-acbf flags.
 """
 
 import os
