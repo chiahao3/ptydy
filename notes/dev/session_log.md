@@ -95,7 +95,7 @@ user's release routine is now written down in §1.
 
 Released as **0.1.0** (tag `v0.1.0`, 2026-10-03); `main` and `dev` fast-forwarded to it and
 pushed with the tag (`v0.0.4` stays local). Checked before release: 395 tests with the GPU,
-the real datasets and fast-acbf 0.9.0; 390 in a clean PyPI environment (fast-acbf 0.8.0)
+the real datasets and fast-acbf 0.9.0; 390 in a clean PyPI environment (fast-acbf 0.7.2)
 and 380 with fast-acbf 0.9.0 without PtyRAD (its probe-frame tests skip); ruff clean.
 
 **Session 6 (2026-10-04): 3D stack export; complex level stacks.** On `dev` (from
@@ -292,7 +292,7 @@ against fast-acbf worktrees it fails at 9d7124d~1 and passes at 9d7124d ("Fix
 get_probe(frame="scan", upscale > 1)", fast-acbf 0.9.1), so the bug was fixed upstream.
 The marker is gone (a regression test now), `acbf` requires `fast-acbf>=0.9.1` (was
 `>=0.8`) so the dashboard and Live View get the fix, and the editable fast-acbf was
-reinstalled (its metadata still said 0.8.0, which `FastAcbfPlugin` reports). Tests 917:
+reinstalled (its metadata still said 0.7.2, which `FastAcbfPlugin` reports). Tests 917:
 915 pass, 2 skipped. Released as **v0.5.4** (`dev` and `main` fast-forwarded, tag
 pushed, GitHub release → PyPI).
 
@@ -352,6 +352,9 @@ fast-forwarded to `dev`, tag `v0.7.1`, GitHub release → PyPI.
 **phaser state files (2026-12-30, from `dev` = v0.7.1).** The inspector reads phaser's
 `iter*.h5` (`recon/phaser.py`), checked against phaser's own code and small runs made with it.
 Notes: result_inspector.md, decision 19.
+
+**Release 0.7.2 (2026-12-29).** PR 7 (phaser state files), squash merged into `dev`; `main`
+fast-forwarded to `dev`, tag `v0.7.2`, GitHub release → PyPI.
 
 ## Release, branch and test history (up to v0.6.0)
 

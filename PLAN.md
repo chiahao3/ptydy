@@ -23,11 +23,11 @@ Related notes:
 
 # Part I: working state
 
-## 1. Start here (state on 2026-12-29; last release v0.7.1)
+## 1. Start here (state on 2026-12-29; last release v0.7.2)
 
 | item | state |
 |------|-------|
-| version | **`0.7.1`** (tag `v0.7.1`, GitHub release → PyPI); unreleased work in `CHANGELOG.md` `[Unreleased]` |
+| version | **`0.7.2`** (tag `v0.7.2`, GitHub release → PyPI); unreleased work in `CHANGELOG.md` `[Unreleased]` |
 | branches | `main` = releases; `dev` = integration. Each piece of work on its own branch from `dev`, with a draft PR early; squash merged into `dev` only after the user's ok |
 | remote | `origin` = github.com/chiahao3/ptydy (**private**, free plan). SSH push works. PyPI publishing: GitHub release → `publish_pypi.yml` (Trusted Publishing, no environment; see RELEASING.md) |
 | env | conda env `ptydy` (Python 3.12, PySide6 6.11, pyqtgraph 0.14, torch 2.14+cu126, torchvision 0.29+cu126, fast-acbf 0.9.1 editable from `../fast-acbf` (reinstall with `pip install -e ../fast-acbf --no-deps` after its version changes, or `importlib.metadata` keeps reporting the old one), ptyrad 1.0.0, scikit-image, zarr, rosettasciio, pytest-qt, ruff); ptydy installed editable with `.[dev]` |
