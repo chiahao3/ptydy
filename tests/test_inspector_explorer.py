@@ -48,11 +48,20 @@ def test_a_card_per_run(ins, three):
 
 def test_thumbnails(ins, three, qtbot):
     ins.files_action.setChecked(True)
+    # drawn a moment after the model is shown (not on every step of a play); every run
+    # opened was shown once
+    qtbot.waitUntil(lambda: all(not c.thumb.pixmap().isNull() for c in ins.explorer.cards),
+                    timeout=5000)
+
+
+def test_thumbnails_of_runs_shown_while_the_panel_was_hidden(ins, three, qtbot):
+    """They were dropped when their timer fired before the panel was first opened."""
     ex = ins.explorer
-    qtbot.wait(400)  # drawn a moment after the model is shown (not on every step of a play)
-    assert not ex.cards[2].thumb.pixmap().isNull()  # drawn when its model was shown
-    for c in ex.cards:
-        assert not c.thumb.pixmap().isNull()  # every run opened was shown once
+    assert not ex.isVisible()
+    qtbot.waitUntil(lambda: not ex._thumb_timer.isActive(), timeout=5000)
+    ins.files_action.setChecked(True)
+    assert len(ex.cards) == 3
+    assert all(not c.thumb.pixmap().isNull() for c in ex.cards)
 
 
 def test_click_and_close_cards(ins, three, qtbot):
