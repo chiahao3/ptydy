@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - One naming: an *app* is an entry on the rail, a *plugin* is what adds one. The result
   pane's *Task* source is now called *Plugin*
+### Fixed
+- Result inspector: runs opened while the files panel was hidden had no thumbnail when it was
+  opened later
 
 ## [0.7.2] - 2026-12-29
 ### Added

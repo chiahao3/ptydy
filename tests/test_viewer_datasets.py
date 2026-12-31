@@ -352,12 +352,11 @@ def test_a_card_per_dataset(win, two, qtbot):
     assert [c.entry.datacube for c in cards] == [a, b]
     assert cards[1].current and not cards[0].current
     assert "24×28" in cards[0].caption.text() and "RAM" in cards[0].caption.text()
-    qtbot.wait(400)  # the thumbnail follows the virtual image a moment later
-    assert not cards[1].thumb.pixmap().isNull()
+    # the thumbnail follows the virtual image a moment later
+    qtbot.waitUntil(lambda: not cards[1].thumb.pixmap().isNull(), timeout=5000)
     cards[0].clicked.emit()
     assert win.datacube is a and win.files.cards[0].current
-    qtbot.wait(400)
-    assert not win.files.cards[0].thumb.pixmap().isNull()
+    qtbot.waitUntil(lambda: not win.files.cards[0].thumb.pixmap().isNull(), timeout=5000)
     win.files.cards[1].close_clicked.emit()
     assert [d.datacube for d in win.open_datasets] == [a]
     assert len(win.files.cards) == 1
