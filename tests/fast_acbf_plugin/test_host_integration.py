@@ -1,4 +1,4 @@
-"""The fast-acbf task inside the real ptydy window: ribbon group, app, dataset changes."""
+"""The fast-acbf plugin inside the real ptydy window: ribbon group, app, dataset changes."""
 
 import os
 

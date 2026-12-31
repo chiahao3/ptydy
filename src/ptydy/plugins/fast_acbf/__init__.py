@@ -1,4 +1,4 @@
-"""fast-acbf task: GPU-accelerated tcBF / acBF reconstruction of the open dataset.
+"""fast-acbf plugin: GPU-accelerated tcBF / acBF reconstruction of the open dataset.
 
 Ported from py4D-browser-fast-acbf (same author). ``FastAcbfPlugin`` is registered under
 the ``ptydy.plugins`` entry points; importing it does not import torch or fast-acbf

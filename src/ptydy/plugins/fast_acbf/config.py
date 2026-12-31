@@ -1,4 +1,4 @@
-"""Configuration dataclass for the fast-acbf task."""
+"""Configuration dataclass for the fast-acbf plugin."""
 
 from __future__ import annotations
 

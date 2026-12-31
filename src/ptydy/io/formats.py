@@ -305,7 +305,7 @@ class EmdfileReader:
 
 class PtydyReader:
     """Datasets saved by ptydy (:mod:`.writers`): the data, the calibration, and the
-    metadata (reader notes, what tasks added) under ``metadata["export"]``."""
+    metadata (reader notes, what plugins added) under ``metadata["export"]``."""
 
     name = "ptydy HDF5"
     suffixes = (".h5", ".hdf5")
@@ -494,7 +494,7 @@ RSCIIO_PLUGINS: dict[str, str] = {
 
 
 class RsciioReader:
-    """Formats read by RosettaSciIO (optional dependency ``ptydy[rsciio]``)."""
+    """Formats read by RosettaSciIO (a default dependency; skipped when missing)."""
 
     name = "RosettaSciIO"
 

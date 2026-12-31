@@ -5,7 +5,7 @@ c074da2). The question: can the aberrations fast-acbf
 reports go into PtyRAD unchanged? The hypothesis: fast-acbf reports them in the detector
 frame (flips and transpose act on its k grid only; the rotation on the scan), and PtyRAD
 takes `probe_aberrations` in the detector frame after `meas_flipT` (it flips the data and
-rotates the scan pattern). Test: `tests/fast_acbf_task/test_ptyrad_parity.py`.
+rotates the scan pattern). Test: `tests/fast_acbf_plugin/test_ptyrad_parity.py`.
 
 ## Answer
 

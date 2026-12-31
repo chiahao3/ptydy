@@ -1,4 +1,4 @@
-"""Widgets shared by ptydy's apps and its task plugins."""
+"""Widgets shared by ptydy's apps and its plugins."""
 
 from __future__ import annotations
 

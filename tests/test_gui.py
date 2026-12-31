@@ -140,7 +140,7 @@ def test_a_selection_is_computed_once(loaded, qtbot, monkeypatch):
     win.set_detector_mode(DetectorMode.COM)  # another response: a new image
     settle(qtbot, win)
     assert len(vi) == 2
-    win.set_virtual_image(np.ones(dc.scan_shape))  # a task's image is on screen:
+    win.set_virtual_image(np.ones(dc.scan_shape))  # a plugin's image is on screen:
     win.detector.finished.emit()  # a click on the detector brings back the virtual image
     settle(qtbot, win)
     assert len(vi) == 3 and win.virtual_pane.title.text() == "Virtual image"
@@ -450,7 +450,7 @@ def test_opening_shows_progress_and_the_newest_open_is_on_screen(win, qtbot, tmp
 
 
 def test_progress_bar_stays_while_another_job_runs(win):
-    win.start_progress()  # e.g. a task
+    win.start_progress()  # e.g. a plugin
     win.start_progress()  # e.g. a virtual image
     win.stop_progress()
     assert not win.progress.isHidden()
@@ -715,7 +715,7 @@ def test_positions_are_labelled_y_x(loaded, qtbot):
 
 
 def test_placed_task_image_keeps_the_scan_grid(loaded, qtbot):
-    """A task's image with another pixel size, placed over the scan grid: selections,
+    """A plugin's image with another pixel size, placed over the scan grid: selections,
     scale bar and cursor stay in scan pixels; calibration changes keep it; the next
     virtual image replaces it."""
     win, dc, _ = loaded
@@ -728,7 +728,7 @@ def test_placed_task_image_keeps_the_scan_grid(loaded, qtbot):
     img = np.random.default_rng(0).random((4 * rows + 6, 4 * cols + 6))
     rect = (-0.75, -0.75, (4 * cols + 6) / 4, (4 * rows + 6) / 4)  # 0.125 Å pixels
     win.set_virtual_image(img, reset=True, pixel_size=0.125, pixel_units="A",
-                          title="task", rect=rect)
+                          title="plugin", rect=rect)
     br = pane.image_item.mapRectToView(pane.image_item.boundingRect())
     assert (br.x(), br.y(), br.width(), br.height()) == pytest.approx(rect)
     assert pane.view_pixel_size() == pytest.approx(0.5)  # Å per scan pixel
@@ -741,7 +741,7 @@ def test_placed_task_image_keeps_the_scan_grid(loaded, qtbot):
     # the scan selector still picks scan positions
     win.scan_selector.set_geometry(det.point(3, 5))
     np.testing.assert_array_equal(win.diffraction_pane.raw, dc.data[3, 5])
-    # a calibration change keeps the task's image and its pixel size
+    # a calibration change keeps the plugin's image and its pixel size
     cal.set_R_pixel_size(0.4)
     win.set_calibration_changed()
     assert pane.raw is img and pane.pixel_size == pytest.approx(0.125)
