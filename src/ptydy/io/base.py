@@ -220,7 +220,7 @@ def finish_array(array: Any, options: ReadOptions, progress: Progress | None = N
     """Apply the memory policy and detector binning to a 4D array-like.
 
     ``array`` may be an ``ndarray``, a ``numpy.memmap`` or anything sliceable along the
-    first axis (``h5py.Dataset``, Zarr array). Non-numpy sources are always copied.
+    first axis (``h5py.Dataset``, Zarr or dask array). Non-numpy sources are always copied.
     """
     factor = max(1, int(options.bin_detector))
     if factor == 1 and _owns_memory(array) and array.flags.c_contiguous:
@@ -245,7 +245,8 @@ def finish_array(array: Any, options: ReadOptions, progress: Progress | None = N
     step = max(1, min(shape[0], (64 * 2**20) // max(row_bytes, 1)))
     chunks = None if isinstance(array, np.ndarray) else getattr(array, "chunks", None)
     if chunks:  # HDF5 / Zarr: whole chunks per read, so each is decompressed once
-        rows = int(chunks[0])
+        # dask (RosettaSciIO) gives the sizes of all chunks along an axis, not one size
+        rows = max(chunks[0]) if isinstance(chunks[0], tuple) else int(chunks[0])
         step = max(rows, step // rows * rows)
     for r0 in range(0, shape[0], step):
         block = np.asarray(array[r0 : r0 + step])

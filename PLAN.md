@@ -100,7 +100,10 @@ session log; anything that fails becomes P0 in §3.
 - [ ] **3D stack export (session 6).** In fast-acbf 3D, *Export → TIFF stack* of the
       reconstruction, a probe view and χ: does the file open as a z-stack in Fiji (ψ as
       `(Z, 2, Y, X)`), and are the default names (`tcbf_stack`, `probe_cplx_stack`, …) right?
-- [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
+- [ ] **RosettaSciIO formats, when a real use case comes (user, 2026-12-30).** RosettaSciIO's
+      small Merlin `.mib` and `.blo` sample files open with the right shapes. Not checked: a
+      4D-STEM `.dm4` (no public sample found; check the scan / detector axis order), and
+      fast-acbf on a 12- or 24-bit `.mib` (big-endian, which `torch.from_numpy` refuses).
 - [ ] **Speed on the old Windows machine (session 4).** Start-up, opening a ~1 GB file
       (start-page progress, busy cursor), and the first tcBF after waiting ~5 s on the
       start page (the warm-up imports torch meanwhile) and right away. Does the warm-up's
@@ -182,7 +185,7 @@ first piece of the PtyRAD plan helper (Part II, task 3).
 8. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
    `register_result_callback`) and sinogram. *Done when* each is a ptydy plugin or consciously
    dropped.
-9. **P3 Wider CI.** Python 3.10 (the oldest that `requires-python` allows) in the matrix; a
+9. **P3 Wider CI.** Python 3.11 (the oldest that `requires-python` allows) in the matrix; a
    torch job for the fast-acbf tests if the Actions minutes allow.
 10. **P3 Display polish.** Histogram colours from the theme, empty-view scale bar in the
    dashboard; icon-only header tools for narrow panes (the χ maps' Fit / Copy / Export
