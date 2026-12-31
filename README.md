@@ -14,7 +14,7 @@ Ptydy is a desktop program that brings the PtyRAD ecosystem together in one wind
 steps of a ptychography workflow share their settings instead of being copied between tools
 by hand.
 
-> **Early development (0.7.2).** Expect the interface to change between releases.
+> **Early development (0.7.3).** Expect the interface to change between releases.
 
 ## Apps
 
