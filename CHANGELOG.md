@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opened later
 - Files that RosettaSciIO gives as dask arrays (`.blo` with its current version) failed to
   open with a `TypeError`
+- Result inspector: the residual map of a new aberration fit is drawn on the range chosen
+  (±π/4 by default); it took the range of the data until the map or the range was changed
 
 ## [0.7.2] - 2026-12-29
 ### Added

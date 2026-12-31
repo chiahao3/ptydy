@@ -404,6 +404,24 @@ def test_only_the_probe_phase_is_linear_only(ins, run, qtbot):
     assert ov.pane.effective_scaling() is Scaling.SQRT
 
 
+def test_residual_range_holds_on_a_new_fit(ins, run, qtbot):
+    """The first residual map, and that of every later fit, is drawn on the range chosen."""
+    ins.open_path(run)
+    settle(qtbot, ins)
+    ins.fit_aberrations()
+    settle(qtbot, ins)
+    panel = ins.views["probe"].aberrations
+    assert panel.map == "residual"
+    levels = panel.fit_pane.image_item.getLevels
+    np.testing.assert_allclose(levels(), (-np.pi / 4, np.pi / 4))
+    panel.set_residual_range(0.1)
+    first = panel.result
+    panel.fit_now()
+    settle(qtbot, ins)
+    assert panel.result is not first
+    np.testing.assert_allclose(levels(), (-0.1, 0.1))
+
+
 def test_aberration_maps_saved_probe_chi_and_residual(ins, run, qtbot):
     ins.open_path(run)
     settle(qtbot, ins)
