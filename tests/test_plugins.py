@@ -117,3 +117,24 @@ def test_a_plugin_cannot_take_the_inspectors_place(window):
                            "        super().__init__(QSettings())\n"})
     assert w.apps["inspector"] is w.inspector
     assert "used by another app" in w.viewer.ribbon.groups["unavailable:mine"].toolTip()
+
+
+def test_missing_requirement_offers_install_commands(window, monkeypatch):
+    """Without scikit-image fast-acbf is not loaded; the ribbon's button shows the pip and
+    conda commands as text to copy."""
+    from PySide6 import QtCore, QtWidgets
+
+    from ptydy.gui import plugins
+
+    monkeypatch.setattr(plugins, "missing_requirements",
+                        lambda cls: [m for m in getattr(cls, "requires", ()) if m == "skimage"])
+    w = window({})
+    w.show()
+    button = w.viewer.ribbon.groups["unavailable:fast_acbf"].findChild(QtWidgets.QToolButton)
+    assert button.isEnabled() and button.text().startswith("Not installed")
+    button.click()
+    box = w.findChild(QtWidgets.QMessageBox)
+    assert box.isVisible()
+    assert 'pip install "ptydy[acbf]"' in box.text() and "conda install" in box.text()
+    assert box.textInteractionFlags() & QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+    box.close()

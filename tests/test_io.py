@@ -338,3 +338,19 @@ def test_in_memory_arrays_are_not_copied_again():
     out = finish_array(view, ReadOptions(in_memory=True))
     assert out.flags.c_contiguous and not np.shares_memory(out, a)
     np.testing.assert_array_equal(out, view)
+
+
+def test_blockfile_through_rosettasciio(tmp_path):
+    """RosettaSciIO is a default dependency: a file it writes opens with the same data."""
+    from rsciio.blockfile import file_writer
+
+    data = np.random.default_rng(0).integers(0, 255, (4, 5, 16, 16), dtype=np.uint8)
+    names = ("y", "x", "dy", "dx")
+    axes = [{"name": n, "size": s, "index_in_array": i, "scale": 1.0, "offset": 0.0,
+             "units": "nm" if i < 2 else "cm", "navigate": i < 2}
+            for i, (n, s) in enumerate(zip(names, data.shape, strict=True))]
+    path = tmp_path / "scan.blo"
+    file_writer(str(path), {"data": data, "axes": axes, "metadata": {},
+                            "original_metadata": {}})
+    dc = open_datacube(path)
+    np.testing.assert_array_equal(np.asarray(dc.data), data)

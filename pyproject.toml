@@ -13,7 +13,7 @@ readme = "README.md"
 keywords = ["Ptychography", "4D-STEM", "Electron microscopy", "GUI"]
 license = "LGPL-3.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python :: 3",
@@ -30,24 +30,21 @@ dependencies = [
   "tifffile",
   "PySide6>=6.6",
   "pyqtgraph>=0.13.7",
+  "zarr>=3.0",
+  # DigitalMicrograph, Medipix .mib, blockfile, ... (GPL-3.0-or-later)
+  "rosettasciio",
 ]
 
 [project.optional-dependencies]
-# fast-acbf tcBF/acBF reconstruction (brings in PyTorch)
+# fast-acbf tcBF/acBF reconstruction: recommended, but not a default because it brings in
+# PyTorch (an extra can only add packages, so there can be no "lite" one that leaves it out)
 acbf = [
   "fast-acbf>=0.9.1",
   "scikit-image",
 ]
-# Zarr stores in the flexible loader
-zarr = [
-  "zarr>=3.0",
-]
-# Extra file formats (DigitalMicrograph, Medipix .mib, ...) via RosettaSciIO
-rsciio = [
-  "rosettasciio",
-]
+# the same as acbf; kept for existing install commands
 all = [
-  "ptydy[acbf,zarr,rsciio]",
+  "ptydy[acbf]",
 ]
 test = [
   "pytest",

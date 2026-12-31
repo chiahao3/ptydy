@@ -494,7 +494,7 @@ RSCIIO_PLUGINS: dict[str, str] = {
 
 
 class RsciioReader:
-    """Formats read by RosettaSciIO (optional dependency ``ptydy[rsciio]``)."""
+    """Formats read by RosettaSciIO (a default dependency; skipped when missing)."""
 
     name = "RosettaSciIO"
 

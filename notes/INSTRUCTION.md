@@ -198,8 +198,9 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
 
 ## fast-acbf (tcBF / acBF)
 
-Needs `pip install ptydy[acbf]` (PyTorch + fast-acbf); without it the ribbon shows a
-disabled "Not installed" entry whose tooltip gives the install command.
+Not part of a plain `pip install ptydy`, because it needs PyTorch: install
+`pip install "ptydy[acbf]"` (recommended; see the README). Without it the ribbon shows
+*Not installed…*, which opens the install commands.
 
 In the **data viewer's ribbon** (FAST-ACBF group):
 

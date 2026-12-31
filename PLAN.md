@@ -182,7 +182,7 @@ first piece of the PtyRAD plan helper (Part II, task 3).
 8. **P2 Other py4DGUI plugins.** dataset-streamer (would enable fast-acbf Live View via
    `register_result_callback`) and sinogram. *Done when* each is a ptydy plugin or consciously
    dropped.
-9. **P3 Wider CI.** Python 3.10 (the oldest that `requires-python` allows) in the matrix; a
+9. **P3 Wider CI.** Python 3.11 (the oldest that `requires-python` allows) in the matrix; a
    torch job for the fast-acbf tests if the Actions minutes allow.
 10. **P3 Display polish.** Histogram colours from the theme, empty-view scale bar in the
    dashboard; icon-only header tools for narrow panes (the χ maps' Fit / Copy / Export

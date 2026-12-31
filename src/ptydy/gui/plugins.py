@@ -26,13 +26,13 @@ Optional attributes and methods:
 
 - ``plugin_id``, ``display_name`` (``Plugin``): its identifier and its name for the user
 - ``requires`` (both): import names it needs (e.g. ``("torch", "fast_acbf")``); when one is
-  missing it is not loaded and the viewer's ribbon shows its name, disabled, with
-  ``install_hint`` as the tooltip
+  missing it is not loaded and the viewer's ribbon shows its name with *Not installed*,
+  which opens ``install_hint`` (say there how to install what is missing)
 - ``post_init()`` (``Plugin``): called after all plugins are loaded
 - ``close()`` (``Plugin``): called when the window closes
 
-A plugin that fails to import or to start is named in the viewer's ribbon, with the error
-as the tooltip; the others load.
+A plugin that fails to import or to start is named in the viewer's ribbon, with a button
+that shows the error; the others load.
 
 Plugins use only the "plugin host API" of the viewer:
 ``datacube``, ``signal_datacube_changed`` (also emitted with ``datacube = None`` when the
@@ -177,11 +177,22 @@ def load_plugins(host) -> list[Any]:
 
 
 def _add_unavailable(host, key: str, title: str, label: str, hint: str) -> None:
-    """A disabled ribbon entry that says why a plugin is not there."""
+    """A ribbon entry for a plugin that is not there; its button (and tooltip) says why."""
+    from PySide6 import QtCore, QtWidgets
+
     from .widgets.ribbon import RibbonGroup
 
+    def explain():
+        box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Information, title, hint,
+                                    parent=group.window())
+        box.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        # selectable, so that a command or an error can be copied
+        box.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+                                    | QtCore.Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        box.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.open()
+
     group = RibbonGroup(title)
-    b = group.add_button(label)
-    b.setEnabled(False)
+    group.add_button(f"{label}…", explain)
     group.setToolTip(hint)
     host.add_ribbon_group(f"unavailable:{key}", group)
