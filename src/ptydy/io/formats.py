@@ -305,7 +305,7 @@ class EmdfileReader:
 
 class PtydyReader:
     """Datasets saved by ptydy (:mod:`.writers`): the data, the calibration, and the
-    metadata (reader notes, what tasks added) under ``metadata["export"]``."""
+    metadata (reader notes, what plugins added) under ``metadata["export"]``."""
 
     name = "ptydy HDF5"
     suffixes = (".h5", ".hdf5")

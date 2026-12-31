@@ -8,7 +8,7 @@ Layout:
 - the app's page in the centre, and a shared status bar with a progress bar
 
 The data viewer (:class:`~ptydy.gui.viewer.DataViewer`) is always present and is the host
-that task plugins attach to (:mod:`ptydy.gui.plugins`); plugins may add apps of their own.
+that plugins attach to (:mod:`ptydy.gui.plugins`); plugins may add apps of their own.
 The result inspector (:class:`~ptydy.gui.inspector.ResultInspector`, PtyRAD outputs) is
 always present too, after the plugins' apps (it is the last step of the pipeline).
 
@@ -26,7 +26,7 @@ from .. import __version__
 from . import theme
 from .apps import PipelineApp
 from .inspector import ResultInspector, can_open
-from .plugins import load_plugins
+from .plugins import load_plugins, plugin_name
 from .viewer import KEYMAP, DataViewer
 from .widgets.rail import AppRail
 from .workers import finish_all
@@ -46,6 +46,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.apps: dict[str, PipelineApp] = {}
         self.current_app: PipelineApp | None = None
         self.loaded_plugins: list = []
+        self.inspector: ResultInspector | None = None
 
         central = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(central)
@@ -76,6 +77,10 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ================================================================== apps
     def add_app(self, app: PipelineApp) -> None:
+        taken = app.app_id in self.apps or (  # the inspector comes after the plugins' apps
+            app.app_id == ResultInspector.app_id and app is not self.inspector)
+        if not app.app_id or taken:
+            raise ValueError(f"app_id {app.app_id!r} is empty or used by another app")
         app.shell = self
         self.apps[app.app_id] = app
         self.app_stack.addWidget(app)
@@ -196,7 +201,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self, "About ptydy",
             f"<b>ptydy {__version__}</b><br>A PtyRAD studio.<br><br>Apps: "
             + ", ".join(a.title for a in self.apps.values()) + "<br>Plugins: "
-            + (", ".join(p.display_name for p in self.loaded_plugins) or "none"))
+            + (", ".join(plugin_name(p) for p in self.loaded_plugins) or "none"))
 
     def _restore_state(self) -> None:
         geo = self.settings.value("window/geometry")
@@ -207,7 +212,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.settings.setValue("window/geometry", self.saveGeometry())
         for plugin in self.loaded_plugins:
             try:
-                plugin.close()
+                if hasattr(plugin, "close"):
+                    plugin.close()
             except Exception:
                 traceback.print_exc()
         for app in self.apps.values():

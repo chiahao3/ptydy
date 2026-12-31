@@ -64,7 +64,8 @@ dev = [
 [project.scripts]
 ptydy = "ptydy.gui.app:main"
 
-# Built-in tasks use the same entry-point group as external plugins.
+# The older way to register plugins; new ones go in the ptydy_plugins namespace package
+# (src/ptydy/gui/plugins.py).
 [project.entry-points."ptydy.plugins"]
 fast_acbf = "ptydy.plugins.fast_acbf:FastAcbfPlugin"
 

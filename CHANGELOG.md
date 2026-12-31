@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Plugins are found in the `ptydy_plugins` namespace package: from pip packages, or from the
+  user's own folder `~/.ptydy/ptydy_plugins/`, where one `.py` file is enough (user guide,
+  *Writing a plugin*). A module defines `App` (an app for the rail) or `Plugin` (works with
+  the data viewer). The `ptydy.plugins` entry points still load
+- A plugin that fails to load is named in the data viewer's ribbon, with the error as the
+  tooltip
+### Changed
+- One naming: an *app* is an entry on the rail, a *plugin* is what adds one. The result
+  pane's *Task* source is now called *Plugin*
 ### Fixed
 - Result inspector: runs opened while the files panel was hidden had no thumbnail when it was
   opened later

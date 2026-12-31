@@ -16,7 +16,7 @@ Layout (``ptydy_format_version`` 1)::
                          reader notes, and the reader metadata as JSON
     /ptydy/ptyrad        what the dataset says about PtyRAD params (1.x names, see
                          :func:`ptyrad_hints`)
-    /ptydy/<task>        what a task added (``extra``), e.g. fast_acbf
+    /ptydy/<plugin>      what a plugin added (``extra``), e.g. fast_acbf
 
 Values are plain attributes (numbers, strings, booleans, lists) and nested dicts are
 groups, so any HDF5 tool can read them. Readers ignore what they do not know, so groups and
@@ -48,7 +48,7 @@ FORMAT_VERSION = 1
 META_GROUP = "ptydy"
 """Root group of the metadata; the data cannot be stored under it."""
 RESERVED_GROUPS = ("calibration", "source", "ptyrad")
-"""Groups under :data:`META_GROUP` written by ptydy itself (tasks use other names)."""
+"""Groups under :data:`META_GROUP` written by ptydy itself (plugins use other names)."""
 SUFFIXES = (".hdf5", ".h5")
 BLOCK_BYTES = 64 * 2**20
 """The data are copied this much at a time (whole scan rows)."""
@@ -85,7 +85,7 @@ def save_datacube(dc: DataCube, path: str | os.PathLike, options: ExportOptions 
                   progress: Progress | None = None) -> Path:
     """Write ``dc`` to ``path`` (HDF5, see the module docstring) and return the path.
 
-    ``extra``: ``{name: dict}`` groups added under ``/ptydy`` (a task's results).
+    ``extra``: ``{name: dict}`` groups added under ``/ptydy`` (a plugin's results).
     ``progress(done, total)`` counts the scan rows written. The file is written next to
     ``path`` and renamed when complete, so a failed export leaves an existing file as it
     was."""
@@ -105,7 +105,7 @@ def save_datacube(dc: DataCube, path: str | os.PathLike, options: ExportOptions 
     extra = dict(extra or {})
     for name in extra:
         if not name or "/" in name or name in RESERVED_GROUPS:
-            raise ValueError(f"Not a task metadata group name: {name!r}")
+            raise ValueError(f"Not a plugin metadata group name: {name!r}")
 
     rows, cols, *det = dc.shape
     shape = (rows * cols, *det) if options.flatten_scan else dc.shape
@@ -126,7 +126,7 @@ def save_datacube(dc: DataCube, path: str | os.PathLike, options: ExportOptions 
             meta = f.create_group(META_GROUP)
             _write_tree(meta.create_group("calibration"), dc.calibration.to_dict())
             _write_tree(meta.create_group("source"), _source(dc))
-            # a task's estimate (e.g. fast-acbf's bright-field disk), if the calibration
+            # a plugin's estimate (e.g. fast-acbf's bright-field disk), if the calibration
             # has none
             conv = next((g["convergence_semiangle_mrad"] for g in extra.values()
                          if g.get("convergence_semiangle_mrad") is not None), None)
