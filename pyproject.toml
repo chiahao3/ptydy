@@ -32,7 +32,9 @@ dependencies = [
   "pyqtgraph>=0.13.7",
   "zarr>=3.0",
   # DigitalMicrograph, Medipix .mib, blockfile, ... (GPL-3.0-or-later)
-  "rosettasciio",
+  "rosettasciio>=0.14",
+  # RosettaSciIO's blockfile reader and fast-acbf's bright-field disk detection
+  "scikit-image",
 ]
 
 [project.optional-dependencies]
@@ -40,7 +42,6 @@ dependencies = [
 # PyTorch (an extra can only add packages, so there can be no "lite" one that leaves it out)
 acbf = [
   "fast-acbf>=0.9.1",
-  "scikit-image",
 ]
 # the same as acbf; kept for existing install commands
 all = [

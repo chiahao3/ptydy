@@ -178,7 +178,7 @@ class FastAcbfPlugin(QWidget):
         "With pip:\n"
         'pip install "ptydy[acbf]"\n\n'
         "With conda:\n"
-        "conda install -c conda-forge fast-acbf scikit-image")
+        "conda install -c conda-forge fast-acbf")
 
     def __init__(self, host: DataViewer, **kwargs):
         super().__init__(parent=host)
