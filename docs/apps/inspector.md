@@ -24,39 +24,59 @@ The overview while the saved iterations play.
 
 The bar at the bottom steps or plays through the saved iterations.
 
-## 3. Look at the object
+## 3. Look through the object
 
-Phase, amplitude or complex; the depth sum, one slice, or orthogonal sections; the image or
-its FFT.
+On the **Object** tab, **Ortho** shows a slice with its two depth sections. Drag the **Slice**
+slider, or the round handles, to move through the sample.
 
 ```{clip} inspector/3-object
-The object as a depth sum, one slice and orthogonal sections.
+Orthogonal sections of the object, moving through the slices.
 ```
 
-## 4. Look at the probe
+*Depth sum* and *Slice* show one image instead, as phase, amplitude or complex.
 
-Pick a mode in the strip below, switch to Fourier space, or propagate the probe through the
-sample.
+## 4. Check the FFT
 
-```{clip} inspector/4-probe
-A probe mode in real and Fourier space, then propagated through z.
+Switch *Image* to **FFT**. **Rings** draws the convergence angle α and 2α, and the cursor reads
+the spacing of a spot.
+
+```{clip} inspector/4-fft
+The FFT of the object phase with the α and 2α rings.
 ```
 
-## 5. Fit the aberrations
+## 5. Look at the probe
+
+See the probe in **Real space** and **Fourier space**, pick a mode in the strip below, or
+propagate it through the sample.
+
+```{clip} inspector/5-probe
+The probe in real space, in Fourier space, then propagated through z.
+```
+
+## 6. Fit the aberrations
 
 **Fit aberrations** measures the probe's aberrations and shows how well they explain its
 phase. **Copy as PtyRAD params** puts them in a form you can paste into a params file.
 
-```{clip} inspector/5-aberrations
+```{clip} inspector/6-aberrations
 Aberration fit of a probe mode, with the fitted χ and the residual.
 ```
 
-## 6. Check the positions
+## 7. Check the positions
 
 The refined scan positions over the object, and how far they moved.
 
-```{clip} inspector/6-positions
+```{clip} inspector/7-positions
 Refined scan positions over the object phase.
+```
+
+## 8. Read the figures, params and log
+
+**Figures** shows the plots PtyRAD saved, **Params** the settings of the run, and **Log** its
+whole log.
+
+```{clip} inspector/8-files
+The Figures, Params and Log tabs of the run.
 ```
 
 ## Next

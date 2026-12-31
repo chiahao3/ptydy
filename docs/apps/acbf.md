@@ -5,42 +5,59 @@ bright-field image. It is not part of `ptydy` alone: install `ptydy[acbf]` (see
 [Installation](../installation.md)). A GPU is faster, a CPU works. The recordings use the
 calibrated demo dataset from [Browse a dataset](viewer.md).
 
-## 1. Run tcBF
+## 1. Find the orientation
 
-Open a dataset in the data viewer and press **tcBF** in the ribbon. The result replaces the
-virtual image, and the defocus found appears as **C10** (C10 = −defocus).
+The detector can be flipped or rotated relative to the scan, and tcBF only works with the right
+orientation. If you don't know it, open the arrow next to **tcBF**, choose
+**Dataset orientation…** and press **Optimize Orientation**.
 
-```{clip} acbf/1-tcbf
+```{clip} acbf/1-orientation
+The orientation search finds that the patterns are flipped up-down.
+```
+
+## 2. Run tcBF
+
+Press **tcBF**. The result replaces the virtual image, and the defocus found appears as **C10**
+(C10 = −defocus).
+
+```{clip} acbf/2-tcbf
 tcBF replaces the virtual image.
 ```
 
-## 2. Change the defocus
+## 3. Change the defocus
 
 Type another C10, or step it, to update the image.
 
-```{clip} acbf/2-c10
+```{clip} acbf/3-c10
 The reconstruction changes with C10.
 ```
 
-The arrow next to **tcBF** has the
-defocus search and the dataset's orientation (flips and rotation).
-
-## 3. Run acBF
+## 4. Run acBF
 
 **acBF** also needs the scan step, the detector pixel and the voltage. If one is missing, the
 calibration opens first and the run continues when you save it.
 
-```{clip} acbf/3-acbf
+```{clip} acbf/4-acbf
 acBF replaces the virtual image.
 ```
 
-## 4. Refine in the dashboard
+## 5. Refine in the dashboard
 
 **Advanced ›** opens the fast-acbf app: a value for each aberration, automated refinement with
 a history you can go back through, and the probe next to the reconstruction.
 
-```{clip} acbf/4-dashboard
+```{clip} acbf/5-dashboard
 Aberrations refined in the dashboard, then the probe and χ.
+```
+
+## 6. Go through the defocus
+
+Set **Depth** to *3D* and press **Compute stack** to reconstruct a range of C10 values. Drag the
+**Slice** slider to go through them. **Ortho View** adds sections along the defocus axis; drag the
+handles to move the point.
+
+```{clip} acbf/6-defocus
+A stack over defocus with its orthogonal sections, moving through the slices.
 ```
 
 ## Next
