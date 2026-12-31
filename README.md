@@ -2,57 +2,36 @@
 
 *A PtyRAD studio. Pronounced "tidy".*
 
-> **Status: early development (0.7.2).** The data viewer, fast-acbf and the result
-> inspector work; the other planned apps do not exist yet. Expect the interface to change between releases;
-> installing from source is recommended while it does.
+![Ptydy: virtual detectors, orientation search, tcBF through defocus and a PtyRAD result](assets/demo.gif)
 
-Ptydy is a desktop program that brings the [PtyRAD](https://github.com/chiahao3/ptyrad)
-ecosystem together in one place, so the steps of a ptychography workflow share their
-settings instead of being copied between tools by hand:
+*A defocused twisted bilayer WSe2 scan ([Science 389, 423 (2025)](https://doi.org/10.1126/science.adw7751);
+[data](https://doi.org/10.5281/zenodo.15283331)): virtual detectors, the orientation search, a GPU tcBF
+reconstruction and its stack through defocus, then the
+[PtyRAD](https://github.com/chiahao3/ptyrad) reconstruction with its slices, FFT, probe,
+figures, params and log. Long computations are cut.*
 
-1. **Experiment planning**: dose, probe overlap, sampling, and the expected result *(planned)*
-2. **Dataset inspection**: a fast 4D-STEM browser with fast-acbf tcBF/acBF *(available)*
-3. **PtyRAD plan helper**: build and check reconstruction settings, submit jobs *(planned)*
-4. **Dataset simulation**: simulated datasets with known ground truth *(planned)*
-5. **Output inspector**: PtyRAD results (v1 and v2), live jobs *(available)*
+Ptydy is a desktop program that brings the PtyRAD ecosystem together in one window, so the
+steps of a ptychography workflow share their settings instead of being copied between tools
+by hand.
 
-## What works today
+> **Early development (0.7.2).** Expect the interface to change between releases.
 
-Ptydy is a shell of **pipeline apps**: pick an app on the rail at the left; its tools
-appear in the ribbon under the main menu.
+## Apps
 
-- **Data viewer** (a py4DGUI replacement without py4DSTEM): diffraction and virtual-image
-  panes, and a result pane (FFT, EWPC or a task's output) on demand; point / rectangle /
-  circle / annulus detectors with integrating, maximum, centre-of-mass and iCoM responses;
-  scan point or rectangle for the diffraction pattern; statistics, colour map, scaling and
-  a level histogram on a numbered axis beside each image; scale bars from the calibration; TIFF / PNG /
-  clipboard export.
-- **Files:** EMPAD `.raw` (memory-mapped), py4DSTEM / emdfile HDF5 with its calibration,
-  any HDF5 / MATLAB v7.3 / Zarr / NumPy array through a flexible loader that maps the axes
-  (fixed indices, flattened scans), and DigitalMicrograph / Medipix / blockfile through
-  RosettaSciIO. Large files are memory-mapped when they don't fit in RAM. **Export** saves
-  a dataset (e.g. after a crop or bin) as HDF5 with its calibration and fast-acbf's
-  aberrations and orientation; ptydy reopens it as it was and PtyRAD reads it as it is.
-- **fast-acbf:** GPU tcBF / acBF reconstruction. The everyday steps (tcBF, acBF, orientation,
-  defocus search, C10) are in the data viewer's ribbon; the fast-acbf app has the
-  dashboard: per-aberration values, automated refinement with a restorable history, the
-  reconstruction next to the probe (|ψ|, |ψ|², complex), the aberration surface χ, ∇χ and
-  the vBF image shifts as arrows, and 3D depth stacks over defocus with an orthogonal
-  view, exported as multi-page TIFF stacks.
+Pick an app on the rail at the left; its tools appear in the ribbon under the main menu.
 
-- **Result inspector:** PtyRAD model files of **v1 and v2** (read without PtyRAD; phaser's state files open too), a run's
-  output folder or a folder of runs. A dashboard first (object, probe modes, the loss of
-  every iteration, the run's facts, state and time left), then tabs: object (phase /
-  amplitude / complex, modes, depth sum, mean or product / slice / orthogonal sections, FFT, change since
-  the previous save), probe (real / Fourier, amplitude / phase, modes, propagation through
-  z with the focus, **aberration fit** with PtyRAD params to copy and the coefficients over
-  iterations), positions (the scan pattern thinned to stay readable, PtyRAD's scan arrow,
-  the reference on demand, one view range over the iterations), PtyRAD's figures (saved, or redrawn by PtyRAD's plotting
-  functions), metadata (filterable) and the log. Play through the saved iterations; a
-  running job is followed as it saves. **Several runs stay open**, one tab each:
-  switching keeps the tab, the display settings, the zoom and the iteration, so runs
-  compare at a glance; a Files panel (View ▸ Files) shows them with thumbnails. Drop a
-  model file or folder on the window, or `ptydy path/to/output_folder`.
+| App | What it does | Status |
+|---|---|---|
+| **Data viewer** | Browse 4D-STEM data: virtual detectors, centre of mass, iCoM, FFT and EWPC; calibrate, crop, bin and export | available |
+| **fast-acbf** | GPU tcBF / acBF reconstruction with automated defocus, orientation and aberration refinement, and 3D depth stacks | available |
+| **Result inspector** | PtyRAD results (v1 and v2) and phaser state files: object, probe, positions, loss and log over the iterations; follows running jobs and keeps several runs open | available |
+| Experiment planner | Dose, probe overlap, sampling and the expected result | planned |
+| PtyRAD plan helper | Build and check reconstruction settings, submit jobs | planned |
+| Dataset simulator | Simulated datasets with known ground truth | planned |
+
+**Datasets it reads:** EMPAD `.raw`, py4DSTEM / emdfile HDF5, any HDF5, MATLAB v7.3, Zarr or
+NumPy array (you map the axes), and DigitalMicrograph, Medipix and blockfile through
+RosettaSciIO. Files that don't fit in memory are memory-mapped.
 
 ## Installation (from source)
 
@@ -79,8 +58,8 @@ ptydy path/to/scan_x128_y128.raw
 ptydy path/to/ptyrad/output/run_folder    # or a model_iter*.hdf5: the result inspector
 ```
 
-See [notes/INSTRUCTION.md](notes/INSTRUCTION.md) for the controls, and use the `ptydy.io`
-readers from scripts:
+See [notes/INSTRUCTION.md](notes/INSTRUCTION.md) for every control and feature. The
+`ptydy.io` readers also work from scripts:
 
 ```python
 from ptydy.io import open_datacube
@@ -93,6 +72,7 @@ dc = open_datacube("data.mat", dataset="/dp", scan_shape=(64, 64))
 
 See [PLAN.md](PLAN.md) (state, next actions, architecture, decisions, gotchas),
 [notes/dev](notes/dev) (design notes) and [RELEASING.md](RELEASING.md).
+The GIF above is recorded by a script: [notes/dev/recording_gifs.md](notes/dev/recording_gifs.md).
 
 ```sh
 QT_QPA_PLATFORM=offscreen pytest -q
