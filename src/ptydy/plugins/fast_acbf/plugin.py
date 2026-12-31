@@ -1,4 +1,4 @@
-"""fast-acbf task for ptydy: tcBF/acBF reconstruction of the open dataset.
+"""fast-acbf plugin for ptydy: tcBF/acBF reconstruction of the open dataset.
 
 The plugin runs the reconstruction jobs (:mod:`.solver_job`, in a worker thread) and puts
 two front ends on the data viewer (``host``, see :mod:`ptydy.gui.plugins`):
@@ -171,8 +171,14 @@ class DatasetState:
 class FastAcbfPlugin(QWidget):
     plugin_id = "ptydy.fast_acbf"
     display_name = "fast-acbf (tcBF/acBF)"
-    requires = ("torch", "fast_acbf")
-    install_hint = "Install with: pip install ptydy[acbf]"
+    requires = ("torch", "fast_acbf", "skimage")
+    install_hint = (
+        "tcBF / acBF reconstruction needs fast-acbf and PyTorch, which ptydy does not install "
+        "by itself. Install them in ptydy's environment, then restart ptydy.\n\n"
+        "With pip:\n"
+        'pip install "ptydy[acbf]"\n\n'
+        "With conda:\n"
+        "conda install -c conda-forge fast-acbf")
 
     def __init__(self, host: DataViewer, **kwargs):
         super().__init__(parent=host)

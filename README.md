@@ -22,7 +22,7 @@ Ptydy is a shell of **pipeline apps**: pick an app on the rail at the left; its 
 appear in the ribbon under the main menu.
 
 - **Data viewer** (a py4DGUI replacement without py4DSTEM): diffraction and virtual-image
-  panes, and a result pane (FFT, EWPC or a task's output) on demand; point / rectangle /
+  panes, and a result pane (FFT, EWPC or a plugin's output) on demand; point / rectangle /
   circle / annulus detectors with integrating, maximum, centre-of-mass and iCoM responses;
   scan point or rectangle for the diffraction pattern; statistics, colour map, scaling and
   a level histogram on a numbered axis beside each image; scale bars from the calibration; TIFF / PNG /
@@ -54,22 +54,50 @@ appear in the ribbon under the main menu.
   compare at a glance; a Files panel (View ▸ Files) shows them with thumbnails. Drop a
   model file or folder on the window, or `ptydy path/to/output_folder`.
 
-## Installation (from source)
+## Installation
+
+Ptydy needs Python 3.11 or newer. **Recommended: ptydy with fast-acbf**, which gives you all
+three apps (data viewer, fast-acbf and PtyRAD result inspector) in one install.
+
+With pip:
 
 ```sh
 conda create -n ptydy python=3.12
 conda activate ptydy
-git clone https://github.com/chiahao3/ptydy.git
-cd ptydy
-pip install -e ".[all]"   # or ".[acbf]" for fast-acbf only, "." for the browser alone
+pip install "ptydy[acbf]"
 ```
 
-For GPU reconstructions, install the PyTorch build that matches your CUDA version first
-(and torchvision from the same index), e.g.
-`pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126`.
+With conda *(the conda-forge packages are being prepared; use pip until they are out)*:
 
-Optional extras: `acbf` (fast-acbf + PyTorch), `zarr`, `rsciio` (DigitalMicrograph,
-Medipix, ...), `dev` (tests, lint, build).
+```sh
+conda create -n ptydy -c conda-forge ptydy fast-acbf
+```
+
+> **`ptydy` alone does not include fast-acbf**, because fast-acbf needs PyTorch, a very large
+> download. `pip install ptydy` (or `conda install -c conda-forge ptydy`) gives you the data
+> viewer and the result inspector; the ribbon then shows fast-acbf as *Not installed…*, with
+> the commands to add it later.
+
+| install | data viewer | result inspector | fast-acbf (tcBF / acBF) | PyTorch |
+|---|:-:|:-:|:-:|:-:|
+| `ptydy[acbf]` (recommended) | ✓ | ✓ | ✓ | yes |
+| `ptydy` | ✓ | ✓ | – | no |
+
+**NVIDIA GPU with pip:** install the PyTorch build that matches your CUDA version first
+(and torchvision from the same index), then ptydy:
+
+```sh
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+pip install "ptydy[acbf]"
+```
+
+**From source:**
+
+```sh
+git clone https://github.com/chiahao3/ptydy.git
+cd ptydy
+pip install -e ".[acbf]"    # add dev for the tests and lint: ".[acbf,dev]"
+```
 
 ## Usage
 
@@ -88,6 +116,12 @@ from ptydy.io import open_datacube
 dc = open_datacube("scan_x128_y128.raw")      # DataCube: data[scan_y, scan_x, det_y, det_x]
 dc = open_datacube("data.mat", dataset="/dp", scan_shape=(64, 64))
 ```
+
+## Your own apps
+
+The entries on the rail are **apps**; a **plugin** is a Python module that adds one. A single
+file in `~/.ptydy/ptydy_plugins/` is enough, or a pip package that ships
+`ptydy_plugins/<name>/`. See *Writing a plugin* in [notes/INSTRUCTION.md](notes/INSTRUCTION.md).
 
 ## Development
 

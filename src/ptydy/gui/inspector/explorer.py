@@ -106,17 +106,21 @@ class ExplorerPanel(FilesPanel):
         self._thumb_timer.start()
 
     def _draw_thumb(self) -> None:
+        """Also while the panel is hidden, when it has no cards: :meth:`refresh` puts the
+        thumbnails on them (keeping the models until then would keep their arrays)."""
         pending, self._pending = self._pending, {}
+        open_keys = {r.key for r in self.ins.open_runs}
         for key, model in pending.items():
-            card = next((c for c in self.cards if c.run.key == key), None)
-            if card is None:  # closed meanwhile
+            if key not in open_keys:  # closed meanwhile
                 continue
             try:
                 pm = object_thumbnail(model)
             except Exception:  # a model without an object: no thumbnail
                 continue
             self._thumbs[key] = (model.path, pm)
-            card.thumb.setPixmap(pm)
+            card = next((c for c in self.cards if c.run.key == key), None)
+            if card is not None:
+                card.thumb.setPixmap(pm)
 
     def popup(self):
         return None

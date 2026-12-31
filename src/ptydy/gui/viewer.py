@@ -2,16 +2,16 @@
 
 Before a dataset is open the page is a single blank panel with the drop hint. With a
 dataset it shows the diffraction pane on the left and the virtual image on the right; the
-result pane (FFT, EWPC or a task's output) is hidden until asked for and then splits the
+result pane (FFT, EWPC or a plugin's output) is hidden until asked for and then splits the
 virtual-image column. Each pane carries its own controls (detector shape and response,
 scan selector, result source, colour, scaling, levels); the ribbon holds the rest (open,
-close, info, calibration, view toggles, and the groups that task plugins add).
+close, info, calibration, view toggles, and the groups that plugins add).
 
 Several datasets stay open (one tab each, :class:`OpenDataset`); switching saves what is
-on screen for the one left (selectors, the panes' images, display and zoom, a task's
+on screen for the one left (selectors, the panes' images, display and zoom, a plugin's
 images) and puts back the other's, so nothing is recomputed (:meth:`DataViewer.save_view`,
 :meth:`DataViewer.restore_view`). Work finishing for a dataset in the background (a
-virtual image, a task's image) goes to its saved view. Plugins see the dataset on screen
+virtual image, a plugin's image) goes to its saved view. Plugins see the dataset on screen
 (``datacube``, ``signal_datacube_changed`` on open, switch and close) and
 ``dataset_closed`` when one is closed.
 
@@ -75,7 +75,7 @@ SCAN_MODES = {DetectorMode.INTEGRATING: "Sum", DetectorMode.MEAN: "Mean",
               DetectorMode.MAXIMUM: "Maximum"}
 RESULT_SOURCES = ("Virtual image FFT", "Virtual image FFT (complex)", "EWPC", "Plugin")
 RESULT_LABELS = {"Virtual image FFT": "FFT", "Virtual image FFT (complex)": "FFT (complex)",
-                 "EWPC": "EWPC", "Plugin": "Task"}
+                 "EWPC": "EWPC", "Plugin": "Plugin"}
 MODE_LABELS = {DetectorMode.INTEGRATING: "Sum", DetectorMode.MAXIMUM: "Max",
                DetectorMode.COM: "CoM", DetectorMode.COM_X: "CoM x",
                DetectorMode.COM_Y: "CoM y", DetectorMode.ICOM: "iCoM"}
@@ -130,7 +130,7 @@ class OpenDataset:
     """Name in the tabs, unique among the open datasets (see :class:`OpenItems`)."""
     view: dict | None = None
     """What the viewer showed for it (selectors, the panes' images, zoom and display,
-    task images), saved while another dataset is on screen; ``None`` before it was shown."""
+    plugin images), saved while another dataset is on screen; ``None`` before it was shown."""
     vi_token: int = 0
     dp_token: int = 0
     """The newest virtual image / diffraction pattern asked for on this dataset."""
@@ -270,7 +270,7 @@ class DataViewer(PipelineApp):
         self.current: OpenDataset | None = None
         self.result_source = RESULT_SOURCES[0]
         self._plugin_result = False
-        """The result pane's *Task* source is on offer (a task sent an image)."""
+        """The result pane's *Plugin* source is on offer (a plugin sent an image)."""
         self._vi_token = 0
         self._vi_busy = False
         self._vi_pending: bool | None = None  # None: nothing queued; else the queued reset
@@ -287,7 +287,7 @@ class DataViewer(PipelineApp):
         """Opens in progress: token -> what the start page says."""
         self._busy = 0  # jobs showing the progress bar (see start_progress)
         self._virtual_from_plugin = False
-        """The virtual-image pane shows a task's image (``set_virtual_image``)."""
+        """The virtual-image pane shows a plugin's image (``set_virtual_image``)."""
         self.virtual_of: OpenDataset | None = None
         """The dataset whose image is in the virtual-image pane (until a new dataset's
         first image arrives, the previous one's is still drawn)."""
@@ -298,7 +298,7 @@ class DataViewer(PipelineApp):
         self._transform_count = 0
         self.export_busy = False
         self._export_providers: dict[str, object] = {}
-        """Task name -> ``provider(datacube) -> dict | None`` (:meth:`add_export_metadata`)."""
+        """Plugin name -> ``provider(datacube) -> dict | None`` (:meth:`add_export_metadata`)."""
         self.export_metadata_actions: dict[str, QtGui.QAction] = {}
 
         self._build_panes()
@@ -509,7 +509,7 @@ class DataViewer(PipelineApp):
 
     def _build_export_menu(self) -> None:
         """Dataset ▸ Export: the action (asks for the file) and its options, kept in the
-        settings; tasks add a switch each (:meth:`add_export_metadata`)."""
+        settings; plugins add a switch each (:meth:`add_export_metadata`)."""
         self.export_action = self._action("Export…", self.export_dataset_dialog, "Ctrl+E")
         menu = self.export_menu = QtWidgets.QMenu(self)
         menu.setToolTipsVisible(True)
@@ -783,7 +783,7 @@ class DataViewer(PipelineApp):
     def start_progress(self) -> None:
         """Show the status bar's busy bar (indeterminate until :meth:`set_progress`).
 
-        Loading, virtual images and tasks share the bar: pair every call with one
+        Loading, virtual images and plugins share the bar: pair every call with one
         :meth:`stop_progress`; the bar hides when the last job stops."""
         self._busy += 1
         self.progress.setRange(0, 0)
@@ -946,7 +946,7 @@ class DataViewer(PipelineApp):
             self._restore_pane(self.panes[key], view["panes"][key])
         self.virtual_of = self.current
         if view.get("open_result") and not self.result_visible:
-            self.set_result_visible(True)  # a task sent a result while in the background
+            self.set_result_visible(True)  # a plugin sent a result while in the background
         if self.result_source == "Plugin":
             self._restore_pane(self.result_pane, view["panes"]["result"])
         elif self.result_visible:
@@ -1051,7 +1051,7 @@ class DataViewer(PipelineApp):
         self.diffraction_pane.set_image(self.diffraction_pane.raw,
                                         pixel_size=cal.get_Q_pixel_size(),
                                         units=cal.get_Q_pixel_units())
-        if not self._virtual_from_plugin:  # a task's image keeps its own pixel size
+        if not self._virtual_from_plugin:  # a plugin's image keeps its own pixel size
             self.virtual_pane.set_image(self.virtual_pane.raw,
                                         pixel_size=cal.get_R_pixel_size(),
                                         units=cal.get_R_pixel_units())
@@ -1340,14 +1340,14 @@ class DataViewer(PipelineApp):
         if vi is None:
             return
         complex_out = self.result_source.endswith("(complex)")
-        pane = self.virtual_pane  # its own calibration (a task's image may differ from R)
+        pane = self.virtual_pane  # its own calibration (a plugin's image may differ from R)
         fft = image_fft(vi, complex_output=complex_out)  # square: one k step
         self.result_pane.set_image(fft, reset=reset, title=self.result_source,
                                    pixel_size=1.0 / (pane.pixel_size * fft.shape[1]),
                                    units=_inverse(pane.units))
 
     def _diffraction_kspace(self):
-        """The calibrated detector's k space, for the pattern on screen (a task's image of
+        """The calibrated detector's k space, for the pattern on screen (a plugin's image of
         another size has none)."""
         dc, raw = self.datacube, self.diffraction_pane.raw
         if dc is None or raw is None or tuple(raw.shape[:2]) != tuple(dc.det_shape):
@@ -1379,7 +1379,7 @@ class DataViewer(PipelineApp):
                           title: str | None = None,
                           rect: tuple[float, float, float, float] | None = None,
                           transform=None, datacube: DataCube | None = None) -> None:
-        """Show a task's image in the virtual-image pane (until the next virtual image).
+        """Show a plugin's image in the virtual-image pane (until the next virtual image).
 
         ``pixel_size`` / ``pixel_units`` calibrate the image's own pixels. An image whose
         pixels are not the scan positions is placed over the scan grid, in scan pixels
@@ -1390,7 +1390,7 @@ class DataViewer(PipelineApp):
         image's pixel size. Neither: one image pixel per scan position.
 
         ``datacube``: the dataset the image belongs to, when it may no longer be the one
-        on screen (a task that finished after a switch); it is shown when that dataset
+        on screen (a plugin that finished after a switch); it is shown when that dataset
         comes back. Nothing happens if it was closed."""
         if datacube is not None and datacube is not self.datacube:
             saved = self._background_view(datacube)
@@ -1439,7 +1439,7 @@ class DataViewer(PipelineApp):
                                    units=pixel_units or "pixels", title=title or "Result")
 
     def _background_view(self, dc: DataCube) -> dict | None:
-        """The saved view of ``dc`` (open, not on screen), for a task's late image."""
+        """The saved view of ``dc`` (open, not on screen), for a plugin's late image."""
         entry = self._entry_of(dc)
         return None if entry is None else entry.view
 
@@ -1447,11 +1447,11 @@ class DataViewer(PipelineApp):
         self.result_pane.set_scaling(mode)
 
     def add_ribbon_group(self, key: str, group: QtWidgets.QWidget | str) -> RibbonGroup:
-        """Add a group of controls to the viewer's ribbon (for task plugins)."""
+        """Add a group of controls to the viewer's ribbon (for plugins)."""
         return self.ribbon.add_group(key, group)
 
     def add_app(self, app: PipelineApp) -> None:
-        """Add a pipeline app to the rail (e.g. a task's advanced workspace)."""
+        """Add a pipeline app to the rail (e.g. a plugin's advanced workspace)."""
         if self.shell is not None:
             self.shell.add_app(app)
 
@@ -1464,7 +1464,7 @@ class DataViewer(PipelineApp):
         return self.settings
 
     def add_export_metadata(self, name: str, label: str, provider) -> QtGui.QAction:
-        """Let a task save what it found with an exported dataset: ``provider(datacube)``
+        """Let a plugin save what it found with an exported dataset: ``provider(datacube)``
         returns a dict (nested dicts, numbers, strings, booleans, lists; ``None`` values
         are left out), written to the file's ``/ptydy/<name>`` group, or ``None`` when it
         has nothing for that dataset. A dataset read back from the file has it in
@@ -1531,7 +1531,7 @@ class DataViewer(PipelineApp):
 
     def export_dataset(self, path, options: ExportOptions | None = None) -> None:
         """Save the dataset on screen to ``path`` (in the background; see
-        :func:`ptydy.io.save_datacube`), with what the tasks switched on in the Export
+        :func:`ptydy.io.save_datacube`), with what the plugins switched on in the Export
         menu add."""
         dc = self.datacube
         if dc is None or self.export_busy:

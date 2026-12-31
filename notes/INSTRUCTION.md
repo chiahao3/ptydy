@@ -54,7 +54,7 @@
   closes one, **Close ▸ Close all** all of them. The **+** after the tabs has the open
   menu.
 - Each dataset keeps what you set up for it: the detector and the scan point, the
-  images, zoom, colour map and levels, what the result pane shows, and a task's image
+  images, zoom, colour map and levels, what the result pane shows, and a plugin's image
   (e.g. a tcBF in the virtual-image pane). Switching shows them again without
   recomputing anything (about 15–20 ms). Whether the result pane and the controls are
   shown is the window's, not the dataset's. A new dataset starts with a Point detector and the scan point in the middle.
@@ -150,7 +150,7 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
   one pattern as the rectangle grows) or maximised.
 - **Result pane:** **Result** (ribbon or the virtual pane's header, Ctrl+R) shows it under
   the virtual image. **Show** picks the FFT of the virtual image, its complex FFT, the EWPC
-  of the diffraction pattern, or the output of a task (a task that writes there opens the
+  of the diffraction pattern, or the output of a plugin (a plugin that writes there opens the
   pane). The FFT and EWPC of a non-square image are padded to a square first, so both
   axes have the same k step and the scale bar holds in every direction.
 - **Beside each image:** the histogram of the values drawn, on a numbered axis (in log₁₀
@@ -198,8 +198,9 @@ overwritten. The progress bar runs while it writes; you can keep browsing.
 
 ## fast-acbf (tcBF / acBF)
 
-Needs `pip install ptydy[acbf]` (PyTorch + fast-acbf); without it the ribbon shows a
-disabled "Not installed" entry whose tooltip gives the install command.
+Not part of a plain `pip install ptydy`, because it needs PyTorch: install
+`pip install "ptydy[acbf]"` (recommended; see the README). Without it the ribbon shows
+*Not installed…*, which opens the install commands.
 
 In the **data viewer's ribbon** (FAST-ACBF group):
 
@@ -457,3 +458,53 @@ Tabs:
 **Ribbon ▸ View ▸ Controls** hides the controls under the images; **Files** shows or hides
 the files panel. Images export as in the data viewer (Export in each pane's header).
 
+## Writing a plugin
+
+An **app** is an entry on the rail. A **plugin** is a Python module that adds apps to the
+rail, or controls to the data viewer. For your own use, one file is enough. Save this as
+`~/.ptydy/ptydy_plugins/hello.py` and restart ptydy; *Hello* appears on the rail:
+
+```python
+from PySide6 import QtWidgets
+
+from ptydy.gui.apps import PipelineApp
+
+
+class App(PipelineApp):
+    app_id = "hello"
+    title = "Hello"
+
+    def __init__(self):
+        super().__init__()
+        self.label = QtWidgets.QLabel("Hello from my app")
+        QtWidgets.QVBoxLayout(self).addWidget(self.label)
+        group = self.ribbon.add_group("hello", "Hello")
+        group.add_button("Greet", lambda: self.label.setText("Nice to meet you"))
+```
+
+To work with the open dataset, define `Plugin` instead of `App`. ptydy creates it with the
+data viewer as `host`:
+
+```python
+class Plugin:
+    plugin_id = "mean_pattern"
+    display_name = "Mean pattern"
+
+    def __init__(self, host):
+        self.host = host
+        group = host.add_ribbon_group("mean_pattern", "Mean pattern")
+        group.add_button("Show", self.show)
+
+    def show(self):
+        if self.host.datacube is not None:
+            mean = self.host.datacube.data.mean(axis=(0, 1))
+            self.host.set_result_image(mean, title="Mean pattern")
+```
+
+To share a plugin, put the module in a pip package as `ptydy_plugins/<name>/`, and leave
+`ptydy_plugins` itself without an `__init__.py`. A plugin that fails to load is named in the
+data viewer's ribbon, with the error as the tooltip. `PTYDY_NO_PLUGINS=1` starts ptydy
+without plugins. The full contract is at the top of
+[src/ptydy/gui/plugins.py](../src/ptydy/gui/plugins.py).
+
+Plugins run with your permissions, like any Python code: install only those you trust.
