@@ -15,6 +15,19 @@ from ptydy.recon.synthetic import write_phaser_model
 
 
 @pytest.fixture
+def win(qtbot, tmp_path):
+    """A main window with its own settings: not the user's, nor their recent files."""
+    from PySide6 import QtCore
+
+    from ptydy.gui.main_window import MainWindow
+
+    settings = QtCore.QSettings(str(tmp_path / "s.ini"), QtCore.QSettings.Format.IniFormat)
+    w = MainWindow(settings=settings, load_plugins_=False)
+    qtbot.addWidget(w)
+    return w
+
+
+@pytest.fixture
 def run(tmp_path):
     d = tmp_path / "mos2"
     d.mkdir()
@@ -130,15 +143,11 @@ def test_no_saved_plan(tmp_path, meta):
     assert "no saved plan" in open_model(p, arrays=False).params_text
 
 
-def test_params_tab_shows_the_saved_plan(qtbot, tmp_path):
-    from ptydy.gui.main_window import MainWindow
-
+def test_params_tab_shows_the_saved_plan(win, qtbot, tmp_path):
     d = tmp_path / "mos2"
     d.mkdir()
     write_phaser_model(d / "iter010.h5", 10, plan=PLAN)
     os.utime(d / "iter010.h5", (1e9, 1e9))
-    win = MainWindow()
-    qtbot.addWidget(win)
     win.open_path(str(d))
     ins = win.inspector
     qtbot.waitUntil(lambda: ins.model is not None and not ins.loader.busy(), timeout=20000)
@@ -146,7 +155,6 @@ def test_params_tab_shows_the_saved_plan(qtbot, tmp_path):
     view = ins.views["params"]
     qtbot.waitUntil(lambda: view.text.toPlainText() == PLAN, timeout=20000)
     assert "saved in iter010.h5" in view.path.text()
-    win.close()
 
 
 def test_other_h5_files_are_not_states(tmp_path):
@@ -166,11 +174,7 @@ def test_folder(run):
 
 
 @pytest.mark.parametrize("target", ["folder", "file"])
-def test_every_tab(qtbot, run, target):
-    from ptydy.gui.main_window import MainWindow
-
-    win = MainWindow()
-    qtbot.addWidget(win)
+def test_every_tab(win, qtbot, run, target):
     win.open_path(str(run if target == "folder" else run / "iter005.h5"))
     ins = win.inspector
     qtbot.waitUntil(lambda: ins.model is not None and not ins.loader.busy(), timeout=20000)
@@ -180,4 +184,3 @@ def test_every_tab(qtbot, run, target):
                  "log"):
         ins.show_tab(name)
     qtbot.waitUntil(lambda: not ins.loader.busy(), timeout=20000)
-    win.close()

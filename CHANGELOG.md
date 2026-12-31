@@ -14,15 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin that fails to load is named in the data viewer's ribbon, with the error as the
   tooltip
 ### Changed
+- One naming: an *app* is an entry on the rail, a *plugin* is what adds one. The result
+  pane's *Task* source is now called *Plugin*
 - `pip install ptydy` now includes Zarr, RosettaSciIO (DigitalMicrograph, Medipix, ...)
   and scikit-image. The `zarr` and `rsciio` extras are gone; `acbf` (fast-acbf and PyTorch, recommended) is the
   only optional feature left, and `all` means the same
 - Python 3.11 or newer (Zarr 3 and RosettaSciIO need it)
 - A plugin that is not installed, or fails to load, has a button in the ribbon that shows the
   pip and conda commands, or the error, as text to copy. fast-acbf also checks for scikit-image
-- One naming: an *app* is an entry on the rail, a *plugin* is what adds one. The result
-  pane's *Task* source is now called *Plugin*
 ### Fixed
+- Result inspector: runs opened while the files panel was hidden had no thumbnail when it was
+  opened later
 - Files that RosettaSciIO gives as dask arrays (`.blo` with its current version) failed to
   open with a `TypeError`
 
