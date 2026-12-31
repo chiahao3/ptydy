@@ -79,6 +79,13 @@ def test_the_user_guide_examples_work(window, disk):
     assert w.viewer.result_source == "Plugin"
 
 
+def test_the_docs_page_has_the_same_examples():
+    """docs/plugins.md shows the examples that the test above runs."""
+    page = (Path(__file__).parents[1] / "docs" / "plugins.md").read_text(encoding="utf-8")
+    for example in guide_examples():
+        assert example in page
+
+
 def test_a_broken_plugin_is_named_and_the_others_load(window):
     clash = guide_examples()[0].replace('"hello"', '"inspector"')
     w = window({"a_broken.py": "1 / 0", "b_empty.py": "", "c_clash.py": clash,
