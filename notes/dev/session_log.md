@@ -358,11 +358,11 @@ fast-forwarded to `dev`, tag `v0.7.2`, GitHub release → PyPI.
 
 **Public-release PRs (2026-12-30).** Merged in this order: 12 (thumbnails, timing-dependent
 tests), 13 (`ptydy_plugins` namespace; "app" and "plugin"), 14 (default and optional
-dependencies), 15 (residual map range), 16 (README GIF, `tools/record_gif.py`), 11 (docs site).
+dependencies), 15 (residual map range), 16 (README GIF, `tools/record_gif.py`), 11 (docs site), 17 (docs page on plugins).
 CI does not build the docs: run the `sphinx-build -W` of docs/README.md when `docs/`,
 `notes/INSTRUCTION.md` or `CHANGELOG.md` change.
 
-**Release 0.7.3 (2026-12-30).** PRs 11 to 16; `main` fast-forwarded to `dev`, tag `v0.7.3`,
+**Release 0.7.3 (2026-12-30).** PRs 11 to 17; `main` fast-forwarded to `dev`, tag `v0.7.3`,
 GitHub release → PyPI. The `docs` branch (Read the Docs) starts at this release.
 
 ## Release, branch and test history (up to v0.6.0)
