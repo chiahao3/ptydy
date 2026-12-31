@@ -351,6 +351,6 @@ def test_blockfile_through_rosettasciio(tmp_path):
             for i, (n, s) in enumerate(zip(names, data.shape, strict=True))]
     path = tmp_path / "scan.blo"
     file_writer(str(path), {"data": data, "axes": axes, "metadata": {},
-                            "original_metadata": {}})
+                            "original_metadata": {}, "attributes": {"_lazy": False}})
     dc = open_datacube(path)
     np.testing.assert_array_equal(np.asarray(dc.data), data)
