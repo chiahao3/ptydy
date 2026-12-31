@@ -6,6 +6,7 @@ import pytest
 from ptydy.testing import disk_datacube
 
 os.environ.setdefault("PTYDY_NO_PRELOAD", "1")  # no background torch / CUDA warm-up in tests
+os.environ["PTYDY_HOME"] = os.devnull  # not the plugins of whoever runs the tests
 
 WORKSPACE = Path(os.environ.get("PTYDY_TEST_DATA") or Path(__file__).resolve().parents[2])
 """Real test data: ``PTYDY_TEST_DATA``, else the folder holding ptydy and its sibling projects."""

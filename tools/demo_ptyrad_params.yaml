@@ -1,0 +1,109 @@
+# The PtyRAD run in the demo GIFs (tools/record_gif.py): the tBL-WSe2 scan of the moiré phason
+# paper, doi.org/10.5281/zenodo.15283331, "Figure 4.zip". Written for PtyRAD 2.0.0.dev13.
+schema: 2
+experiment:
+  kv: 80
+  conv_angle: 24.9
+  scan:
+    n_slow: 128
+    n_fast: 128
+    step_size: 0.429
+data:
+  permute: null
+  reshape: null
+  flipT:
+  - 1
+  - 0
+  - 0
+  file:
+    path: scan_x128_y128.raw  # set to where the scan is
+    key: null
+    shape:
+    - 16384
+    - 128
+    - 128
+probe:
+  n_modes: 6
+  init:
+    aberrations:
+      C10: 80
+  optimize:
+    pixels:
+      lr: 0.0001
+  constraints:
+    ortho_modes: {}
+    fix_int: {}
+object:
+  n_slices: 6
+  slice_thickness: 2
+  optimize:
+    amp:
+      lr: 0.0005
+    phase:
+      lr: 0.0005
+  constraints:
+    rblur: {}
+    zblur:
+      start_iter: 1
+      step: 1
+      end_iter: null
+      obj_type: both
+      kernel_size: 5
+      std: 1
+    phase_positive:
+      start_iter: 1
+      step: 1
+      end_iter: null
+      relax: 0
+positions:
+  init:
+    scan_affine: null
+  optimize:
+    shifts:
+      lr: 0.0005
+  constraints:
+    recenter: {}
+loss:
+  single:
+    weight: 1.0
+    dp_pow: 0.5
+  sparse_phase:
+    weight: 0.1
+    ln_order: 1
+recon:
+  niter: 200
+  batch_size: 32
+  micro_batch: auto
+  seed: 42
+output:
+  dir: output/tBL_WSe2_phason/
+  folder_affixes: []
+  prefix_time: false
+  prefix: ''
+  postfix: ''
+  save_every: 10
+  save:
+  - model
+  - objp
+  result_modes:
+    obj_dim:
+    - 2
+    - 3
+    FOV:
+    - crop
+    bit:
+    - '8'
+  figures:
+  - convergence
+  - probe_summary
+  - probe_prop
+  - probe_k_amp
+  - obj_phase_overview
+  - pos
+  copy_params: true
+compute:
+  backend: torch
+  compiler:
+    enable: auto
+  multi_gpu:
+    mode: batch

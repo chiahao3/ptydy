@@ -420,6 +420,8 @@ class AberrationPanel(QtWidgets.QFrame):
             img, title = fit.residual[self.crop], "Residual"
             note = f"±{text} rad"
         p.set_image(img, reset=reset, pixel_size=self._mrad(), units="mrad", title=title)
+        if self.map == "residual":  # (a reset takes the levels from the image)
+            p.set_fixed_levels(-self.residual_range, self.residual_range)
         p.info.setText(note)
 
     @staticmethod

@@ -37,7 +37,7 @@ the readout in its footer (``set_footer_mode("readout")``, no histogram).
 An image can be *placed*: drawn through an affine map from its pixels to view
 coordinates instead of one view unit per pixel (``set_image(..., transform=M)`` with
 ``M`` 2 × 3, ``(x, y)_view = M @ (col, row, 1)``, or ``rect=(x, y, w, h)`` for a plain
-rectangle). The data viewer uses it to draw a task's image (another pixel size, e.g.
+rectangle). The data viewer uses it to draw a plugin's image (another pixel size, e.g.
 0.1 Å instead of the scan step, possibly with the scan distortion its positions were
 corrected for) over the scan grid, so the selections drawn in scan pixels stay where they
 belong; the scale bar follows the image's own pixel size and the cursor readout gives the

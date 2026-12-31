@@ -1,5 +1,5 @@
 """Several datasets open in the data viewer: each keeps its own images, selectors, zoom,
-display and task images, so switching back and forth recomputes nothing."""
+display and plugin images, so switching back and forth recomputes nothing."""
 # ruff: noqa: F811  (the viewer fixtures are imported from test_gui)
 
 import os
@@ -112,15 +112,15 @@ def test_task_image_stays_with_its_dataset(win, two, qtbot):
     assert win.virtual_pane.title.text() == "fast-acbf tcBF"
     assert win.virtual_pane.pixel_size == 0.5 and win.virtual_pane.units == "Å"
     np.testing.assert_allclose(win.virtual_pane.transform, tr)
-    assert win._virtual_from_plugin  # a calibration change keeps the task's image
+    assert win._virtual_from_plugin  # a calibration change keeps the plugin's image
 
 
 def test_task_image_for_a_dataset_in_the_background(win, two):
     a, b = two
     vi_b = win.virtual_pane.raw.copy()
     img = np.ones((4, 4))
-    win.set_virtual_image(img, title="task", datacube=a)
-    win.set_result_image(2 * img, title="task result", datacube=a)
+    win.set_virtual_image(img, title="plugin", datacube=a)
+    win.set_result_image(2 * img, title="plugin result", datacube=a)
     np.testing.assert_array_equal(win.virtual_pane.raw, vi_b)  # b untouched
     assert win.result_source != "Plugin" and not win.result_visible
     win.switch_to(win.open_datasets[0])
@@ -130,11 +130,11 @@ def test_task_image_for_a_dataset_in_the_background(win, two):
 
 
 def test_result_pane_source_per_dataset(win, two):
-    win.set_result_image(np.ones((3, 3)), title="Task")
+    win.set_result_image(np.ones((3, 3)), title="Plugin")
     assert win.result_source == "Plugin"
     win.switch_to(win.open_datasets[0])
     assert win.result_visible  # the layout is the window's
-    assert win.result_source == "Virtual image FFT"  # a never had a task result
+    assert win.result_source == "Virtual image FFT"  # a never had a plugin result
     assert win.result_pane.raw.shape == (max(win.virtual_pane.raw.shape),) * 2  # square FFT
     win.switch_to(win.open_datasets[1])
     assert win.result_source == "Plugin"
@@ -161,14 +161,14 @@ def test_virtual_image_finishing_after_a_switch_goes_to_its_dataset(win, two, qt
 def test_switch_drops_a_queued_virtual_image_of_the_other_dataset(win, two, qtbot,
                                                                   monkeypatch):
     """A queued request belongs to the dataset it was made on; on b it would replace b's
-    image (e.g. a task's) by a recomputed virtual image."""
-    win.set_virtual_image(np.ones((5, 5)), title="task")  # on b
+    image (e.g. a plugin's) by a recomputed virtual image."""
+    win.set_virtual_image(np.ones((5, 5)), title="plugin")  # on b
     win.switch_to(win.open_datasets[0])
     win.set_detector_shape(DetectorShape.CIRCLE)
     win.set_detector_shape(DetectorShape.ANNULUS)  # queued behind the circle
     win.switch_to(win.open_datasets[1])
     settle(qtbot, win)
-    assert win.virtual_pane.title.text() == "task"
+    assert win.virtual_pane.title.text() == "plugin"
     win.switch_to(win.open_datasets[0])
     settle(qtbot, win)
     assert win.detector.shape is DetectorShape.ANNULUS
@@ -352,12 +352,11 @@ def test_a_card_per_dataset(win, two, qtbot):
     assert [c.entry.datacube for c in cards] == [a, b]
     assert cards[1].current and not cards[0].current
     assert "24×28" in cards[0].caption.text() and "RAM" in cards[0].caption.text()
-    qtbot.wait(400)  # the thumbnail follows the virtual image a moment later
-    assert not cards[1].thumb.pixmap().isNull()
+    # the thumbnail follows the virtual image a moment later
+    qtbot.waitUntil(lambda: not cards[1].thumb.pixmap().isNull(), timeout=5000)
     cards[0].clicked.emit()
     assert win.datacube is a and win.files.cards[0].current
-    qtbot.wait(400)
-    assert not win.files.cards[0].thumb.pixmap().isNull()
+    qtbot.waitUntil(lambda: not win.files.cards[0].thumb.pixmap().isNull(), timeout=5000)
     win.files.cards[1].close_clicked.emit()
     assert [d.datacube for d in win.open_datasets] == [a]
     assert len(win.files.cards) == 1

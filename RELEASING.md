@@ -31,10 +31,10 @@ Before the release commit, record the docs' clips again if the interface changed
 
 ## Tests on GitHub
 
-`.github/workflows/tests.yml` runs on every push to `main` or `dev`, on pull requests, by hand (`gh workflow run tests.yml --ref dev`), and before every upload. It installs `.[test,zarr]` plus PyYAML and matplotlib on Ubuntu 24.04 with Python 3.12. That gives 183 passed and 11 skipped in a clean local environment (2026-10-19). The skipped tests need torch / fast-acbf or PtyRAD, which CI does not install; the real-data tests skip because their files are only on the lab machine. A run takes about 2–3 minutes, which counts against the free plan's 2,000 Actions minutes a month for private repositories.
+`.github/workflows/tests.yml` runs on every push to `main` or `dev`, on pull requests, by hand (`gh workflow run tests.yml --ref dev`), and before every upload. It installs `.[test]` plus matplotlib on Ubuntu 24.04 with Python 3.12. That gives 183 passed and 11 skipped in a clean local environment (2026-10-19). The skipped tests need torch / fast-acbf or PtyRAD, which CI does not install; the real-data tests skip because their files are only on the lab machine. A run takes about 2–3 minutes, which counts against the free plan's 2,000 Actions minutes a month for private repositories.
 
 - The runner is pinned to `ubuntu-24.04` so the apt packages for Qt's offscreen platform (`libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`) keep their names. Move it when 24.04 runners are retired.
-- Only Python 3.12 is tested, although `requires-python` says `>=3.10`.
+- Only Python 3.12 is tested, although `requires-python` says `>=3.11`.
 
 ## Current setup and why it differs from PtyRAD
 

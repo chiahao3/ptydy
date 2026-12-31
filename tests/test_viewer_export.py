@@ -1,5 +1,5 @@
 """Dataset ▸ Export in the data viewer: the split button (click: choose the file; arrow:
-the options), the export in the background, and what tasks add to the file."""
+the options), the export in the background, and what plugins add to the file."""
 # ruff: noqa: F811  (the viewer fixtures are imported from test_gui)
 
 import math
@@ -172,12 +172,12 @@ def test_tasks_add_their_metadata_with_a_menu_switch(win, one, qtbot, tmp_path):
         return {"aberrations": {"C10": -50.0}, "mode": "tcBF"}
 
     win.add_export_metadata("fast_acbf", "fast-acbf aberrations and orientation", provider)
-    win.add_export_metadata("nothing", "A task with nothing to say", lambda dc: None)
+    win.add_export_metadata("nothing", "A plugin with nothing to say", lambda dc: None)
 
     def broken(dc):
         raise RuntimeError("bug")
 
-    win.add_export_metadata("broken", "A broken task", broken)
+    win.add_export_metadata("broken", "A broken plugin", broken)
     switch = win.export_metadata_actions["fast_acbf"]
     assert switch.isCheckable() and switch.isChecked()
     assert switch in win.export_menu.actions()
