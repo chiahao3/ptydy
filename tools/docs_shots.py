@@ -3,8 +3,9 @@
     python tools/docs_shots.py --data scan_x128_y128.raw --run <PtyRAD output folder>
                                [--only viewer] [--ffmpeg <path>] [--out docs/_static/clips]
 
-``--data`` is the raw file of the public tBL-WSe2 demo dataset and ``--run`` a PtyRAD
-reconstruction of it with several saved iterations. Each function in ``CLIPS`` records the
+``--data`` is the raw file in ``Figure 4.zip`` of the public tBL-WSe2 moiré phason dataset
+(doi.org/10.5281/zenodo.15283332) and ``--run`` a PtyRAD reconstruction of it with several
+saved iterations, its figures, params file and log. Each function in ``CLIPS`` records the
 clips of one docs page, in the order of its steps: an MP4 and its last frame as a PNG (the
 poster). Run it after a change to the interface and commit the clips that differ.
 
@@ -15,15 +16,20 @@ frames, with a halo while the button is down. Files are opened from the start pa
 *Recent* list, so no file dialog shows a person's folders.
 
 The window shows the paths of what is open, so the inputs are linked (or copied) into a
-neutral folder, which is removed at the end. Needs an ffmpeg with libx264; the ``acbf``
-clips need fast-acbf and PyTorch (a GPU is used if there is one) and are skipped without.
+neutral folder, which is removed at the end. The run's text files (params and log) are copied
+with the user's and the computer's name replaced (:func:`anonymous`). Needs an ffmpeg with
+libx264; the ``acbf`` clips need fast-acbf and PyTorch (a GPU is used if there is one) and
+are skipped without.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -32,7 +38,6 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_SCALE_FACTOR"] = "1"
 
 import numpy as np
@@ -44,18 +49,32 @@ FPS = 15
 HOLD_END = 1.2
 """Seconds the final state of a clip stays."""
 
-# The tBL-WSe2 demo dataset (doi.org/10.5281/zenodo.15273176), as in PtyRAD's params file for it
-# (docs/templates/minimal.yaml): 80 kV, 24.9 mrad, 0.429 Å scan step, patterns flipped up-down.
+# The dataset's values: 80 kV, 24.9 mrad, 0.429 Å scan step (the params of its PtyRAD
+# reconstruction). Its patterns are flipped up-down relative to the scan; the calibration
+# leaves that out, as the orientation search of the acbf clips finds it.
 KV, ALPHA_MRAD, SCAN_STEP_A = 80.0, 24.9, 0.429
-QR_FLIP, QR_ROTATION_DEG = True, -90.0
+FLIPUD = True, math.radians(-90.0)
 """The up-down flip as ptydy's calibration: transpose, then rotate by -90 degrees."""
 
 
 # ---------------------------------------------------------------------- inputs
+def anonymous(text: str) -> str:
+    """``text`` with only the file name left of each path in a home folder
+    (``/home/<name>/.../data.raw`` becomes ``/home/user/data.raw``: the folders can name
+    people and computers), and ``computer`` for this computer's name."""
+    text = re.sub(r"/(?:home|Users)/(?:[^'\"\n]*/)?([^/'\"\n]+)", r"/home/user/\1", text)
+    host = platform.node().split(".")[0]
+    return re.sub(rf"\b{re.escape(host)}\b", "computer", text, flags=re.I) if host else text
+
+
 def place(src: Path, dst: Path) -> None:
     """``src`` (a file or a folder) at ``dst``: hard links, or copies on another disk. No
     symbolic links: the app resolves them and would show the real path."""
     def put(a, b):
+        if Path(a).suffix in (".yaml", ".yml", ".txt"):
+            Path(b).write_text(anonymous(Path(a).read_text()))
+            shutil.copystat(a, b)
+            return
         try:
             os.link(a, b)
         except OSError:
@@ -84,10 +103,8 @@ def calibrate(datacube) -> None:
     cal.set_Q_pixel_size(dk)
     cal.set_Q_pixel_units("A^-1")
     cal["voltage"] = KV * 1e3
-    cal["QR_flip"] = QR_FLIP
-    cal["QR_rotation"] = math.radians(QR_ROTATION_DEG)
     print(f"calibration: {KV:g} kV, step {SCAN_STEP_A} Å, disk radius {radius:.2f} px = "
-          f"{ALPHA_MRAD} mrad -> detector pixel {dk:.5f} Å⁻¹, flipped up-down")
+          f"{ALPHA_MRAD} mrad -> detector pixel {dk:.5f} Å⁻¹")
 
 
 # ---------------------------------------------------------------------- the mouse and the camera
@@ -115,7 +132,7 @@ class Studio:
             raise RuntimeError(f"the window does not fit {WINDOW}: {self.win.size()}")
         self.cursor = QtCore.QPointF(WINDOW[0] * 0.5, WINDOW[1] * 0.62)
         self.down = False
-        self._pressed_window = None
+        self._pressed = None
         self._sink = None
         self._last = None
         self._next = 0.0
@@ -140,7 +157,7 @@ class Studio:
              "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-an",
              "-vf", f"scale={CLIP[0]}:{CLIP[1]}:flags=lanczos:out_color_matrix=bt709"
                     ":out_range=tv,format=yuv420p",
-             "-c:v", "libx264", "-preset", "veryslow", "-crf", "28", "-g", str(FPS * 4),
+             "-c:v", "libx264", "-preset", "veryslow", "-crf", "29", "-g", str(FPS * 4),
              "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
              "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE)
         self._sink, self._last = proc.stdin, None
@@ -154,11 +171,35 @@ class Studio:
             proc.stdin.close()
             if proc.wait():
                 raise RuntimeError(f"ffmpeg failed on {name}")
-        self._last.scaled(*CLIP, self.QtCore.Qt.AspectRatioMode.IgnoreAspectRatio,
-                          self.QtCore.Qt.TransformationMode.SmoothTransformation
-                          ).save(str(path.with_suffix(".png")))
+        self._poster(path.with_suffix(".png"))
         print(f"{name}: {self.frames / FPS:.1f} s, {path.stat().st_size / 1024:.0f} KB",
               flush=True)
+
+    def _poster(self, path: Path, greys: int = 64) -> None:
+        """The last frame, at the clip's size and in 256 colours (fewer bytes): grey levels,
+        and apart from them the commonest colours, so that a small marker keeps its own."""
+        QtCore, QtGui = self.QtCore, self.QtGui
+        img = self._last.scaled(*CLIP, QtCore.Qt.AspectRatioMode.IgnoreAspectRatio,
+                                QtCore.Qt.TransformationMode.SmoothTransformation
+                                ).convertToFormat(QtGui.QImage.Format.Format_RGBX8888)
+        w, h = CLIP
+        rgb = np.frombuffer(img.constBits(), np.uint8).reshape(h, w, 4)[..., :3].astype(int)
+        index = np.rint(rgb.mean(axis=2) / 255 * (greys - 1)).astype(np.uint8)
+        table = [(round(255 * i / (greys - 1)),) * 3 for i in range(greys)]
+        coloured = np.ptp(rgb, axis=2) > 20
+        if coloured.any():
+            c = rgb[coloured]
+            cells, inverse, n = np.unique(c >> 4, axis=0, return_inverse=True,
+                                          return_counts=True)
+            means = np.stack([np.bincount(inverse.ravel(), c[:, k]) / n for k in range(3)], 1)
+            keep = means[np.argsort(-n)[:256 - greys]]
+            nearest = ((means[:, None] - keep[None]) ** 2).sum(axis=2).argmin(axis=1)
+            index[coloured] = greys + nearest[inverse.ravel()]
+            table += [tuple(int(round(v)) for v in m) for m in keep]
+        out = QtGui.QImage(index.tobytes(), w, h, w, QtGui.QImage.Format.Format_Indexed8)
+        out.setColorTable([QtGui.qRgb(*m) for m in table])
+        if not out.save(str(path), "PNG", 0):
+            raise OSError(f"could not save {path}")
 
     def _frame(self) -> None:
         """Let the app run until the next frame is due, then take it (if recording)."""
@@ -213,36 +254,42 @@ class Studio:
                     or w.viewer._vi_busy or w.inspector.loader.busy() or w.progress.isVisible()
                     or (self.acbf is not None and self.acbf.busy))
 
-    def idle(self, timeout: float = 300.0) -> None:
-        """Let the app finish what it is doing (recorded, in a clip)."""
+    def idle(self, timeout: float = 300.0, show: float | None = None) -> None:
+        """Let the app finish what it is doing: recorded, in a clip, but no more than
+        ``show`` seconds of it (the rest of a long computation is cut)."""
         t0 = time.time()
-        quiet = 0
+        quiet, sink = 0, self._sink
         while quiet < 4:  # (thumbnails and redraws are on short timers)
             self._frame()
             quiet = 0 if self.busy() else quiet + 1
+            cut = show is not None and time.time() - t0 > show and quiet < 1
+            self._sink = None if cut else sink
             if time.time() - t0 > timeout:
                 raise TimeoutError("the window is still busy")
+        self._sink = sink
 
     # ---- mouse (positions in window pixels)
     def _send(self, kind: str) -> None:
         from PySide6.QtTest import QTest
 
         glob = self.win.mapToGlobal(self.cursor.toPoint())
-        window = self._pressed_window
-        if window is None:
-            top = (self.app.activePopupWidget() or self.app.activeModalWidget()
-                   or self.win)
-            window = top.windowHandle()
+        top = self._pressed
+        if top is None or not top.isVisible():
+            top = self.app.activePopupWidget() or self.app.activeModalWidget() or next(
+                (w for w in self.app.topLevelWidgets()
+                 if isinstance(w, self.QtWidgets.QDialog) and w.isVisible()
+                 and w.geometry().contains(glob)), self.win)
+        window = top.windowHandle()
         pos = window.mapFromGlobal(glob)
         if kind == "move":
             QTest.mouseMove(window, pos)
             return
         left, none = self.QtCore.Qt.MouseButton.LeftButton, self.QtCore.Qt.KeyboardModifier(0)
         if kind == "press":
-            self._pressed_window = window
+            self._pressed = top
             QTest.mousePress(window, left, none, pos)
         else:
-            self._pressed_window = None
+            self._pressed = None
             QTest.mouseRelease(window, left, none, pos)
 
     def move(self, x: float, y: float, seconds: float | None = None) -> None:
@@ -274,13 +321,41 @@ class Studio:
         self.release()
 
     def centre(self, widget) -> tuple[float, float]:
-        p = widget.mapTo(self.win, widget.rect().center())
+        p = self.win.mapFromGlobal(widget.mapToGlobal(widget.rect().center()))
         return p.x(), p.y()
 
     def click(self, widget) -> None:
         if not (widget.isVisible() and widget.isEnabled()):
             raise RuntimeError(f"cannot click {widget} ({widget.objectName()})")
         self.click_at(*self.centre(widget))
+
+    def click_menu(self, button, text: str) -> None:
+        """Click the arrow of a split button, then the entry ``text`` of its menu."""
+        failed = []
+
+        def pick() -> None:  # Qt waits in the press until the menu closes: go on from there
+            menu = button.menu()
+            try:
+                self.wait(0.14)
+                self.release()
+                self.wait(0.3)
+                action = next(a for a in menu.actions() if a.text() == text)
+                p = self.win.mapFromGlobal(menu.mapToGlobal(
+                    menu.actionGeometry(action).center()))
+                self.click_at(p.x(), p.y())
+            except Exception as e:
+                failed.append(e)
+            finally:
+                menu.close()
+
+        r = button.rect()
+        p = button.mapTo(self.win, self.QtCore.QPoint(r.right() - 6, r.center().y()))
+        self.move(p.x(), p.y())
+        self.down = True
+        self.QtCore.QTimer.singleShot(0, pick)
+        self._send("press")
+        if failed:
+            raise failed[0]
 
     def drag(self, start: tuple[float, float], *stops: tuple[float, float],
              seconds: float = 0.9) -> None:
@@ -358,6 +433,7 @@ def open_dataset(s: Studio) -> None:
 
 
 def clips_viewer(s: Studio) -> None:
+    from ptydy.core import detectors as det
     from ptydy.core.detectors import DetectorMode, DetectorShape
     from ptydy.core.imaging import Scaling
 
@@ -382,6 +458,7 @@ def clips_viewer(s: Studio) -> None:
                s.pixel(v.virtual_pane, 34, 88), s.pixel(v.virtual_pane, 84, 34), seconds=1.2)
 
     v.diffraction_pane.set_scaling(Scaling.SQRT)
+    d = math.sqrt(0.5)
     with s.clip("viewer/3-detector"):
         pane = v.diffraction_pane
         s.drag(s.pixel(pane, 63, 63), s.pixel(pane, 63, 72), seconds=0.6)  # the point
@@ -394,23 +471,29 @@ def clips_viewer(s: Studio) -> None:
         s.idle()
         for which, radius in (("_roi", 44), ("_inner", 22)):  # its handles are at 45 degrees
             x, y, r = _circle(getattr(v.detector, which))
-            d = math.sqrt(0.5)
             s.drag(s.in_view(pane.vb, x + r * d, y + r * d),
                    s.in_view(pane.vb, x + radius * d, y + radius * d), seconds=0.6)
             s.idle()
 
     annulus = v.detector.info()
     v.set_detector_shape(DetectorShape.POINT)
+    v.detector.set_geometry(det.point(64, 64))  # the middle of the bright-field disk
+    cal = v.datacube.calibration
+    cal["QR_flip"], cal["QR_rotation"] = FLIPUD  # iCoM is wrong without it
     with s.clip("viewer/4-response"):
         s.click(shape[DetectorShape.CIRCLE])
         s.idle()
-        s.wait(0.6)
+        x, y, r = _circle(v.detector._roi)
+        s.drag(s.in_view(pane.vb, x + r * d, y + r * d),
+               s.in_view(pane.vb, x + 16.5 * d, y + 16.5 * d), seconds=0.4)
+        s.idle()
         s.click(mode[DetectorMode.COM])
         s.idle()
         s.wait(0.8)
         s.click(mode[DetectorMode.ICOM])
         s.idle()
 
+    cal["QR_flip"], cal["QR_rotation"] = False, 0.0
     v.set_detector_mode(DetectorMode.INTEGRATING)
     v.set_detector_shape(DetectorShape.ANNULUS)
     v.detector.set_geometry(annulus)
@@ -419,7 +502,7 @@ def clips_viewer(s: Studio) -> None:
         s.click(v.ribbon.groups["view"].findChildren(s.QtWidgets.QToolButton)[0])
         s.idle()
         s.wait(0.5)
-        for spot in brightest_spots(v.result_pane.raw):
+        for spot in brightest_spots(v.result_pane.raw, SCAN_STEP_A):
             s.move(*s.pixel(v.result_pane, *spot))
             print("  FFT spot", spot, v.result_pane.k_readout.text())
             s.wait(1.2)
@@ -431,13 +514,14 @@ def _circle(roi) -> tuple[float, float, float]:
     return x + w / 2, y + w / 2, w / 2
 
 
-def brightest_spots(fft: np.ndarray, n: int = 2, d_max: float = 3.2) -> list[tuple[int, int]]:
-    """The strongest spots of the image's FFT at spacings below ``d_max`` Å, in the upper
-    half and not next to each other."""
+def brightest_spots(fft: np.ndarray, pixel: float, n: int = 2,
+                    d_max: float = 3.2) -> list[tuple[int, int]]:
+    """The strongest spots of the FFT of an image with ``pixel`` Å per pixel, at spacings
+    below ``d_max`` Å, in the upper half and not next to each other."""
     a = np.array(fft, dtype=float)
     rows, cols = np.indices(a.shape)
     cy, cx = a.shape[0] // 2, a.shape[1] // 2
-    a[np.hypot(rows - cy, cols - cx) < a.shape[0] * SCAN_STEP_A / d_max] = 0
+    a[np.hypot(rows - cy, cols - cx) < a.shape[0] * pixel / d_max] = 0
     a[cy:] = 0
     out = []
     for _ in range(n):
@@ -456,25 +540,48 @@ def clips_acbf(s: Studio) -> None:
     v, rib = s.win.viewer, s.acbf.ribbon
     while "fast_acbf" not in sys.modules or s.acbf._warmed_up == 0:
         s.wait(0.2)  # the app loads PyTorch in the background after its start
-    with s.clip("acbf/1-tcbf"):
+    with s.clip("acbf/1-orientation"):
+        s.click_menu(rib.tcbf_button, "Dataset orientation…")
+        s.idle()
+        dialog = s.acbf.simple_menu_orientation_dialog
+        s.wait(0.3)
+        # the search finds twins of the same quality: flipped up-down and overfocus, or
+        # left-right and underfocus; this scan was taken overfocus (C10 > 0)
+        combo = dialog.orientation_form.focus_sign_combo
+        s.click(combo)
+        s.wait(0.2)
+        view = combo.view()
+        item = view.visualRect(combo.model().index(combo.findText("Overfocus"), 0)).center()
+        p = s.win.mapFromGlobal(view.viewport().mapToGlobal(item))
+        s.click_at(p.x(), p.y())
+        s.click(dialog.optimize_btn)
+        s.idle(show=2.0)
+        s.move(*s.centre(dialog.orientation_form.flipud_cb))
+        s.wait(0.6)
+    print("  orientation", s.acbf.config.coord_transform(), s.acbf.config.aberrations)
+    dialog.accept()
+    v.update_virtual_image(reset=True)
+
+    with s.clip("acbf/2-tcbf"):
         s.click(rib.tcbf_button)
         s.idle()
         s.wait(0.6)
+    print("  tcBF", s.acbf.config.coord_transform(), s.acbf.config.aberrations)
 
     found = rib.c10_spin.value()
-    with s.clip("acbf/2-c10"):
+    with s.clip("acbf/3-c10"):
         for value in (found + 150, found):
             s.click(rib.c10_spin.lineEdit())
             s.type(f"{value:.1f}")
             s.idle()
             s.wait(0.9)
 
-    with s.clip("acbf/3-acbf"):
+    with s.clip("acbf/4-acbf"):
         s.click(rib.acbf_button)
         s.idle()
-        s.wait(0.6)
+        s.wait(1.2)
 
-    with s.clip("acbf/4-dashboard"):
+    with s.clip("acbf/5-dashboard"):
         s.click(rib.advanced_button)
         s.idle()
         dash = s.acbf.dashboard
@@ -485,6 +592,26 @@ def clips_acbf(s: Studio) -> None:
         for key in ("chi", "probe_int"):
             s.click(dash.side_buttons.buttons[key])
             s.wait(1.0)
+    print("  refined", s.acbf.config.aberrations)
+
+    dash.set_side_view("probe_amp")
+    with s.clip("acbf/6-defocus"):
+        s.click(dash.depth_buttons.buttons["3D"])
+        s.idle(show=0.6)
+        s.click(dash.slices_spin.lineEdit())
+        s.type("21")
+        s.click(dash.compute_btn)
+        s.idle(show=0.6)
+        s.click(dash.ortho_btn)
+        s.wait(0.3)
+        sl = dash.slice_slider
+        s.drag(s.slider_at(sl, sl.value()), s.slider_at(sl, sl.minimum()),
+               s.slider_at(sl, sl.maximum()), seconds=0.9)
+        ortho = dash.recon_ortho
+        h = ortho.handle_xz.pos()
+        s.drag(s.in_view(ortho.vb_xz, h.x(), h.y()),
+               s.in_view(ortho.vb_xz, h.x() * 1.3,
+                         (sl.maximum() // 2 + 0.5) * ortho.z_height), seconds=0.8)
     s.win.show_app(v.app_id)
 
 
@@ -517,31 +644,41 @@ def clips_inspector(s: Studio) -> None:
 
     with s.clip("inspector/3-object"):
         tab("object")
-        s.wait(0.6)
+        s.wait(0.5)
         obj = ins.views["object"]
-        s.click(obj.depth_buttons[0].buttons["slice"])
-        s.idle()
-        sl = obj.slice_sliders[0].slider
-        s.drag(s.slider_at(sl, sl.value()), s.slider_at(sl, sl.maximum()), seconds=1.2)
-        s.wait(0.3)
         s.click(obj.depth_buttons[0].buttons["ortho"])
         s.idle()
         s.wait(0.3)
-        xz = obj.ortho
-        h = xz.handle_xz.pos()
-        s.drag(s.in_view(xz.vb_xz, h.x(), h.y()),
-               s.in_view(xz.vb_xz, h.x() * 0.7, 0.5 * xz.z_height), seconds=1.2)
+        sl = obj.slice_sliders[1].slider
+        s.drag(s.slider_at(sl, sl.value()), s.slider_at(sl, sl.maximum()), seconds=1.6)
+        ortho = obj.ortho
+        h = ortho.handle_xz.pos()
+        s.drag(s.in_view(ortho.vb_xz, h.x(), h.y()),
+               s.in_view(ortho.vb_xz, h.x() * 0.7, 0.5 * ortho.z_height), seconds=1.4)
 
-    with s.clip("inspector/4-probe"):
+    obj.set_depth("sum")
+    with s.clip("inspector/4-fft"):
+        s.click(obj.fft_buttons[0].buttons[True])
+        s.idle()
+        s.wait(0.3)
+        for key in ("alpha", "2alpha"):
+            s.click(obj.ring_buttons[key])
+        s.wait(0.3)
+        for spot in brightest_spots(obj.pane.raw, ins.model.dx, n=1):
+            s.move(*s.pixel(obj.pane, *spot))
+            print("  FFT spot", spot, obj.pane.k_readout.text())
+        s.wait(0.6)
+
+    with s.clip("inspector/5-probe"):
         tab("probe")
         probe = ins.views["probe"]
-        s.wait(0.3)
-        s.click(probe.strip.buttons[1])
-        s.idle()
         s.wait(0.6)
         s.click(probe.space_buttons.buttons["fourier"])
         s.idle()
-        s.wait(0.7)
+        s.wait(0.6)
+        s.click(probe.quantity_buttons.buttons["phase"])
+        s.idle()
+        s.wait(0.6)
         s.click(probe.depth_buttons.buttons["propagate"])
         s.idle()
         s.move(s.cursor.x() + 600, s.cursor.y())  # off the text now under it
@@ -549,25 +686,41 @@ def clips_inspector(s: Studio) -> None:
 
     probe.set_depth("plane")
     probe.set_space("real")
-    probe.set_mode(0)
+    probe.set_quantity("amplitude")
     s.idle()
-    with s.clip("inspector/5-aberrations"):
+    with s.clip("inspector/6-aberrations"):
         s.click(ins.fit_button)
         s.idle()
         fit = probe.aberrations
-        s.wait(1.0)
+        s.wait(0.8)
         s.click(fit.map_buttons.buttons["chi"])
         s.wait(1.0)
         s.click(fit.map_buttons.buttons["residual"])
         s.wait(0.4)
 
     probe.show_aberrations(False)
-    with s.clip("inspector/6-positions"):
+    with s.clip("inspector/7-positions"):
         tab("positions")
         s.wait(1.0)
         for _ in range(2):  # the initial positions over the refined ones, and off
             s.click(ins.views["positions"].show_ref)
             s.wait(1.0)
+
+    with s.clip("inspector/8-files"):
+        tab("figures")
+        s.wait(0.6)
+        tree = ins.views["figures"].tree
+        for name in ("summary_obj_phase_overview", "summary_probe_propagation"):
+            item = ins.views["figures"]._find(("saved", name))
+            if item is None:
+                raise RuntimeError(f"the run has no figure {name}")
+            p = tree.viewport().mapTo(s.win, tree.visualItemRect(item).center())
+            s.click_at(p.x(), p.y())
+            s.wait(0.6)
+        tab("params")
+        s.wait(1.0)
+        tab("log")
+        s.wait(0.6)
 
 
 CLIPS = {"viewer": clips_viewer, "acbf": clips_acbf, "inspector": clips_inspector}
@@ -576,9 +729,10 @@ CLIPS = {"viewer": clips_viewer, "acbf": clips_acbf, "inspector": clips_inspecto
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data", type=Path, required=True,
-                    help="scan_x128_y128.raw of the tBL-WSe2 demo dataset")
+                    help="scan_x128_y128.raw of the tBL-WSe2 dataset")
     ap.add_argument("--run", type=Path, required=True,
-                    help="a PtyRAD output folder of that dataset, with several saved iterations")
+                    help="a PtyRAD output folder of that dataset, with several saved "
+                         "iterations, figures, params and log")
     ap.add_argument("--out", type=Path, default=ROOT / "docs" / "_static" / "clips")
     ap.add_argument("--only", choices=CLIPS, action="append", help="these pages only")
     ap.add_argument("--ffmpeg", default=shutil.which("ffmpeg"), help="ffmpeg with libx264")
@@ -589,7 +743,12 @@ def main() -> int:
     work = Path(tempfile.gettempdir()) / "ptydy-demo"
     work.mkdir()  # (fails if it exists: not ours to overwrite)
     try:
-        data, run = work / "tBL_WSe2" / args.data.name, work / "ptyrad" / "tBL_WSe2_demo"
+        # a screen as large as the window (offscreen's default is smaller: menus would be moved)
+        screen = work / "screen.json"
+        screen.write_text(json.dumps({"screens": [
+            {"name": "docs", "x": 0, "y": 0, "width": WINDOW[0], "height": WINDOW[1]}]}))
+        os.environ["QT_QPA_PLATFORM"] = f"offscreen:configfile={screen}"
+        data, run = work / "tBL_WSe2" / args.data.name, work / "ptyrad" / "tBL_WSe2"
         place(args.data.resolve(), data)
         place(args.run.resolve(), run)
         studio = Studio(args.out.resolve(), data, run, work / "settings.ini", args.ffmpeg)
