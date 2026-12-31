@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the data viewer). The `ptydy.plugins` entry points still load
 - A plugin that fails to load is named in the data viewer's ribbon, with the error as the
   tooltip
+- README: a shorter overview with a GIF of the three apps on a tBL-WSe2 scan
+- `tools/record_gif.py`: records GIFs of the real GUI without a screen, from reusable scenes
+  (the README's and one per feature); how to add one is in `notes/dev/recording_gifs.md`
 ### Changed
 - One naming: an *app* is an entry on the rail, a *plugin* is what adds one. The result
   pane's *Task* source is now called *Plugin*
