@@ -17,7 +17,7 @@ The data viewer with a diffraction pattern and an iCoM image.
 :::{grid-item-card} Install
 :link: installation
 :link-type: doc
-With pip, with or without GPU reconstruction.
+All three apps in one install.
 :::
 
 :::{grid-item-card} Data viewer

@@ -1,7 +1,8 @@
 # Reconstruct with fast-acbf
 
 fast-acbf turns the open dataset into a tilt-corrected (tcBF) or aberration-corrected (acBF)
-bright-field image. It needs the `acbf` extra (see [Installation](../installation.md)); a GPU
+bright-field image. It is not part of `ptydy` alone: install
+`ptydy[acbf]` (see [Installation](../installation.md)). A GPU
 is faster, a CPU works. The recordings use the tBL-WSe₂ demo dataset of PtyRAD (twisted bilayer WSe₂).
 
 ## 1. Run tcBF
