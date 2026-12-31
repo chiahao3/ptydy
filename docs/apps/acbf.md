@@ -3,17 +3,17 @@
 fast-acbf turns the open dataset into a tilt-corrected (tcBF) or aberration-corrected (acBF)
 bright-field image. It is not part of `ptydy` alone: install `ptydy[acbf]` (see
 [Installation](../installation.md)). A GPU is faster, a CPU works. The recordings use the
-calibrated demo dataset from [Browse a dataset](viewer.md).
+calibrated dataset from [Browse a dataset](viewer.md); waiting times are shortened.
 
 ## 1. Find the orientation
 
-The detector can be flipped or rotated relative to the scan, and tcBF only works with the right
-orientation. If you don't know it, open the arrow next to **tcBF**, choose
+The detector can be flipped or rotated relative to the scan, and tcBF settles on a wrong defocus
+if the orientation is wrong. If you don't know it, open the arrow next to **tcBF**, choose
 **Dataset orientation…** and press **Optimize Orientation**.
 
-If you know the sign of the defocus, set **Focus sign** first. An image turned by 180° with the
-opposite defocus fits the data almost equally well, so without the sign the search can return
-that one. This dataset was taken overfocused.
+Set **Focus sign** first if you know it. The same orientation turned by 180° with the opposite
+defocus fits the data equally well, so the search cannot tell the two apart. This dataset was
+taken overfocused.
 
 ```{clip} acbf/1-orientation
 The orientation search finds that the patterns are flipped up-down.
@@ -56,7 +56,8 @@ Aberrations refined in the dashboard, then the probe and χ.
 
 ## 6. Go through the defocus
 
-Set **Depth** to *3D* and press **Compute stack** to reconstruct a range of C10 values. Drag the
+Set **Depth** to *3D* to reconstruct a range of C10 values. After changing **Slices** or **Step**,
+press **Compute stack**. Drag the
 **Slice** slider to go through them. **Ortho View** adds sections along the defocus axis; drag the
 handles to move the point.
 

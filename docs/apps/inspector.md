@@ -1,8 +1,7 @@
 # Inspect a PtyRAD result
 
 The result inspector reads the model files of PtyRAD v1 and v2 without PtyRAD installed. The recordings
-show a PtyRAD v2 reconstruction of the [tBL-WSe₂ demo dataset](https://doi.org/10.5281/zenodo.15273176) of PtyRAD (twisted
-bilayer WSe₂).
+show a PtyRAD v2 reconstruction of the dataset in [Browse a dataset](viewer.md).
 
 ## 1. Open a run
 

@@ -8,9 +8,11 @@ sphinx-build -W -b html docs docs/_build/html   # then open docs/_build/html/ind
 `-W` turns warnings into errors, as on Read the Docs.
 
 **Recordings** (`_static/clips/`) are short videos of the real window, made by a script on Qt's
-offscreen platform, not from a person's screen. They need the
-[tBL-WSe₂ demo dataset](https://doi.org/10.5281/zenodo.15273176), a PtyRAD reconstruction of it
-with several saved iterations, an ffmpeg with libx264, and fast-acbf for its page. After a change
+offscreen platform, not from a person's screen. They need
+`scan_x128_y128.raw` from `Figure 4.zip` of the
+[tBL-WSe₂ moiré phason dataset](https://doi.org/10.5281/zenodo.15283332), a PtyRAD
+reconstruction of it with several saved iterations, figures, params and log, an ffmpeg with
+libx264, and fast-acbf for its page. After a change
 to the interface, record again (about 2 minutes) and commit the clips that differ:
 
 ```sh

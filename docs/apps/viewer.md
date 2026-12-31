@@ -2,8 +2,9 @@
 
 The data viewer shows the diffraction pattern of a scan position next to an image computed
 from a virtual detector. The recordings use the
-[tBL-WSe₂ demo dataset](https://doi.org/10.5281/zenodo.15273176) of PtyRAD (twisted
-bilayer WSe₂), so you can follow the same steps.
+[tBL-WSe₂ dataset](https://doi.org/10.5281/zenodo.15283332) of the moiré phason paper
+([Zhang et al., 2025](https://arxiv.org/abs/2505.03060); twisted bilayer WSe₂). To follow the
+same steps, take `scan_x128_y128.raw` from its `Figure 4.zip`.
 
 ## 1. Open a file
 
@@ -17,14 +18,15 @@ EMPAD `.raw`, py4DSTEM, HDF5, MATLAB, Zarr and NumPy files open directly when th
 clear. If it is not, a dialog asks which axis is which.
 
 A `.raw` file carries no calibration. For scale bars in Å, open **Calibration** (Ctrl+K). For
-the demo dataset, enter:
+this dataset, enter:
 
 | Setting | Value |
 |---|---|
 | Scan step | 0.429 Å |
-| Detector pixel | 0.0512 Å⁻¹ |
+| Detector pixel | 0.0398 Å⁻¹ |
 | Accelerating voltage | 80 kV |
-| Detector rotation | −90°, with transpose (the patterns are flipped up-down) |
+
+The patterns are also flipped up-down. Leave that out for now: [fast-acbf finds it](acbf.md).
 
 ## 2. Look around
 
@@ -57,6 +59,10 @@ Point, circle and annulus detectors, and the virtual image each gives.
 ```{clip} viewer/4-response
 Centre-of-mass and iCoM images from a circular detector.
 ```
+
+The direction of CoM and the iCoM image are only right when ptydy knows how the detector is
+oriented. For this recording the up-down flip was set in **Calibration**: *Detector transposed
+relative to the scan*, with a rotation of −90°. Undo it before you follow the fast-acbf page.
 
 ## 5. Check the FFT
 

@@ -251,7 +251,7 @@ src/ptydy/
 tests/                 core, io, viewer (test_gui, test_viewer_*), inspector, recon, plugins,
                        release tools; fast_acbf_task/ (ported + library and PtyRAD checks)
 docs/                  the Read the Docs site (Sphinx + MyST); built from the `docs` branch
-tools/                 docs_shots.py (the docs' video clips, tBL-WSe2 demo), gui_smoke.py,
+tools/                 docs_shots.py (the docs' video clips, tBL-WSe2), gui_smoke.py,
                        inspector_smoke.py (offscreen runs, screenshots),
                        bench_*.py (timings), check_release.py (gate before an upload)
 ```
