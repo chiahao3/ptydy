@@ -37,6 +37,12 @@ tcBF and acBF reconstructions and aberrations from the open dataset.
 :link-type: doc
 PtyRAD outputs, finished or still running: object, probe, positions, loss.
 :::
+
+:::{grid-item-card} Write your own plugin
+:link: plugins
+:link-type: doc
+Add your own app or tool with one Python file, and share it with pip.
+:::
 ::::
 
 ```{note}
@@ -55,6 +61,12 @@ installation
 apps/viewer
 apps/acbf
 apps/inspector
+```
+
+```{toctree}
+:hidden:
+:caption: Extend
+plugins
 ```
 
 ```{toctree}
