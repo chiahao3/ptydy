@@ -6,8 +6,8 @@ Ptydy is a desktop program for electron ptychography: browse a 4D-STEM dataset, 
 it live with fast-acbf, and inspect [PtyRAD](https://ptyrad.readthedocs.io) results, in one
 window.
 
-```{image} _static/shots/viewer/4-icom.png
-:alt: The data viewer with a diffraction pattern and an iCoM image
+```{clip} viewer/4-response
+The data viewer with a diffraction pattern and an iCoM image.
 ```
 
 ::::{grid} 1 2 2 2

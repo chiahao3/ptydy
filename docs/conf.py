@@ -2,7 +2,11 @@
 
 import re
 import sys
+from html import escape
 from pathlib import Path
+
+from docutils import nodes
+from sphinx.util.docutils import SphinxDirective
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -43,3 +47,31 @@ html_theme_options = {
     "show_toc_level": 2,
     "navbar_persistent": [],  # the sidebar has the search field already
 }
+
+
+class Clip(SphinxDirective):
+    """A screen recording that plays silently in a loop, made by ``tools/docs_shots.py``::
+
+        ```{clip} viewer/1-open
+        What the clip shows, for readers who cannot see it.
+        ```
+    """
+
+    required_arguments = 1
+    has_content = True
+
+    def run(self):
+        name = self.arguments[0]
+        for suffix in (".mp4", ".png"):
+            if not (ROOT / "docs/_static/clips" / f"{name}{suffix}").is_file():
+                raise self.error(f"no recording {name}{suffix} in docs/_static/clips")
+        base = "../" * self.env.docname.count("/") + f"_static/clips/{name}"
+        label = escape(" ".join(self.content), quote=True)
+        return [nodes.raw("", f'<video class="clip" controls autoplay loop muted playsinline '
+                              f'preload="metadata" poster="{base}.png" aria-label="{label}">'
+                              f'<source src="{base}.mp4" type="video/mp4"></video>',
+                          format="html")]
+
+
+def setup(app):
+    app.add_directive("clip", Clip)

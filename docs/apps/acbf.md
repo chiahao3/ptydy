@@ -2,36 +2,44 @@
 
 fast-acbf turns the open dataset into a tilt-corrected (tcBF) or aberration-corrected (acBF)
 bright-field image. It needs the `acbf` extra (see [Installation](../installation.md)); a GPU
-is faster, a CPU works.
+is faster, a CPU works. The recordings use the tBL-WSe₂ demo dataset of PtyRAD (twisted bilayer WSe₂).
 
 ## 1. Run tcBF
 
 Open a dataset in the data viewer and press **tcBF** in the ribbon. The result replaces the
 virtual image, and the defocus found appears as **C10** (C10 = −defocus).
 
-```{image} ../_static/shots/acbf/1-tcbf.png
-:alt: tcBF reconstruction in the data viewer
+```{clip} acbf/1-tcbf
+tcBF replaces the virtual image.
 ```
 
-Type another C10, or step it, to update the image. The arrow next to **tcBF** has the
+## 2. Change the defocus
+
+Type another C10, or step it, to update the image.
+
+```{clip} acbf/2-c10
+The reconstruction changes with C10.
+```
+
+The arrow next to **tcBF** has the
 defocus search and the dataset's orientation (flips and rotation).
 
-## 2. Run acBF
+## 3. Run acBF
 
 **acBF** also needs the scan step, the detector pixel and the voltage. If one is missing, the
 calibration opens first and the run continues when you save it.
 
-```{image} ../_static/shots/acbf/2-acbf.png
-:alt: acBF reconstruction in the data viewer
+```{clip} acbf/3-acbf
+acBF replaces the virtual image.
 ```
 
-## 3. Refine in the dashboard
+## 4. Refine in the dashboard
 
 **Advanced ›** opens the fast-acbf app: a value for each aberration, automated refinement with
 a history you can go back through, and the probe next to the reconstruction.
 
-```{image} ../_static/shots/acbf/3-dashboard.png
-:alt: The fast-acbf dashboard
+```{clip} acbf/4-dashboard
+Aberrations refined in the dashboard, then the probe and χ.
 ```
 
 ## Next

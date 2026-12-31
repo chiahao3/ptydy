@@ -1,14 +1,14 @@
 # Browse a dataset
 
 The data viewer shows the diffraction pattern of a scan position next to an image computed
-from a virtual detector. The screenshots use a simulated scan of a MoS₂-like monolayer.
+from a virtual detector. The recordings use the tBL-WSe₂ demo dataset of PtyRAD (twisted bilayer WSe₂).
 
 ## 1. Open a file
 
 Drop a file on the window, or press **Open…** (Ctrl+O).
 
-```{image} ../_static/shots/viewer/1-start.png
-:alt: Start page of the data viewer
+```{clip} viewer/1-open
+The start page, then a dataset opening.
 ```
 
 EMPAD `.raw`, py4DSTEM, HDF5, MATLAB, Zarr and NumPy files open directly when their layout is
@@ -16,8 +16,8 @@ clear. If it is not, a dialog asks which axis is which.
 
 ## 2. Look around
 
-```{image} ../_static/shots/viewer/2-opened.png
-:alt: A dataset open in the data viewer
+```{clip} viewer/2-scan-point
+The diffraction pattern changes as the scan point is dragged.
 ```
 
 - **Left:** the diffraction pattern at the blue marker. Drag the marker on the right image to
@@ -30,8 +30,8 @@ clear. If it is not, a dialog asks which axis is which.
 
 Set **Detector** to *Annulus* and drag its handles. The virtual image follows.
 
-```{image} ../_static/shots/viewer/3-annulus.png
-:alt: Annular detector on the diffraction pattern
+```{clip} viewer/3-detector
+Point, circle and annulus detectors, and the virtual image each gives.
 ```
 
 ## 4. Choose a response
@@ -39,8 +39,8 @@ Set **Detector** to *Annulus* and drag its handles. The virtual image follows.
 **Response** sets what the detector measures. With a *Circle* over the bright-field disk,
 *iCoM* gives an image close to the projected potential.
 
-```{image} ../_static/shots/viewer/4-icom.png
-:alt: iCoM image from a circular detector
+```{clip} viewer/4-response
+Centre-of-mass and iCoM images from a circular detector.
 ```
 
 ## 5. Check the FFT
@@ -48,8 +48,8 @@ Set **Detector** to *Annulus* and drag its handles. The virtual image follows.
 **Result** in the ribbon (Ctrl+R) adds a pane with the FFT of the virtual image. With a
 calibrated dataset, hover over a spot to read its spacing.
 
-```{image} ../_static/shots/viewer/5-result-fft.png
-:alt: FFT of the virtual image in the result pane
+```{clip} viewer/5-fft
+The FFT of the virtual image, with the spacing under the cursor.
 ```
 
 ## Next

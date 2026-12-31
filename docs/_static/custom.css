@@ -1,5 +1,7 @@
-/* Screenshots: room around them and a thin edge against the page */
-.bd-article img {
+/* Recordings: room around them and a thin edge against the page */
+.bd-article video.clip {
+    width: 100%;
+    height: auto;
     margin: 0.75rem 0 1.5rem;
     border: 1px solid var(--pst-color-border);
     border-radius: 4px;
