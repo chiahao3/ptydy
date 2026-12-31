@@ -100,7 +100,10 @@ session log; anything that fails becomes P0 in §3.
 - [ ] **3D stack export (session 6).** In fast-acbf 3D, *Export → TIFF stack* of the
       reconstruction, a probe view and χ: does the file open as a z-stack in Fiji (ψ as
       `(Z, 2, Y, X)`), and are the default names (`tcbf_stack`, `probe_cplx_stack`, …) right?
-- [ ] **RosettaSciIO formats.** `.dm4`, `.mib`, `.blo` were not tested on real files.
+- [ ] **RosettaSciIO formats, when a real use case comes (user, 2026-12-30).** RosettaSciIO's
+      small Merlin `.mib` and `.blo` sample files open with the right shapes. Not checked: a
+      4D-STEM `.dm4` (no public sample found; check the scan / detector axis order), and
+      fast-acbf on a 12- or 24-bit `.mib` (big-endian, which `torch.from_numpy` refuses).
 - [ ] **Speed on the old Windows machine (session 4).** Start-up, opening a ~1 GB file
       (start-page progress, busy cursor), and the first tcBF after waiting ~5 s on the
       start page (the warm-up imports torch meanwhile) and right away. Does the warm-up's
