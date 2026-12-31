@@ -11,6 +11,10 @@ The detector can be flipped or rotated relative to the scan, and tcBF only works
 orientation. If you don't know it, open the arrow next to **tcBF**, choose
 **Dataset orientation…** and press **Optimize Orientation**.
 
+If you know the sign of the defocus, set **Focus sign** first. An image turned by 180° with the
+opposite defocus fits the data almost equally well, so without the sign the search can return
+that one. This dataset was taken overfocused.
+
 ```{clip} acbf/1-orientation
 The orientation search finds that the patterns are flipped up-down.
 ```
