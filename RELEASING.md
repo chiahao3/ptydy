@@ -27,7 +27,7 @@ Read the Docs builds the site from the `docs` branch, on every push to it. Nobod
 - **At a release**, after `main` is pushed: `git push origin main:docs`.
 - **Between releases**, to publish a fix early: `git push origin dev:docs`. The site then also shows whatever else is new on `dev`.
 
-Before the release commit, take the screenshots again if the interface changed: `QT_QPA_PLATFORM=offscreen python tools/docs_shots.py`.
+Before the release commit, record the docs' clips again if the interface changed ([docs/README.md](docs/README.md)).
 
 ## Tests on GitHub
 

@@ -8,8 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - Documentation site (`docs/`, Sphinx, for Read the Docs): installation, a step-by-step page
-  with screenshots for each app, the user guide and the Python API. `tools/docs_shots.py` takes the
-  screenshots from the GUI on simulated data
+  with recordings for each app, the user guide and the Python API. `tools/docs_shots.py` records
+  them from the GUI on the tBL-WSe2 demo dataset
 
 ## [0.7.2] - 2026-12-29
 ### Added

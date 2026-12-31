@@ -251,7 +251,7 @@ src/ptydy/
 tests/                 core, io, viewer (test_gui, test_viewer_*), inspector, recon, plugins,
                        release tools; fast_acbf_task/ (ported + library and PtyRAD checks)
 docs/                  the Read the Docs site (Sphinx + MyST); built from the `docs` branch
-tools/                 docs_shots.py (screenshots of the docs, simulated data), gui_smoke.py,
+tools/                 docs_shots.py (the docs' video clips, tBL-WSe2 demo), gui_smoke.py,
                        inspector_smoke.py (offscreen runs, screenshots),
                        bench_*.py (timings), check_release.py (gate before an upload)
 ```
@@ -261,7 +261,7 @@ tools/                 docs_shots.py (screenshots of the docs, simulated data), 
 | decision | rationale |
 |----------|-----------|
 | Docs with PtyRAD's tools (Sphinx, MyST, book theme); written on `dev`, published from the `docs` branch | one toolchain for both sites; docs are reviewed with the code they describe, and the site stays at the release people install (RELEASING.md, *Publishing the docs*) |
-| Docs screenshots are scripted (`tools/docs_shots.py`), never taken by hand | they can be redone for every release and show no private data |
+| Docs recordings are scripted (`tools/docs_shots.py`), never taken by hand | they can be redone for every release and show no private data |
 | One package for now; no `ptydy-core` yet | the split is only worth it once veelsi depends on it; `core/` and `io/` import no Qt, so the split is a move, not a rewrite |
 | Array order `(scan_row, scan_col, det_row, det_col)`, row-major display | the same array py4DSTEM and fast-acbf use, so plugins get `datacube.data` unchanged; pyqtgraph row-major needs no transposes |
 | `Calibration` keeps py4DSTEM's accessor names and units (V, rad) | the fast-acbf task and users' py4DSTEM files work unchanged |

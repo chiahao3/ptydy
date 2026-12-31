@@ -7,13 +7,18 @@ sphinx-build -W -b html docs docs/_build/html   # then open docs/_build/html/ind
 
 `-W` turns warnings into errors, as on Read the Docs.
 
-**Screenshots** come from the real interface on simulated data, not from a person's screen.
-After a change to the interface, take them again and commit the ones that differ:
+**Recordings** (`_static/clips/`) are short videos of the real window, made by a script on Qt's
+offscreen platform, not from a person's screen. They need the
+[tBL-WSe₂ demo dataset](https://doi.org/10.5281/zenodo.15273176), a PtyRAD reconstruction of it
+with several saved iterations, an ffmpeg with libx264, and fast-acbf for its page. After a change
+to the interface, record again (about 2 minutes) and commit the clips that differ:
 
 ```sh
-QT_QPA_PLATFORM=offscreen python tools/docs_shots.py                 # all pages
-QT_QPA_PLATFORM=offscreen python tools/docs_shots.py --only viewer   # one page
+python tools/docs_shots.py --data path/to/scan_x128_y128.raw --run path/to/ptyrad/output
+python tools/docs_shots.py --data path/to/scan_x128_y128.raw --run path/to/ptyrad/output --only viewer   # one page
 ```
+
+A page shows one with the `clip` directive (`conf.py`); its text is read out by screen readers.
 
 **Branches.** Docs are written in `docs/` on a feature branch and reviewed in a pull request
 into `dev`, together with the code they describe. The site is built from the `docs` branch,
