@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tools/record_gif.py`: records GIFs of the real GUI without a screen, from reusable scenes
   (the README's and one per feature); how to add one is in `notes/dev/recording_gifs.md`
 - Documentation site (`docs/`, Sphinx, for Read the Docs): installation, a step-by-step page
-  with recordings for each app, the user guide and the Python API. `tools/docs_shots.py` records
-  them from the GUI on the tBL-WSe2 moiré phason dataset
+  with recordings for each app, a page on writing and sharing a plugin, the user guide and the
+  Python API. `tools/docs_shots.py` records them from the GUI on the tBL-WSe2 moiré phason dataset
 ### Changed
 - One naming: an *app* is an entry on the rail, a *plugin* is what adds one. The result
   pane's *Task* source is now called *Plugin*
