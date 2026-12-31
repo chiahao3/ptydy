@@ -505,6 +505,6 @@ To share a plugin, put the module in a pip package as `ptydy_plugins/<name>/`, a
 `ptydy_plugins` itself without an `__init__.py`. A plugin that fails to load is named in the
 data viewer's ribbon, with the error as the tooltip. `PTYDY_NO_PLUGINS=1` starts ptydy
 without plugins. The full contract is at the top of
-[src/ptydy/gui/plugins.py](../src/ptydy/gui/plugins.py).
+[src/ptydy/gui/plugins.py](https://github.com/chiahao3/ptydy/blob/main/src/ptydy/gui/plugins.py).
 
 Plugins run with your permissions, like any Python code: install only those you trust.
