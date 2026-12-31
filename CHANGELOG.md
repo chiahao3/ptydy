@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README: a shorter overview with a GIF of the three apps on a tBL-WSe2 scan
 - `tools/record_gif.py`: records GIFs of the real GUI without a screen, from reusable scenes
   (the README's and one per feature); how to add one is in `notes/dev/recording_gifs.md`
+- Documentation site (`docs/`, Sphinx, for Read the Docs): installation, a step-by-step page
+  with recordings for each app, the user guide and the Python API. `tools/docs_shots.py` records
+  them from the GUI on the tBL-WSe2 moiré phason dataset
 ### Changed
 - One naming: an *app* is an entry on the rail, a *plugin* is what adds one. The result
   pane's *Task* source is now called *Plugin*
@@ -180,7 +183,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Axes in px or Å. *Range* fixes the view to the reference positions ± 10 px (PtyRAD's
   scan-position figure) or the object canvas, the same for every iteration, so a drift
   or an affine distortion shows against a fixed frame. Draws in ~14 ms instead of ~53 ms.
-  Notes: [notes/dev/result_inspector.md](notes/dev/result_inspector.md)
+  Notes: [notes/dev/result_inspector.md](https://github.com/chiahao3/ptydy/blob/main/notes/dev/result_inspector.md)
 
 ## [0.5.0] - 2026-10-23
 ### Changed
@@ -188,7 +191,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image, full height, on a numbered axis of the values drawn (labelled log₁₀ / √ value
   when that scaling is drawn), as in py4DGUI; the controls stay together under the image,
   a row each. At 1500 × 800 with the result pane open the virtual image is 202 px tall
-  instead of 144. Notes: [notes/dev/health_check.md](notes/dev/health_check.md)
+  instead of 144. Notes: [notes/dev/health_check.md](https://github.com/chiahao3/ptydy/blob/main/notes/dev/health_check.md)
 - Calibration: each space has an explicit `R_calibrated` / `Q_calibrated` flag, set with
   its pixel size or units, saved with exports, carried through binning and transforms. A
   pixel size of exactly 1 no longer means "uncalibrated" (a real 1 Å step counts); files
